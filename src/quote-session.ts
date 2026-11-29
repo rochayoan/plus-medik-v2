@@ -1010,7 +1010,7 @@ export function chatQuote(body: string): string {
   const out: string[] = [];
   for (const line of text.slice(at + CHAT_QUOTE_HEADER.length).split("\n")) {
     if (line.trim() === "" || line === QUOTE_FOOTER) continue;
-    if (out.length > 0 && ["🧪 *", "📋 *", "🔎 ", "👩‍⚕️", "🩺 *"].some((start) => line.startsWith(start))) out.push("");
+    if (out.length > 0 && ["🧪 *", "📋 *", "🔎 ", "➕ ", "👩‍⚕️", "🩺 *"].some((start) => line.startsWith(start))) out.push("");
     out.push(line);
   }
   return [text.slice(0, at).trim(), out.join("\n")].filter((part) => part !== "").join("\n\n");

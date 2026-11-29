@@ -118,6 +118,8 @@ describe("necesidad sin nombre de estudio: se cotiza directo lo que corresponde,
     expect((await run("estudios para ver si tengo diabetes")).quoted).toEqual(["GLUCOSA"]);
     // Los complementarios son opcionales: sin el aviso «te lo confirma la doctora».
     expect(result.text).not.toContain("te lo confirma la doctora");
+    expect(result.text).toContain("También suelen pedirse");
+    expect(result.text).not.toContain("Posiblemente también pediste");
   });
   it("chequeo general y próstata se cotizan directo", async () => {
     const general = await run("chequeo general");

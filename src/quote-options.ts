@@ -54,7 +54,10 @@ export function formatGroupedOptions(groups: ReadonlyArray<{ label: string; stud
   }
   if (n === 0) return undefined;
   // (dueño, 29-nov) Si todo lo de abajo son complementarios opcionales de una necesidad ya cotizada, no hace falta el aviso de la doctora.
-  const doctorNote = groups.every((group) => group.optional === true) ? [] : [OPTIONS_DOCTOR_NOTE];
+  const onlyOptional = groups.every((group) => group.optional === true);
+  const doctorNote = onlyOptional ? [] : [OPTIONS_DOCTOR_NOTE];
+  // El paciente no los pidió: son complementarios que suelen sumarse a lo que ya se le cotizó.
+  if (onlyOptional && afterQuote) return ["➕ *También suelen pedirse* (opcionales, no están sumados en el total):", "", ...sections, "Si quieres agregar alguno, dime el número o el nombre."].join("\n");
   return afterQuote
     ? ["🔎 *Posiblemente también pediste alguno de estos* (no están sumados en el total):", "", ...sections, "¿Agrego alguno? Responde con el número o el nombre.", ...doctorNote].join("\n")
     : ["🩺 *PlusMedik* · Opciones que encontré", "", ...sections, "¿Cuál te cotizo?", ...doctorNote].join("\n");
