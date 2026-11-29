@@ -51,7 +51,9 @@ export function identityTokens(text: string): string[] {
     .replace(/\bsemi cuantitativ/g, "semicuantitativ")
     .replace(/\b24 (horas|hrs|hr|h)\b/g, "24h")
     .replace(/\b2 (horas|hrs|hr|h)\b/g, "2h")
-    .replace(/\brt qpcr\b/g, "rt qpcr");
+    .replace(/\brt qpcr\b/g, "rt qpcr")
+    // El nombre completo del método que el catálogo escribe con su sigla. «Quimioluminiscencia» sola NO se traduce: puede ser CLIA o ECLIA.
+    .replace(/\belectro ?quimio ?lumin[ei]s?c?encia\b/g, "eclia");
   return normalized.split(" ").filter(Boolean).map((token) => FOLD[token] ?? token);
 }
 

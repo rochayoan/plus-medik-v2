@@ -115,6 +115,9 @@ export function lineAnalyte(lineText: string): string | undefined {
 
 const variantsIn = (text: string): Set<string> => new Set(identityTokens(text));
 
+// Sin el guion o la viñeta con que empieza («- IgM»).
+const bare = (text: string): string => text.replace(/^[^\p{L}\p{N}(]+/u, "");
+
 // El texto de una fila sin las marcas de selección ni el número de lista.
 const writtenIn = (row: FinalVisualStudy): string => withoutSelectionX(withoutListMarker(row.literalText));
 
@@ -133,10 +136,13 @@ export function inheritAnalyteFromLine(studies: FinalVisualStudy[]): FinalVisual
       const written = writtenIn(row);
       if (!isQualifierOnly(written)) continue;
       if (!identityTokens(written).every((token) => inLine.has(token))) continue;
-      const literalText = `${head} ${written}`.trim();
+      const literalText = `${head} ${bare(written)}`.trim();
       const clash = studies.some((other) => other !== row && sameVisibleText(other.literalText, literalText));
       if (clash) continue;
-      replaced.set(row, { ...row, literalText, normalizedName: `${head} ${withoutSelectionX(row.normalizedName)}`.trim(), inheritedFrom: row.literalText });
+      // El lector ya pudo escribir el analito en el nombre normalizado («Toxoplasmosis IgM»): no se repite.
+      const name = bare(withoutSelectionX(row.normalizedName));
+      const normalizedName = head.split(" ").every((word) => identityTokens(name).includes(word)) ? name : `${head} ${name}`.trim();
+      replaced.set(row, { ...row, literalText, normalizedName, inheritedFrom: row.literalText });
     }
   }
   return studies.map((study) => replaced.get(study) ?? study);

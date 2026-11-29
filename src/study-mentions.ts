@@ -59,6 +59,10 @@ const TRAILING_COURTESY = /\s+(?:por favor|porfavor|porfa|pf|gracias|muchas grac
 // Un artículo suelto delante del nombre («un helicobacter pylori», «el perfil lipídico»).
 const LEADING_ARTICLE = /^(?:un|una|unos|unas|el|la|los|las)\s+(?=\S)/;
 
+// Un guion que va hacia una variante de anticuerpo («toxoplasmosis - IgM», o «-IgG» en la línea siguiente) la une a su estudio: no separa dos pedidos. Separarlos dejaba el nombre
+// suelto (que cotiza IgG + IgM) y además la variante pedida. Solo si tras la variante no sigue otro nombre: en «- IgG dengue» el guion es una viñeta.
+const DASH_TO_VARIANT = /(?<=[\p{L}\p{N})])\s*[-–—]\s*(?=ig\s?[gm]\b[ \t.)]*(?:$|[\r\n,;+/]|[-–—]\s*ig|(?:y|e)\s+ig))/giu;
+
 const MAX_MENTIONS = 30;
 
 const clean = (text: string): string => normalizeStudyKey(text);
@@ -130,7 +134,7 @@ export interface MentionOptions {
 
 // Las menciones de estudios de un texto, en orden y sin repetir, ya normalizadas (minúsculas, sin tildes, sin relleno). Nunca devuelve menciones vacías.
 export function splitStudyMentions(raw: string, options: MentionOptions = {}): string[] {
-  const text = joinDottedAcronyms(raw);
+  const text = joinDottedAcronyms(raw).replace(DASH_TO_VARIANT, " ");
   const known = options.isKnownName ?? (() => false);
   const out: string[] = [];
   const push = (mention: string): void => {
