@@ -34,7 +34,7 @@ export const OPTIONS_PER_MENTION = 6;
 export const OPTIONS_TOTAL_LIMIT = 30;
 // `typo`: el grupo salió de una errata o de lo que el modelo cree que quiso escribir («hgc»). Si es la ÚNICA opción de todo el mensaje y tiene un solo estudio, se pregunta directo «¿Quisiste decir…?» con su
 // precio (revisión del 23-nov); si hay varias, va en la lista numerada de siempre.
-export function formatGroupedOptions(groups: ReadonlyArray<{ label: string; studies: readonly CatalogStudy[]; typo?: boolean; sample?: string; max?: number }>, afterQuote: boolean): string | undefined {
+export function formatGroupedOptions(groups: ReadonlyArray<{ label: string; studies: readonly CatalogStudy[]; typo?: boolean; sample?: string; max?: number; optional?: boolean }>, afterQuote: boolean): string | undefined {
   const shown = groups.map((group) => ({ ...group, valid: group.studies.filter(priced) })).filter((group) => group.valid.length > 0);
   if (shown.length === 1 && shown[0]!.typo === true && !shown[0]!.sample && shown[0]!.valid.length === 1) {
     const study = shown[0]!.valid[0]!;
@@ -53,9 +53,11 @@ export function formatGroupedOptions(groups: ReadonlyArray<{ label: string; stud
     sections.push(`*Para «${group.label}»:*`, ...(group.sample ? [`_Este estudio se hace en muestra de ${group.sample}, no en sangre._`] : []), ...valid.map((study) => `${++n}. ${emojiFor(study.name)} ${shortName(study.name)} — ${formatBs(study.priceBs)}${study.turnaroundText ? turnaroundSuffix(study.turnaroundText) : ""}`), "");
   }
   if (n === 0) return undefined;
+  // (dueño, 29-nov) Si todo lo de abajo son complementarios opcionales de una necesidad ya cotizada, no hace falta el aviso de la doctora.
+  const doctorNote = groups.every((group) => group.optional === true) ? [] : [OPTIONS_DOCTOR_NOTE];
   return afterQuote
-    ? ["🔎 *Posiblemente también pediste alguno de estos* (no están sumados en el total):", "", ...sections, "¿Agrego alguno? Responde con el número o el nombre.", OPTIONS_DOCTOR_NOTE].join("\n")
-    : ["🩺 *PlusMedik* · Opciones que encontré", "", ...sections, "¿Cuál te cotizo?", OPTIONS_DOCTOR_NOTE].join("\n");
+    ? ["🔎 *Posiblemente también pediste alguno de estos* (no están sumados en el total):", "", ...sections, "¿Agrego alguno? Responde con el número o el nombre.", ...doctorNote].join("\n")
+    : ["🩺 *PlusMedik* · Opciones que encontré", "", ...sections, "¿Cuál te cotizo?", ...doctorNote].join("\n");
 }
 
 // Lo que el paciente pidió y el catálogo no tiene (ni parecido). Indicación del laboratorio (dueño, 20-nov): se cotiza lo que sí está y de lo demás se le dice que LA DOCTORA se lo confirma por este chat.

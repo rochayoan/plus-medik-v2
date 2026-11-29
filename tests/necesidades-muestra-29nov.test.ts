@@ -116,6 +116,8 @@ describe("necesidad sin nombre de estudio: se cotiza directo lo que corresponde,
     expect(result.quoted).toEqual(["GLUCOSA"]);
     expect(result.offered).toEqual(["HEMOGLOBINA GLICOSILADA (Hb A1c) (FIA Fluorescencia)", "INSULINA BASAL (ECLIA)"]);
     expect((await run("estudios para ver si tengo diabetes")).quoted).toEqual(["GLUCOSA"]);
+    // Los complementarios son opcionales: sin el aviso «te lo confirma la doctora».
+    expect(result.text).not.toContain("te lo confirma la doctora");
   });
   it("chequeo general y próstata se cotizan directo", async () => {
     const general = await run("chequeo general");

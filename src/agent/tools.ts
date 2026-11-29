@@ -370,7 +370,7 @@ export function quoteStudiesTool(options: { loadCatalog: () => Promise<readonly 
         }
       }
       const possible = [...doubtful.values()].filter((study) => !sure.has(study.id));
-      const optionGroups = [...doubtGroups].map(([label, list]) => ({ label, studies: list.filter((study) => !sure.has(study.id)), typo: typoLabels.has(label), ...(sampleNotes.has(label) ? { sample: sampleNotes.get(label)! } : {}), ...(needLabels.has(label) ? { max: 10 } : {}) })).filter((item) => item.studies.length > 0);
+      const optionGroups = [...doubtGroups].map(([label, list]) => ({ label, studies: list.filter((study) => !sure.has(study.id)), typo: typoLabels.has(label), ...(sampleNotes.has(label) ? { sample: sampleNotes.get(label)! } : {}), ...(needLabels.has(label) ? { max: 10, optional: true } : {}) })).filter((item) => item.studies.length > 0);
       const facts: Array<Omit<Fact, "id">> = [];
       if (sure.size > 0) facts.push({ source: "QUOTE_ENGINE", text: `Estudios identificados con certeza en el catálogo (${sure.size}): ${[...sure.values()].map((study) => study.name).join("; ")}`, refs: [...sure.keys()].map((id) => `study:${id}`) });
       if (possible.length > 0) facts.push({ source: "CATALOG", text: `Estudios POSIBLES para lo que pidió, sin confirmar (el sistema los muestra numerados con su precio, fuera del total, agrupados por lo que pidió): ${optionGroups.map((item) => `«${item.label}»: ${item.studies.slice(0, OPTIONS_PER_MENTION).map((study) => study.name).join("; ")}`).join(" · ")}`, refs: possible.slice(0, OPTIONS_TOTAL_LIMIT).map((study) => `option:${study.id}`) });
