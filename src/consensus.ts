@@ -1,6 +1,6 @@
 import type { SimpleReading } from "./ai.js";
 import type { FusedVisualReading, StudyObservation, VisionReading, VisualDispute } from "./types.js";
-import { isQualifierOnly, normalizeStudyKey } from "./study-vocabulary.js";
+import { isQualifierOnly, normalizeStudyKey, withoutListMarker } from "./study-vocabulary.js";
 
 export { normalizeStudyKey };
 
@@ -103,7 +103,7 @@ interface KeyedStudy {
 // Una X suelta o entre paréntesis es la marca de selección, no parte del texto del estudio.
 const placeOf = (study: SimpleStudy): string | undefined => {
   if (!study.lineText || !isQualifierOnly(study.literalText.replace(/(?<![\p{L}\p{N}])x(?![\p{L}\p{N}])/giu, " "))) return undefined;
-  return normalizeVisibleKey(study.lineText) || undefined;
+  return normalizeVisibleKey(withoutListMarker(study.lineText)) || undefined;
 };
 
 // Una línea nombra UN solo elemento: sin "+", "/", ";", comas, "y" ni "e" que separen una lista.

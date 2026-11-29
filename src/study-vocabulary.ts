@@ -11,6 +11,11 @@ export function normalizeStudyKey(value: string): string {
     .replace(/\s+/g, " ");
 }
 
+// El número de lista con que el médico enumera sus pedidos («1.-», «2)», «③», «4 - ») no es parte del nombre ni de la línea: un lector lo copia y el otro no.
+// Solo se quita al comienzo y con su signo; un número que pertenece al nombre («24 horas», «17 - OH progesterona», «25 OH») se conserva.
+const LIST_MARKER = /^\s*(?:[①-⓿❶-➓]|\(?\d{1,2}\s*\)|\d{1,2}\s*\.(?!\d)\s*[-–—]?|\d{1,2}\s*[-–—](?=\s+\p{L}{3}))\s*/u;
+export const withoutListMarker = (text: string): string => text.replace(LIST_MARKER, "") || text;
+
 export type Dim = "isotipo" | "libreTotal" | "cuantificacion" | "metodo" | "poblacion" | "muestra" | "tiempo" | "servicio";
 
 export const DIM_TOKENS: Record<Dim, Set<string>> = {
