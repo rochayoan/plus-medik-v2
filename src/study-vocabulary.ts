@@ -20,6 +20,8 @@ export const withoutListMarker = (text: string): string => text.replace(LIST_MAR
 // «Ac» delante de otra cosa significa «anticuerpos»: no se toca.
 export const REQUEST_PREFIX = /^(?:se\s+)?(?:solicitud\s+de|solicit[oa]|sol\.?)\s+(?=\S)/;
 export const ACID_ABBREVIATION = /\bac\.?\s+(?=(?:urico|folico|valproico|lactico|biliares)\b)/g;
+// «Ig M» escrito separado es «IgM».
+export const joinIsotypes = (text: string): string => text.replace(/\big ([gmae])\b/g, "ig$1");
 
 export type Dim ="isotipo" | "libreTotal" | "cuantificacion" | "metodo" | "poblacion" | "muestra" | "tiempo" | "servicio";
 

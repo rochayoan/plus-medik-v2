@@ -1,6 +1,6 @@
 import { normalizeStudyKey } from "./consensus.js";
 import { fixQuantificationTypos } from "./mention-guards.js";
-import { ACID_ABBREVIATION, REQUEST_PREFIX } from "./study-vocabulary.js";
+import { ACID_ABBREVIATION, joinIsotypes, REQUEST_PREFIX } from "./study-vocabulary.js";
 
 // MENCIONES DE ESTUDIOS: separa lo que el paciente escribió en un estudio por mención, ANTES de buscar en el catálogo. Los pacientes escriben listas de todas las formas:
 //   · separadores: saltos de línea, viñetas («-», «•», «1.», «2)»), comas, punto y coma, punto seguido, «+», «/», « - », «y», «e», «o», «u»;
@@ -42,7 +42,8 @@ const EXPANSIONS: ReadonlyArray<readonly [RegExp, string]> = [
   [/\bantig?u?enos? prostaticos?\b/g, "psa"],
   [/\bvirus del? papiloma(?: humano)?\b/g, "hpv"],
   [/\bvph\b/g, "hpv"],
-  [/\btoxoplasm(?:a|osis)\b/g, "toxo"],
+  // En la serología («Toxoplasma gondii IgM») la especie no cambia el estudio. Sin la clase se conserva: «DETECCION DE TOXOPLASMA GONDII» es otro estudio.
+  [/\btoxoplasm(?:a|osis)(?: gondii?(?= ig ?[gmae]\b))?\b/g, "toxo"],
   [/\bvirus de (?:la )?inmunodeficiencia humana\b/g, "hiv"],
   // El catálogo nombra el VIH por su sigla en inglés en todas sus pruebas («HIV 1,2 (PRUEBA RAPIDA)», «WESTERN BLOT HIV»); «VIH» solo aparece dentro de las listas de los paneles.
   [/\bvih\b/g, "hiv"],
@@ -82,7 +83,7 @@ function stripFiller(text: string): string {
 function expand(text: string): string {
   let current = ` ${fixQuantificationTypos(text)} `;
   for (const [pattern, replacement] of EXPANSIONS) current = current.replace(pattern, replacement);
-  current = current.replace(ACID_ABBREVIATION, "acido ");
+  current = joinIsotypes(current.replace(ACID_ABBREVIATION, "acido "));
   // «psa psa total» → «psa total» (la abreviatura y su nombre largo quedaron iguales)
   const out: string[] = [];
   for (const token of tokens(current.trim())) if (out[out.length - 1] !== token) out.push(token);

@@ -5,14 +5,14 @@ import { typoCandidates } from "./catalog-search.js";
 import { isTypoOf } from "./typo.js";
 import { splitStudyMentions } from "./study-mentions.js";
 import { ambiguousQuantification, onlyDescriptive, reliesOnDescriptive } from "./mention-guards.js";
-import { ACID_ABBREVIATION, REQUEST_PREFIX } from "./study-vocabulary.js";
+import { ACID_ABBREVIATION, joinIsotypes, REQUEST_PREFIX } from "./study-vocabulary.js";
 
 // Reglas para ELEGIR la versión de un estudio cuando no se especifica (método, cuantificación, total/libre, IgG/IgM, muestra) y las elecciones fijas del laboratorio (grupos).
 // Las usan la cotización por texto y la de fotos de recetas: la misma información técnica del laboratorio decide en los dos caminos.
 
 // Palabras de relleno delante del nombre de un estudio («prueba de», «dosaje de», «examen de»).
 export const FILLER = /^(?:(?:la|el|una?|unos?|las|los)\s+)?(?:pruebas?|examen(?:es)?|analisis|estudios?|dosajes?|dosificacion|test|nivel(?:es)?)(?!\s+rapid)\s+(?:de\s+(?:la\s+|el\s+|los\s+|las\s+)?|del\s+|para\s+(?:el\s+|la\s+)?)?/;
-export const coreOfMention = (text: string): string => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim().replace(REQUEST_PREFIX, "").replace(ACID_ABBREVIATION, "acido ").replace(FILLER, "").trim();
+export const coreOfMention = (text: string): string => joinIsotypes(text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase()).trim().replace(REQUEST_PREFIX, "").replace(ACID_ABBREVIATION, "acido ").replace(FILLER, "").trim();
 
 // Entre varias opciones, la que tiene TODAS las palabras que el paciente escribió («psa total» → las dos PSA TOTAL, no la LIBRE); si quedan varias que solo cambian de método, el método preferido.
 // Se mira el nombre ENTERO (también lo que va entre paréntesis: «PROTEINA C REACTIVA (PCR CUANTITATIVO)»), y una opción con una palabra de VARIANTE que el paciente no escribió no es lo que pidió:
@@ -454,7 +454,31 @@ export function typoSuggestions(forms: readonly string[], catalog: readonly Cata
 // «hepatitis» → «HEPATITIS E» (la «e» no se escribió y hay otras hepatitis); «testosterona» → «TOTAL» (existe la LIBRE). Ni se queda con un nombre al que le falta lo escrito:
 // «hemoglobina glicosilad» → «HEMOGLOBINA» (falta «glicosilada»). En esos casos el resultado pasa a ser una duda entre las opciones que sí tienen todo lo escrito.
 export const SIGNIFICANT = (word: string): boolean => word.length >= 4 && !STOP_WORDS.has(word);
+
+// Sin decir el método, la versión MÁS BARATA (laboratorio, 24-nov) también cuando lo escrito coincide justo con el nombre de otra: «toxo igm» es «TOXO IgM (ELISA)» sin su paréntesis, pero la regla
+// elige «INMUNO TOXO IgM», igual que con «toxoplasma» a secas (dueño, 29-nov). Son versiones solo si TODAS las palabras en que se diferencian sus nombres son de método o versión.
+// No se cambia si lo escrito nombra el método, o si es un alias aprobado de ese estudio.
+const onlyMethodApart = (a: CatalogStudy, b: CatalogStudy): boolean => {
+  const first = allNameWords(a.name);
+  const second = allNameWords(b.name);
+  return [...first, ...second].every((word) => (first.has(word) && second.has(word)) || VERSION_METHOD_WORDS.has(word));
+};
+export function labDefaultVersion(study: CatalogStudy, mention: string, catalog: readonly CatalogStudy[]): CatalogStudy {
+  const core = normalizeStudyKey(coreOfMention(mention));
+  if (core === "" || core.split(" ").some((word) => VERSION_METHOD_WORDS.has(word)) || (study.normalizedAliases ?? []).includes(core)) return study;
+  const versions = catalog.filter((other) => other.active && !isPanel(other) && onlyMethodApart(other, study));
+  return versions.length > 1 ? cheapestVersion(versions, []) ?? study : study;
+}
+
 export function reviewFuzzy(study: CatalogStudy, mention: string, catalog: readonly CatalogStudy[]): { keep: CatalogStudy } | { replace: CatalogStudy } | { doubt: CatalogStudy[] } {
+  const review = reviewWords(study, mention, catalog);
+  if ("doubt" in review) return review;
+  const chosen = "keep" in review ? review.keep : review.replace;
+  const version = labDefaultVersion(chosen, mention, catalog);
+  return version.id === chosen.id ? review : { replace: version };
+}
+
+function reviewWords(study: CatalogStudy, mention: string, catalog: readonly CatalogStudy[]): { keep: CatalogStudy } | { replace: CatalogStudy } | { doubt: CatalogStudy[] } {
   const asked = normalizeStudyKey(coreOfMention(mention)).split(" ").filter((word) => word !== "");
   const words = allNameWords(study.name);
   if (asked.filter(SIGNIFICANT).some((word) => !hasWord(words, word))) {
