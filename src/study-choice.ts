@@ -327,6 +327,8 @@ export const mentionsOtherSample = (text: string): boolean => normalizeStudyKey(
 // Nunca elige entre estudios distintos (hepatitis B antígeno vs. anticore): ahí sigue la duda con opciones (el médico lo especifica; la lectura debe captarlo).
 //   · (25-nov) la línea es EXACTAMENTE el nombre (o un alias) de UNA de las opciones («GLUCOSA», «AMONIO») → esa; la carga viral solo si la receta la nombra; el mismo examen con otro nombre → SAME_EXAM.
 export type ReadingChoice = { studies: CatalogStudy[]; rule: "LAB_GROUP" | "VERSION" | "EXACT_NAME" | "SAME_EXAM"; note?: string };
+// El texto sin las palabras que solo dicen que la muestra es sangre.
+const withoutBloodWords = (text: string): string => text.replace(/\b(?:serico|serica|plasmatico|plasmatica|sanguineo|sanguinea|en sangre)\b/g, " ").replace(/\s+/g, " ").trim();
 // Pruebas moleculares (carga viral, detección por PCR): nunca por defecto; solo si la línea las nombra («CMV» → IgG + IgM, no la carga viral de Bs 600).
 const MOLECULAR_NAME = /\b(?:carga viral|deteccion|biologia molecular)\b|\bqpcr\b/;
 const MOLECULAR_ASKED = /\b(?:carga|viral|deteccion|pcr|qpcr|adn|arn|genotipo|genotipificacion|molecular)\b/;
@@ -344,7 +346,10 @@ export function decideFromReading(text: string, candidateIds: readonly string[],
   const offered = [...new Set(candidateIds)].map((id) => byId.get(id)).filter((study): study is CatalogStudy => Boolean(study && study.active));
   if (offered.length < 2) return undefined;
   // La línea ES el nombre (o un alias aprobado) de UNA de las opciones: esa. Salvo que el documento declare otra muestra y alguna opción sea de otra muestra («SODIO» con «MUESTRA: ORINA»).
-  const exact = offered.filter((study) => keys.some((key) => normalizeStudyKey(study.name) === key || (study.normalizedAliases ?? []).includes(key)));
+  // «AMONIO sérico» es «AMONIO»: la sangre es la muestra por defecto. Solo si la línea tal cual no es el nombre de ninguna y el documento no declara otra muestra.
+  const named = (wanted: readonly string[]) => offered.filter((study) => wanted.some((key) => normalizeStudyKey(study.name) === key || (study.normalizedAliases ?? []).includes(key)));
+  const asWritten = named(keys);
+  const exact = asWritten.length > 0 || options.bloodDefault === false ? asWritten : named(keys.map(withoutBloodWords).filter((key) => key !== ""));
   const otherSampleOption = offered.some((study) => OTHER_SAMPLE.test(normalizeStudyKey(study.name)));
   if (exact.length === 1 && !(options.bloodDefault === false && otherSampleOption)) return { studies: exact, rule: "EXACT_NAME" };
   // Sin nombrar una prueba molecular, la carga viral / detección no es una opción.
@@ -404,7 +409,7 @@ function mentionDecision(text: string, catalog: readonly CatalogStudy[]): { sure
   const group = groupOf(coreOfMention(text), catalog);
   if (group) return group.pending ? { sure: [], doubt: group.studies, unresolved: false } : { sure: group.studies, doubt: [], unresolved: false };
   const core = coreOfMention(text);
-  const withoutBlood = core.replace(/\b(?:serico|serica|plasmatico|plasmatica|sanguineo|sanguinea|en sangre)\b/g, " ").replace(/\s+/g, " ").trim();
+  const withoutBlood = withoutBloodWords(core);
   const forms = [...new Set([text, core, sampleAsAdjective(core), withoutBlood].filter((form) => form.length >= 2))];
   const byId = new Map(catalog.map((study) => [study.id, study]));
   for (const form of forms) {
