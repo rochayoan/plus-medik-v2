@@ -1,0 +1,155 @@
+import { normalizeStudyKey } from "./consensus.js";
+
+// NECESIDADES del paciente que no nombra un estudio («quiero medir mi nivel de alcohol», «un chequeo general», «estudios para la tiroides», «para ver si tengo diabetes»): el agente COTIZA DIRECTO
+// el estudio que corresponde y deja debajo, como sugerencia, los complementarios. Dueño, 29-nov: «venderle el estudio que resuelve su necesidad, sin esperar a la Dra».
+// Tabla armada con los estudios de laboratorio que se piden habitualmente para cada necesidad (práctica clínica general); no interpreta síntomas ni diagnostica.
+//   · `triggers`: frases (sin tildes) que nombran la necesidad; basta con que aparezcan como palabras completas en lo que escribió el paciente.
+//   · `unless`: palabras que indican OTRA cosa («bacilo ácido alcohol resistente» no es una alcoholemia).
+//   · `quote`: el estudio (o los estudios) que se COTIZA DIRECTO para esa necesidad (dueño, 29-nov: «diabetes → glucosa», sin hacer elegir). Se busca con el resolvedor de siempre, así que valen las reglas
+//     del laboratorio (sin método = el más barato, etc.). Lo que el catálogo no tenga no se cotiza; nunca hay precios ni ids aquí.
+//   · `extra`: complementarios que suelen sumarse; van DEBAJO de la cotización como sugerencia, fuera del total, sin obligar a responder.
+//   · `note`: lo que el agente debe aclarar en una frase (p. ej. que no miden el nivel de alcohol del momento).
+//   · `doctor`: lo que además confirma la doctora, porque el catálogo no lo tiene tal cual.
+export interface StudyNeed {
+  name: string;
+  triggers: readonly string[];
+  unless?: readonly string[];
+  quote: readonly string[];
+  extra?: readonly string[];
+  note?: string;
+  doctor?: string;
+}
+
+export const STUDY_NEEDS: readonly StudyNeed[] = [
+  {
+    name: "alcohol",
+    triggers: ["alcohol", "alcoholemia", "alcoholemias", "alcoholemis", "alcolemia", "etanol", "nivel de alcohol", "consumo de alcohol", "alcoholismo", "alcoholico", "alcoholica", "tomo alcohol", "bebo alcohol"],
+    unless: ["acido", "bacilo", "baar", "resistente"],
+    quote: ["gama glutamil transferasa ggt"],
+    extra: ["transaminasa got", "transaminasa gpt", "hemograma completo"],
+    note: "Estos estudios muestran cómo el consumo de alcohol afecta al hígado y la sangre, pero NO miden el nivel de alcohol del momento: dilo en una frase, con naturalidad. La alcoholemia (nivel de alcohol en sangre) se la confirma la doctora.",
+    doctor: "Alcoholemia (nivel de alcohol en sangre)"
+  },
+  {
+    name: "chequeo general",
+    // 5 directos como máximo: con más, la cotización sale sin la preparación (ayuno) — dueño, 29-nov.
+    triggers: ["chequeo", "chequeo general", "chequeo completo", "check up", "checkup", "control general", "control anual", "chequeo anual", "chequeo de rutina", "estudios de rutina", "analisis de rutina", "examenes de rutina", "examenes generales", "analisis generales", "estudios generales"],
+    quote: ["hemograma completo", "glucosa", "colesterol total", "trigliceridos", "creatinina"],
+    extra: ["examen general de orina", "acido urico", "transaminasa gpt"]
+  },
+  {
+    name: "diabetes",
+    triggers: ["diabetes", "diabetico", "diabetica", "azucar alta", "glucosa alta", "azucar en la sangre", "nivel de azucar", "prediabetes", "resistencia a la insulina"],
+    quote: ["glucosa"],
+    extra: ["hemoglobina glicosilada hb a1c", "insulina basal"]
+  },
+  {
+    name: "corazón y colesterol",
+    triggers: ["colesterol alto", "trigliceridos altos", "grasa en la sangre", "riesgo cardiovascular", "salud del corazon", "chequeo del corazon", "chequeo cardiaco"],
+    quote: ["colesterol total", "colesterol hdl", "colesterol ldl", "trigliceridos"],
+    extra: ["glucosa"]
+  },
+  {
+    name: "infecciones de transmisión sexual",
+    triggers: ["transmision sexual", "enfermedades venereas", "enfermedad venerea", "infeccion sexual", "infecciones sexuales", "enfermedades sexuales", "enfermedad sexual", "contagio sexual", "relaciones sin proteccion", "relacion sin proteccion"],
+    quote: ["vih", "vdrl"],
+    extra: ["hepatitis b antigeno de superficie", "hepatitis c", "herpes"]
+  },
+  {
+    name: "prenupcial",
+    triggers: ["prenupcial", "prenupciales", "para casarme", "para casarnos", "matrimonio civil", "examenes para matrimonio", "para el matrimonio"],
+    quote: ["grupo sanguineo y factor rh", "vdrl", "vih"],
+    extra: ["hemograma completo"]
+  },
+  {
+    name: "cansancio y vitaminas",
+    triggers: ["cansancio", "cansada", "cansado", "fatiga", "debilidad", "sin energia", "vitaminas", "deficit de vitaminas", "falta de vitaminas", "caida del cabello", "se me cae el cabello"],
+    quote: ["hemograma completo"],
+    extra: ["ferritina", "vitamina d", "vitamina b12", "tsh", "glucosa"]
+  },
+  {
+    name: "alergias",
+    triggers: ["alergia", "alergias", "alergico", "alergica", "alergicos", "rinitis alergica"],
+    quote: ["ige total"],
+    extra: ["hemograma completo"]
+  },
+  {
+    name: "próstata",
+    triggers: ["prostata", "prostatico", "control de prostata", "chequeo de prostata"],
+    quote: ["psa total"],
+    extra: ["psa libre"]
+  },
+  {
+    name: "fertilidad y hormonas femeninas",
+    triggers: ["fertilidad", "quedar embarazada", "quiero embarazarme", "buscar embarazo", "ovulacion", "hormonas femeninas", "perfil hormonal femenino", "ovario poliquistico", "ovarios poliquisticos", "regla irregular", "menstruacion irregular"],
+    quote: ["fsh", "lh"],
+    extra: ["estradiol", "prolactina", "progesterona", "tsh"]
+  },
+  {
+    name: "fertilidad masculina",
+    triggers: ["fertilidad masculina", "fertilidad del hombre", "infertilidad masculina", "calidad del semen", "conteo de espermatozoides"],
+    quote: ["espermograma"],
+    extra: ["testosterona total"]
+  },
+  {
+    name: "infección urinaria",
+    triggers: ["infeccion urinaria", "infeccion de orina", "infeccion en la orina", "infeccion de vias urinarias", "ardor al orinar", "arde al orinar"],
+    quote: ["examen general de orina"],
+    extra: ["urocultivo"]
+  },
+  {
+    name: "parásitos",
+    triggers: ["parasitos", "parasito", "lombrices", "amebas", "desparasitar"],
+    quote: ["coproparasitologico simple"],
+    extra: ["coproparasitologico seriado"]
+  },
+  {
+    name: "embarazo en curso",
+    triggers: ["control prenatal", "control de embarazo", "examenes del embarazo", "estudios del embarazo", "primer trimestre", "estoy embarazada"],
+    quote: ["hemograma completo", "grupo sanguineo y factor rh", "glucosa", "vdrl", "vih", "examen general de orina"],
+    extra: ["toxoplasma"]
+  }
+];
+
+const tokensOf = (text: string): string[] => normalizeStudyKey(text.slice(0, 300)).split(" ").filter(Boolean);
+const containsPhrase = (tokens: readonly string[], phrase: string): boolean => {
+  const words = normalizeStudyKey(phrase).split(" ").filter(Boolean);
+  for (let start = 0; start + words.length <= tokens.length; start++) if (words.every((word, offset) => tokens[start + offset] === word)) return true;
+  return false;
+};
+
+// La necesidad que nombra un texto, o undefined. Una frase muy larga no es un pedido de estudios (se mira solo el comienzo).
+export function needOf(text: string): StudyNeed | undefined {
+  const tokens = tokensOf(text);
+  if (tokens.length === 0 || tokens.length > 25) return undefined;
+  // La frase más larga gana: «chequeo de próstata» es próstata, no «chequeo general».
+  let best: { need: StudyNeed; words: number } | undefined;
+  for (const need of STUDY_NEEDS) {
+    if ((need.unless ?? []).some((word) => tokens.includes(word))) continue;
+    for (const trigger of need.triggers) {
+      const words = trigger.split(" ").length;
+      if (containsPhrase(tokens, trigger) && (!best || words > best.words)) best = { need, words };
+    }
+  }
+  return best?.need;
+}
+
+// Lo que queda del texto sin las palabras de la necesidad ni el relleno («glucosa por diabetes» → «glucosa»): si eso nombra un estudio, el paciente ya dijo cuál quiere.
+const FILL = new Set(["de", "del", "la", "el", "los", "las", "para", "por", "un", "una", "unos", "unas", "mi", "mis", "y", "o", "en", "a", "al", "que", "me", "quiero", "quisiera", "necesito", "ver", "si", "tengo", "saber", "medir", "nivel", "niveles", "estudio", "estudios", "examen", "examenes", "analisis", "prueba", "pruebas", "test", "control", "sangre", "hacer", "hacerme"]);
+export function restOfNeed(text: string, need: StudyNeed): string {
+  // Solo las palabras de las frases que SÍ aparecen («glucosa por diabetes»: «diabetes»; la «glucosa» de «glucosa alta» no cuenta si no dijo «alta»).
+  const tokens = tokensOf(text);
+  const triggerWords = new Set(need.triggers.filter((trigger) => containsPhrase(tokens, trigger)).flatMap((trigger) => normalizeStudyKey(trigger).split(" ")));
+  return tokens.filter((token) => !triggerWords.has(token) && !FILL.has(token)).join(" ");
+}
+
+// Síntomas de alarma: aunque nombre una necesidad, eso lo atiende la doctora (nunca se ofrece una lista de estudios ante una posible urgencia).
+const RED_FLAG = /\b(dolor\w*|duele\w*|fiebre\w*|sangr(?:a|o|ado|ando)\w*|desmay\w*|convulsi\w*|emergencia\w*|urgencia\w*|urgente\w*|no puedo respirar|me falta el aire|vomit\w*|inconscien\w*|pecho)\b/;
+// ¿Pide un estudio para esa necesidad? («qué estudio me hago para…», «quiero un examen de…», «un chequeo»).
+const ASKS_STUDY = /\b(estudio\w*|examen\w*|analisis|prueba\w*|test|chequeo\w*|check ?up|control\w*|laboratorio|que me (?:hago|puedo hacer|recomiendan?)|me puedo hacer|hacerme|medir|saber si|ver si|descartar|cotiz\w*|precio\w*|cuanto)\b/;
+
+// Mensaje que habla de salud pero en realidad PIDE estudios para una necesidad conocida, sin síntomas de alarma: lo atiende el agente ofreciendo los estudios (no el modo esencial).
+export function asksStudyForNeed(text: string): boolean {
+  const key = normalizeStudyKey(text.slice(0, 300));
+  return needOf(text) !== undefined && ASKS_STUDY.test(key) && !RED_FLAG.test(key);
+}
