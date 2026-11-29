@@ -48,3 +48,12 @@ describe("número de lista", () => {
     expect(finals(both)).toContain("igm");
   });
 });
+
+describe("una palabra que no nombra un analito no se hereda", () => {
+  it.each(["subclases", "serologia", "anticuerpos"])("«IgM, IgG %s»: la IgM no queda como «… IgM» de esa palabra", (word) => {
+    const line = `IgM - IgG ${word}`;
+    const both = reading([row("IgM", line), row(`IgG ${word}`, line)]);
+    expect(finals(both)).toContain("igm");
+    expect(finals(both)).not.toContain(`${word} igm`);
+  });
+});

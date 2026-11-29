@@ -121,6 +121,9 @@ const bare = (text: string): string => text.replace(/^[^\p{L}\p{N}(]+/u, "");
 // El texto de una fila sin las marcas de selección ni el número de lista.
 const writtenIn = (row: FinalVisualStudy): string => withoutSelectionX(withoutListMarker(row.literalText));
 
+// Palabras que acompañan a una variante pero no nombran ningún analito: solas no se heredan.
+const NOT_ANALYTE = new Set(["subclase", "subclases", "serologia", "anticuerpo", "anticuerpos", "ac", "determinacion", "dosaje", "prueba", "pruebas", "perfil", "panel"]);
+
 export function inheritAnalyteFromLine(studies: FinalVisualStudy[]): FinalVisualStudy[] {
   const groups = new Map<string, FinalVisualStudy[]>();
   for (const study of studies) if (study.lineText) groups.set(lineKeyOf(study.lineText), [...(groups.get(lineKeyOf(study.lineText)) ?? []), study]);
@@ -130,6 +133,8 @@ export function inheritAnalyteFromLine(studies: FinalVisualStudy[]): FinalVisual
     const heads = new Set(rows.filter((row) => !isQualifierOnly(writtenIn(row)) && headWords(writtenIn(row)) !== "").map((row) => headWords(writtenIn(row))));
     if (heads.size !== 1) continue;
     const head = [...heads][0]!;
+    // «IgE, IgA, IgG subclases»: «subclases» describe una variante, no es el analito de las demás.
+    if (head.split(" ").every((word) => NOT_ANALYTE.has(word))) continue;
     if (lineAnalyte(rows[0]!.lineText!) !== head) continue;
     const inLine = variantsIn(rows[0]!.lineText!);
     for (const row of rows) {
