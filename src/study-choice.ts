@@ -469,6 +469,27 @@ export const sampleAsAdjective = (core: string): string =>
     .replace(/\s+/g, " ")
     .trim();
 
+// ───────────── Palabras que el paciente agrega y que no distinguen el estudio (dueño, 29-nov) ─────────────
+//   · «en sangre»: es la muestra de siempre. Con esas palabras no se aplicaban las reglas («factor reumatoide en sangre», «beta hcg en sangre», «citomegalovirus en sangre» → opciones).
+//   · «semicuantitativa» junto: el catálogo escribe «SEMI CUANTITATIVO» separado («factor reumatoide semicuantitativa» → opciones, con la PCR entre ellas).
+//   · una cuantificación que ese estudio NO tiene en el catálogo («asto semicuantitativa», «procalcitonina cuantitativa»): llevaba a OTRO estudio que sí la tiene (la PCR). Se busca sin esa palabra.
+//     Si el estudio sí la tiene en alguna versión, no se toca nada (factor reumatoide, calprotectina y PCR siguen su regla de siempre).
+const QUANT_ROOT = (word: string): string | undefined =>
+  word.startsWith("semi") ? "semi" : /^cuanti/.test(word) ? "cuantitativ" : /^cuali/.test(word) ? "cualitativ" : undefined;
+export function plainMention(text: string, catalog: readonly CatalogStudy[]): string {
+  const cleaned = text.replace(/\ben (?:la )?sangre\b/gi, " ").replace(/\bsemi[\s-]*cuantitativ[oa]s?\b/gi, "semi cuantitativo").replace(/\s+/g, " ").trim();
+  if (cleaned === "") return text;
+  const words = normalizeStudyKey(coreOfMention(cleaned)).split(" ").filter(Boolean);
+  const roots = [...new Set(words.map(QUANT_ROOT).filter((root): root is string => root !== undefined))];
+  if (roots.length === 0) return cleaned;
+  const base = words.filter((word) => QUANT_ROOT(word) === undefined && !STOP_WORDS.has(word));
+  if (base.length === 0) return cleaned;
+  const studies = catalog.filter((study) => study.active && !isPanel(study) && base.every((word) => hasWord(allNameWords(study.name), word)));
+  if (studies.length === 0) return cleaned;
+  const carries = (study: CatalogStudy) => { const name = [...allNameWords(study.name)]; return roots.every((root) => name.some((word) => word.startsWith(root))); };
+  return studies.some(carries) ? cleaned : base.join(" ");
+}
+
 // Entre varias opciones para lo que se pidió (texto del paciente o línea de la receta), lo que se cotiza; undefined = no se elige (se ofrecen las opciones).
 // «psa total»: entre PSA TOTAL (ECLIA), PSA TOTAL (FIA) y PSA LIBRE (ECLIA) quedan los que tienen TODAS las palabras pedidas, y entre esos el método preferido (el mismo de la ruta de siempre).
 // Un alias que comparten TODAS las opciones («atg» en la anti-TG CLIA y ECLIA; «panel ITS» en los 4 paneles de ITS): lo escrito no distingue entre ellas, así que no se elige por las palabras

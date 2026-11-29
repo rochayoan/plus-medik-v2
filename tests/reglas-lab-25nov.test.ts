@@ -292,3 +292,41 @@ describe("27-nov: PCR cualitativa (ya no se hace)", () => {
     }
   });
 });
+
+describe("29-nov: palabras que no distinguen el estudio («en sangre», «semicuantitativa», una cuantificación que el estudio no tiene)", () => {
+  const all = [
+    study("LATEX FACTOR REUMATOIDE (CUALITATIVO)", 60),
+    study("LATEX FACTOR REUMATOIDE (SEMI CUANTITATIVO)", 60, ["factor reumatoideo"]),
+    study("LATEX FACTOR REUMATOIDE (CUANTITATIVO) FIA Fluorescencia", 100),
+    study("CALPROTECTINA SEMI CUANTITATIVA (TEST RAPIDO)", 170),
+    study("CALPROTECTINA FECAL CUANTITATIVA (FIA Fluorescencia)", 300),
+    study("PROTEINA C REACTIVA (PCR SEMI CUANTITATIVO)", 60, ["pcr semicuantitativa"]),
+    study("PROTEINA C REACTIVA (PCR CUANTITATIVO) (FIA Fluorescencia)", 110, ["pcr cuantitativa"]),
+    study("ANTIESTREPTOLISINA (ASTO) CUALITATIVA", 45, ["asto"]),
+    study("PROCALCITONINA (FIA Fluorescencia)", 150),
+    study("HCG SUB UNIDAD BETA-CUALITATIVA (HCG)", 40),
+    study("BETA HCG-CUANTITATIVA (FIA Fluorescencia)", 130)
+  ];
+  const tool6 = quoteStudiesTool({ loadCatalog: async () => all });
+  const run6 = async (text: string) => (await tool6.run({ studies: [text] }, { now: new Date(), patientText: text } as never)) as Result;
+  const names = async (text: string) => ((await run6(text)).facts?.find((fact) => fact.text.startsWith("Estudios identificados"))?.refs ?? []).map((ref) => all.find((item) => `study:${item.id}` === ref)!.name);
+  it.each([
+    ["factor reumatoide en sangre", "LATEX FACTOR REUMATOIDE (SEMI CUANTITATIVO)"],
+    ["factor reumatoide semicuantitativa", "LATEX FACTOR REUMATOIDE (SEMI CUANTITATIVO)"],
+    ["calprotectina semicuantitativa", "CALPROTECTINA SEMI CUANTITATIVA (TEST RAPIDO)"],
+    ["beta hcg en sangre", "HCG SUB UNIDAD BETA-CUALITATIVA (HCG)"],
+    ["asto semicuantitativa", "ANTIESTREPTOLISINA (ASTO) CUALITATIVA"],
+    ["procalcitonina cuantitativa", "PROCALCITONINA (FIA Fluorescencia)"],
+    // Sin cambio (dueño, 29-nov): la cuantificación existe en ese estudio y manda su regla de siempre.
+    ["factor reumatoide cuantitativa", "LATEX FACTOR REUMATOIDE (SEMI CUANTITATIVO)"],
+    ["calprotectina cuantitativa", "CALPROTECTINA SEMI CUANTITATIVA (TEST RAPIDO)"],
+    ["beta hcg cuantitativa", "BETA HCG-CUANTITATIVA (FIA Fluorescencia)"]
+  ])("«%s» → %s, directo", async (text, expected) => {
+    expect(await names(text)).toEqual([expected]);
+  });
+
+  it("«microalbuminuria cuantitativa»: se pide 24 horas u ocasional (antes no salía nada)", async () => {
+    const result = await quote("microalbuminuria cuantitativa");
+    expect(result.facts?.some((fact) => fact.text.includes("24 horas u ocasional"))).toBe(true);
+  });
+});
