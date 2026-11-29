@@ -254,14 +254,28 @@ describe("27-nov: ionograma sérico y hepatitis B a secas", () => {
 });
 
 describe("27-nov: PCR cualitativa (ya no se hace)", () => {
-  const all = [...CATALOG, study("PROTEINA C REACTIVA (PCR SEMI CUANTITATIVO)", 60), study("PROTEINA C REACTIVA (PCR CUANTITATIVO) (FIA Fluorescencia)", 110), study("LATEX FACTOR REUMATOIDE (CUALITATIVO)", 60), study("ANTIESTREPTOLISINA (ASTO) CUALITATIVA", 45)];
+  // Alias tal como están en el catálogo real.
+  const all = [...CATALOG, study("PROTEINA C REACTIVA (PCR SEMI CUANTITATIVO)", 60, ["pcr semi cuantitativo", "pcr semicuantitativo", "pcr semicuantitativa"]), study("PROTEINA C REACTIVA (PCR CUANTITATIVO) (FIA Fluorescencia)", 110, ["pcr cuantitativo", "pcr cuantitativa"]), study("LATEX FACTOR REUMATOIDE (CUALITATIVO)", 60), study("ANTIESTREPTOLISINA (ASTO) CUALITATIVA", 45)];
   const tool4 = quoteStudiesTool({ loadCatalog: async () => all });
-  it("muestra las dos PCR que hay y pregunta cuál; nada ajeno (factor reumatoide, ASTO)", async () => {
-    const result = (await tool4.run({ studies: ["pcr cualitativa"] }, { now: new Date(), patientText: "pcr cualitativa" } as never)) as Result;
-    const blocks = result.blocks!.join(" ");
-    expect(blocks).toContain("PCR SEMI CUANTITATIVO");
-    expect(blocks).toContain("PCR CUANTITATIVO");
-    expect(blocks).not.toMatch(/REUMATOIDE|ASTO/);
-    expect(result.facts?.some((fact) => fact.text.includes("semicuantitativa y la cuantitativa"))).toBe(true);
+  const run = async (text: string) => (await tool4.run({ studies: [text] }, { now: new Date(), patientText: text } as never)) as Result;
+  const quotedNames = (result: Result) => (result.facts?.find((fact) => fact.text.startsWith("Estudios identificados"))?.refs ?? []).map((ref) => all.find((item) => `study:${item.id}` === ref)!.name);
+  it.each(["pcr cualitativa", "PCR cualitativo", "pcr cuali", "examen de pcr cualitativa", "proteína C reactiva cualitativa", "PROTEINA C REACTIVA (PCR CUALITATIVO)"])(
+    "«%s» cotiza directo la semicuantitativa, sin preguntar y sin nada ajeno (dueño, 28-nov)", async (text) => {
+      const result = await run(text);
+      expect(quotedNames(result)).toEqual(["PROTEINA C REACTIVA (PCR SEMI CUANTITATIVO)"]);
+      expect(result.blocks!.join(" ")).not.toMatch(/PCR CUANTITATIVO|REUMATOIDE|ASTO/);
+      expect(result.facts?.some((fact) => /te indicó tu médico|no (?:lo |la )?(?:realizamos|tenemos)/i.test(fact.text))).toBe(false);
+    });
+
+  it("«pcr cuantitativa» sigue siendo la cuantitativa", async () => {
+    expect(quotedNames(await run("pcr cuantitativa"))).toEqual(["PROTEINA C REACTIVA (PCR CUANTITATIVO) (FIA Fluorescencia)"]);
+  });
+
+  it("foto de receta: «PCR CUALITATIVO» cotiza la semicuantitativa, aunque el modelo no la haya encontrado o haya dudado", () => {
+    const semi = all.find((item) => item.name === "PROTEINA C REACTIVA (PCR SEMI CUANTITATIVO)")!;
+    const cuanti = all.find((item) => item.name === "PROTEINA C REACTIVA (PCR CUANTITATIVO) (FIA Fluorescencia)")!;
+    for (const candidates of [[], [semi.id, cuanti.id]]) {
+      expect(decideFromReading("PCR CUALITATIVO", candidates, all)).toMatchObject({ rule: "LAB_GROUP", studies: [{ name: semi.name }] });
+    }
   });
 });
