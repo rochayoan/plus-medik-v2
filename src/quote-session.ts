@@ -264,25 +264,6 @@ const cheapestOf = (list: readonly CatalogStudy[]): CatalogStudy | undefined => 
   const cheapest = list.filter((candidate) => candidate.priceBs === lowest);
   return cheapest.length === 1 ? cheapest[0] : undefined;
 };
-// «Cuantitativo/a» (sin «semi») no es la versión SEMI cuantitativa. El catálogo escribe «CUANTITATIVO» y el paciente «cuantitativa»: las dos versiones coincidían y ganaba la más barata, la SEMI
-// («proteína C reactiva cuantitativa» salía a Bs 60 en vez de Bs 110; igual el factor reumatoide y la calprotectina). La Dra cotiza la cuantitativa cuando la piden así (27-nov).
-const SEMI_NAME = /\bsemi ?cuantitativ/;
-const NOT_THE_STUDY = new Set(["semi", "semicuantitativo", "semicuantitativa", "cuantitativo", "cuantitativa", "cualitativo", "cualitativa", "test", "prueba", "rapida", "rapido", "fia", "fluorescencia", "eclia", "clia", "elisa"]);
-export const askedQuantitative = (mention: string | undefined): boolean => {
-  const words = normalizeStudyKey(mention ?? "").split(" ");
-  return words.some((word) => /^(?:cuanti|cuantitativ[oa]s?)$/.test(word)) && !words.some((word) => word.startsWith("semi"));
-};
-// Si pidió la cuantitativa y se eligió la SEMI: la cuantitativa de ese mismo estudio, cuando el catálogo la tiene (VDRL y RPR solo existen como semi: no cambian).
-export function quantitativeVersion(study: CatalogStudy, mention: string | undefined, catalog: readonly CatalogStudy[]): CatalogStudy {
-  if (!askedQuantitative(mention) || !SEMI_NAME.test(normalizeStudyKey(study.name))) return study;
-  const base = normalizeStudyKey(study.name).split(" ").filter((word) => word !== "" && !NOT_THE_STUDY.has(word));
-  const siblings = catalog.filter((other) => {
-    const key = normalizeStudyKey(other.name);
-    const words = new Set(key.split(" "));
-    return other.active && !SEMI_NAME.test(key) && /\bcuantitativ[oa]\b/.test(key) && base.every((word) => words.has(word));
-  });
-  return cheapestOf(siblings) ?? study;
-}
 export function preferredByMethod(candidates: readonly CatalogStudy[]): CatalogStudy | undefined {
   if (candidates.length < 2) return undefined;
   // Todos son el MISMO estudio y solo cambia lo que va entre paréntesis (método o cuantificación: «PCR CUALITATIVO», «PCR CUANTITATIVO (FIA)»): el más barato.
@@ -522,7 +503,7 @@ export function extractWithNotes(text: string, catalog: readonly CatalogStudy[],
       // (Las ofertas por tema son estudios distintos entre sí: nunca se elige uno por su método.)
       // (Solo si el estudio de ese método ES lo que el paciente nombró: «proteínas» no es la AFP ECLIA.)
       const byMethod = fuzzy && !segment.topic ? preferredByMethod(segment.candidates) : undefined;
-      const fast = byMethod && sameStudyAsAsked(byMethod, segment.label) ? quantitativeVersion(byMethod, segment.label, catalog) : undefined;
+      const fast = byMethod && sameStudyAsAsked(byMethod, segment.label) ? byMethod : undefined;
       if (fast) {
         if (matchedById.has(fast.id)) repeated++;
         else matchedById.set(fast.id, fast);

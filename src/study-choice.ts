@@ -1,5 +1,5 @@
 import { normalizeStudyKey } from "./consensus.js";
-import { askedQuantitative, extractWithNotes, isKnownStudyPhrase, preferredByMethod, preferredBySample, quantitativeVersion } from "./quote-session.js";
+import { extractWithNotes, isKnownStudyPhrase, preferredByMethod, preferredBySample } from "./quote-session.js";
 import type { CatalogStudy } from "./types.js";
 import { typoCandidates } from "./catalog-search.js";
 import { isTypoOf } from "./typo.js";
@@ -225,6 +225,10 @@ export const STUDY_GROUPS: ReadonlyArray<StudyGroup> = [
   // PCR cualitativa: el laboratorio ya no la hace (desactivada el 25-nov). Pedida así se cotiza DIRECTO la semicuantitativa, sin preguntar al paciente (dueño, 28-nov) ni decir que no se
   // realiza. Sin esta elección ofrecía estudios ajenos (factor reumatoide, ASTO, HCG cualitativos).
   { phrases: ["pcr cualitativa", "pcr cualitativo", "pcr cuali", "proteina c reactiva cualitativa", "proteina c reactiva cualitativo", "pcr cualitativa en sangre", "proteina c reactiva pcr cualitativa", "proteina c reactiva pcr cualitativo"], components: ["PROTEINA C REACTIVA (PCR SEMI CUANTITATIVO)"], labDefault: true },
+  // PCR en sangre (la muestra de siempre) sin decir cuál: la más barata, como «pcr» a secas. Con esas palabras se ofrecían las dos.
+  { phrases: ["pcr en sangre", "pcr serica", "pcr serico", "pcr sanguinea", "pcr sanguineo"], components: ["PROTEINA C REACTIVA (PCR SEMI CUANTITATIVO)"], labDefault: true },
+  // PCR cuantitativa con el nombre completo o «en sangre»: la cuantitativa. Salía la semi, porque el catálogo dice «CUANTITATIVO» y la regla del más barato no veía la diferencia.
+  { phrases: ["proteina c reactiva cuantitativa", "proteina c reactiva cuantitativo", "proteina c reactiva cuanti", "proteina c reactiva pcr cuantitativa", "proteina c reactiva pcr cuantitativo", "proteina c reactiva cuantitativa en sangre", "pcr cuantitativa en sangre", "pcr cuantitativo en sangre", "pcr cuanti"], components: ["PROTEINA C REACTIVA (PCR CUANTITATIVO) (FIA Fluorescencia)"], labDefault: true },
   // Se le PIDE el dato al paciente (dueño, 25-nov): muchas opciones que dependen de la muestra.
   { phrases: ["cultivo de secrecion", "cultivo secrecion", "cultivo de secreciones", "cultivo de secrecion convencional", "cultivo y antibiograma de secrecion"], components: ["CULTIVO DE SECRECION FARINGEA - CONVENCIONAL", "CULTIVO DE SECRECION NASAL - CONVENCIONAL", "CULTIVO DE SECRECION URETRAL - CONVENCIONAL", "CULTIVO DE SECRECION VAGINAL - CONVENCIONAL", "CULTIVO DE SECRECIÓN BRONQUIAL - CONVENCIONAL", "CULTIVO DE SECRECIÓN OCULAR - CONVENCIONAL"], pending: true, ask: "Para el *cultivo de secreción* necesito saber de qué zona es la muestra (faríngea, nasal, uretral, vaginal, bronquial u ocular). Todas cuestan {precio}: dime cuál te indicó tu médico y te lo cotizo." },
   { phrases: ["microalbuminuria", "microalbumina", "micro albuminuria", "microalbumina en orina", "microalbuminuria en orina"], components: ["MICROALBUMINURIA 24 HORAS (FIA Inmunofluorescencia)", "MICROALBUMINURIA OCASIONAL (FIA Inmunofluorescencia)"], pending: true, ask: "La *microalbuminuria* puede ser en orina de 24 horas u ocasional, y las dos cuestan {precio}. Dime cuál te indicó tu médico y te la cotizo." },
@@ -438,8 +442,6 @@ export function typoSuggestions(forms: readonly string[], catalog: readonly Cata
 // «hemoglobina glicosilad» → «HEMOGLOBINA» (falta «glicosilada»). En esos casos el resultado pasa a ser una duda entre las opciones que sí tienen todo lo escrito.
 export const SIGNIFICANT = (word: string): boolean => word.length >= 4 && !STOP_WORDS.has(word);
 export function reviewFuzzy(study: CatalogStudy, mention: string, catalog: readonly CatalogStudy[]): { keep: CatalogStudy } | { replace: CatalogStudy } | { doubt: CatalogStudy[] } {
-  const quantitative = quantitativeVersion(study, mention, catalog);
-  if (quantitative.id !== study.id) return { replace: quantitative };
   const asked = normalizeStudyKey(coreOfMention(mention)).split(" ").filter((word) => word !== "");
   const words = allNameWords(study.name);
   if (asked.filter(SIGNIFICANT).some((word) => !hasWord(words, word))) {
@@ -473,9 +475,7 @@ export const sampleAsAdjective = (core: string): string =>
 // del nombre (antes «panel its» elegía el único panel que dice «ITS» en el nombre). Se elige la versión como siempre o, si no son versiones del mismo estudio, se ofrecen las opciones.
 // Versiones del mismo estudio sin especificar: como las elige la Dra (ver chooseVersions).
 // Si a lo elegido le falta algo que el paciente escribió y UN estudio lo tiene todo, es ese («hemoglobina glicosilad» no es la «HEMOGLOBINA» en sangre).
-export function chooseAmong(candidates: readonly CatalogStudy[], mention: string, catalog: readonly CatalogStudy[]): CatalogStudy[] | undefined {
-  // «pcr cuantitativa en sangre»: la sangre es la muestra de siempre; con esas palabras no se elegía y el paciente tenía que escoger.
-  const text = askedQuantitative(mention) ? mention.replace(/\b(?:en sangre|s[eé]ric[oa]|sangu[ií]ne[oa])(?![a-záéíóú])/gi, " ").replace(/\s+/g, " ").trim() : mention;
+export function chooseAmong(candidates: readonly CatalogStudy[], text: string, catalog: readonly CatalogStudy[]): CatalogStudy[] | undefined {
   const same = sameExamChoice(candidates, text);
   if (same) return [same];
   const blood = preferredBySample(candidates, text);
