@@ -1,4 +1,5 @@
 import { normalizeStudyKey } from "./consensus.js";
+import { fixQuantificationTypos } from "./mention-guards.js";
 
 // MENCIONES DE ESTUDIOS: separa lo que el paciente escribió en un estudio por mención, ANTES de buscar en el catálogo. Los pacientes escriben listas de todas las formas:
 //   · separadores: saltos de línea, viñetas («-», «•», «1.», «2)»), comas, punto y coma, punto seguido, «+», «/», « - », «y», «e», «o», «u»;
@@ -74,12 +75,22 @@ function stripFiller(text: string): string {
 }
 
 function expand(text: string): string {
-  let current = ` ${text} `;
+  let current = ` ${fixQuantificationTypos(text)} `;
   for (const [pattern, replacement] of EXPANSIONS) current = current.replace(pattern, replacement);
   // «psa psa total» → «psa total» (la abreviatura y su nombre largo quedaron iguales)
   const out: string[] = [];
   for (const token of tokens(current.trim())) if (out[out.length - 1] !== token) out.push(token);
   return out.join(" ");
+}
+
+// El nombre del estudio que hay en lo escrito. La palabra de relleno («examen de») se quita salvo que forme parte de un nombre o alias del catálogo; y una muestra a secas cuyo
+// «examen de …» el catálogo conoce es ese examen («análisis de orina», «hemograma y orina»). Si el catálogo no lo conoce («examen de sangre»), sigue siendo una duda.
+function nameIn(text: string, known: (normalized: string) => boolean): string {
+  const whole = expand(text.replace(TRAILING_COURTESY, "").trim().replace(LEADING_ARTICLE, "").trim());
+  if (whole.split(" ").length > 1 && known(whole)) return whole;
+  const stripped = expand(stripFiller(text));
+  if (stripped !== "" && !stripped.includes(" ") && !known(stripped) && known(`examen de ${stripped}`)) return `examen de ${stripped}`;
+  return stripped;
 }
 
 const onlyQualifiers = (text: string): boolean =>
@@ -131,7 +142,7 @@ export function splitStudyMentions(raw: string, options: MentionOptions = {}): s
   // paciente eligió de una lista de opciones.
   const outers = text.split(/\r?\n/).flatMap((line) => (known(clean(line)) ? [line] : splitOuter(line)));
   for (const outer of outers) {
-    const whole = expand(stripFiller(clean(outer)));
+    const whole = nameIn(clean(outer), known);
     if (whole === "" || isGeneric(whole)) continue;
     if (known(whole)) {
       push(whole);
@@ -139,7 +150,7 @@ export function splitStudyMentions(raw: string, options: MentionOptions = {}): s
       continue;
     }
     for (const inner of splitInner(outer.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase())) {
-      const mention = expand(stripFiller(clean(inner)));
+      const mention = nameIn(clean(inner), known);
       if (mention === "" || isGeneric(mention)) continue;
       if (previous !== "" && onlyQualifiers(mention)) {
         // Una letra suelta solo reemplaza a otra letra («vitamina d y e» → «vitamina e»); nunca se pega a cualquier nombre («vitamina b12 y d» no es «vitamina b12 d»).

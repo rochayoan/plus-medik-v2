@@ -115,14 +115,16 @@ function formScore(query: { text: string; tokens: string[]; grams: Set<string> }
 
 export const SEARCH_LIMITS = { defaultLimit: 8, maxQueryChars: 120 } as const;
 
+// Lo escrito (ya normalizado) y sus sinónimos conocidos: las frases con las que se busca.
+export const searchPhrases = (base: string): string[] => [base, ...synonymsOf(base)];
+
 // Candidatos para una consulta, del más al menos parecido. Incluye las abreviaturas y sinónimos conocidos de la consulta. `minScore` descarta lo que apenas se parece.
 export function searchCatalog(query: string, catalog: readonly CatalogStudy[], options: { limit?: number; minScore?: number } = {}): SearchHit[] {
   const limit = Math.max(1, Math.min(20, options.limit ?? SEARCH_LIMITS.defaultLimit));
   const minScore = options.minScore ?? 0.45;
   const base = normalizeStudyKey(String(query).slice(0, SEARCH_LIMITS.maxQueryChars));
   if (base === "") return [];
-  const phrases = [base, ...synonymsOf(base)];
-  const queries = phrases
+  const queries = searchPhrases(base)
     .map((text) => {
       const meaningfulTokens = meaningful(text.split(" "));
       return { text, tokens: meaningfulTokens, grams: trigrams(text) };

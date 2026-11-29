@@ -1000,6 +1000,22 @@ export function compactQuote(body: string): string {
   return out.join("\n");
 }
 
+// La cotización en la conversación por texto, como la escribiría una persona (dueño, 29-nov): sin encabezado ni despedida y sin líneas en blanco dentro de la cotización y la preparación.
+// No quita ni cambia ninguna otra línea con contenido: estudios, precios, tiempos de entrega, total y TODAS las indicaciones de preparación quedan idénticos. Lo escrito antes de la cotización no se toca.
+const CHAT_QUOTE_HEADER = "🩺 *PlusMedik* · Tu cotización";
+export function chatQuote(body: string): string {
+  const text = body.replaceAll("\r\n", "\n");
+  const at = text.indexOf(CHAT_QUOTE_HEADER);
+  if (at < 0) return body;
+  const out: string[] = [];
+  for (const line of text.slice(at + CHAT_QUOTE_HEADER.length).split("\n")) {
+    if (line.trim() === "" || line === QUOTE_FOOTER) continue;
+    if (out.length > 0 && ["🧪 *", "📋 *", "🔎 ", "👩‍⚕️", "🩺 *"].some((start) => line.startsWith(start))) out.push("");
+    out.push(line);
+  }
+  return [text.slice(0, at).trim(), out.join("\n")].filter((part) => part !== "").join("\n\n");
+}
+
 // options.catalog: el tiempo de entrega de cada estudio va junto a su precio (si no se pasa, como antes: una cotización repetida de la auditoría sale igual que la primera vez).
 // options.title: el encabezado («Tu cotización» cuando el paciente escribió los estudios: no mandó ninguna receta).
 export function formatSessionQuote(lines: readonly QuoteLine[], duplicates: number, texts: QuoteTexts, options: { catalog?: readonly CatalogStudy[]; title?: string } = {}): string {

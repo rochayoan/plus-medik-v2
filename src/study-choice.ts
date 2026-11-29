@@ -4,6 +4,7 @@ import type { CatalogStudy } from "./types.js";
 import { typoCandidates } from "./catalog-search.js";
 import { isTypoOf } from "./typo.js";
 import { splitStudyMentions } from "./study-mentions.js";
+import { ambiguousQuantification, onlyDescriptive, reliesOnDescriptive } from "./mention-guards.js";
 
 // Reglas para ELEGIR la versión de un estudio cuando no se especifica (método, cuantificación, total/libre, IgG/IgM, muestra) y las elecciones fijas del laboratorio (grupos).
 // Las usan la cotización por texto y la de fotos de recetas: la misma información técnica del laboratorio decide en los dos caminos.
@@ -407,13 +408,17 @@ function mentionDecision(text: string, catalog: readonly CatalogStudy[]): { sure
   const forms = [...new Set([text, core, sampleAsAdjective(core), withoutBlood].filter((form) => form.length >= 2))];
   const byId = new Map(catalog.map((study) => [study.id, study]));
   for (const form of forms) {
+    if (onlyDescriptive(form)) continue;
     const { extraction, notes } = extractWithNotes(`cotizar ${form}`, catalog, { fuzzy: true });
-    if (!extraction?.isRequest || (extraction.matched.length === 0 && extraction.result.ambiguous.length === 0)) continue;
+    if (!extraction?.isRequest) continue;
+    const related = (study: CatalogStudy) => !reliesOnDescriptive(form, study);
+    const matched = extraction.matched.filter(related);
+    const groups = extraction.result.ambiguous.map((group) => group.map((id) => byId.get(id)).filter((study): study is CatalogStudy => study !== undefined && related(study))).filter((group) => group.length > 0);
+    if (matched.length === 0 && groups.length === 0) continue;
     const fuzzy = new Set(notes.interpreted.map((item) => item.studyName));
     const sure = new Map<string, CatalogStudy>();
     const doubt = new Map<string, CatalogStudy>();
-    const groups = extraction.result.ambiguous.map((group) => group.map((id) => byId.get(id)).filter((study): study is CatalogStudy => study !== undefined));
-    for (const study of extraction.matched) {
+    for (const study of matched) {
       const review = reviewFuzzy(study, text, catalog);
       if ("replace" in review) sure.set(review.replace.id, review.replace);
       else if ("keep" in review || !fuzzy.has(study.name)) sure.set(study.id, study);
@@ -424,6 +429,8 @@ function mentionDecision(text: string, catalog: readonly CatalogStudy[]): { sure
       if (chosen) for (const study of chosen) sure.set(study.id, study);
       else for (const study of group) doubt.set(study.id, study);
     }
+    // Una cuantificación mal escrita que puede ser dos distintas: nada queda seguro.
+    if (ambiguousQuantification(text)) return { sure: [], doubt: withVersionSiblings([...sure.values(), ...doubt.values()], catalog), unresolved: extraction.result.unresolved > 0 };
     return { sure: [...sure.values()], doubt: [...doubt.values()], unresolved: extraction.result.unresolved > 0 };
   }
   return { sure: [], doubt: [], unresolved: true };

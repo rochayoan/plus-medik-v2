@@ -24,8 +24,8 @@ export function formatDoubtfulOptions(studies: readonly CatalogStudy[], afterQuo
   const lines = valid.map((study, index) => `${index + 1}. ${emojiFor(study.name)} ${shortName(study.name)} — ${formatBs(study.priceBs)}${study.turnaroundText ? turnaroundSuffix(study.turnaroundText) : ""}`);
   const asked = askLines.length > 0 ? ["", ...askLines] : [];
   return afterQuote
-    ? ["🔎 *Posiblemente también pediste alguno de estos* (no están sumados en el total):", "", ...lines, ...asked, "", "¿Quieres que agregue alguno a tu cotización? Responde con el número o el nombre. 😊"].join("\n")
-    : ["🩺 *PlusMedik* · Opciones que encontré", "", ...lines, ...asked, "", "Dime cuál (o cuáles) te interesa y te armo la cotización. 😊"].join("\n");
+    ? ["🔎 *Posiblemente también pediste alguno de estos* (no están sumados en el total):", "", ...lines, ...asked, "", "¿Agrego alguno? Responde con el número o el nombre."].join("\n")
+    : ["🩺 *PlusMedik* · Opciones que encontré", "", ...lines, ...asked, "", "¿Cuál te cotizo?"].join("\n");
 }
 
 // Las opciones AGRUPADAS por lo que pidió el paciente (cotización por texto del agente, 20-nov): «Para «pcr»: 1… 2… 3…», con la numeración seguida para que responda con el número. Sin el tope
@@ -53,8 +53,8 @@ export function formatGroupedOptions(groups: ReadonlyArray<{ label: string; stud
   }
   if (n === 0) return undefined;
   return afterQuote
-    ? ["🔎 *Posiblemente también pediste alguno de estos* (no están sumados en el total):", "", ...sections, "¿Quieres que agregue alguno a tu cotización? Responde con el número o el nombre. 😊", OPTIONS_DOCTOR_NOTE].join("\n")
-    : ["🩺 *PlusMedik* · Opciones que encontré", "", ...sections, "Dime cuál (o cuáles) te interesa y te armo la cotización. 😊", OPTIONS_DOCTOR_NOTE].join("\n");
+    ? ["🔎 *Posiblemente también pediste alguno de estos* (no están sumados en el total):", "", ...sections, "¿Agrego alguno? Responde con el número o el nombre.", OPTIONS_DOCTOR_NOTE].join("\n")
+    : ["🩺 *PlusMedik* · Opciones que encontré", "", ...sections, "¿Cuál te cotizo?", OPTIONS_DOCTOR_NOTE].join("\n");
 }
 
 // Lo que el paciente pidió y el catálogo no tiene (ni parecido). Indicación del laboratorio (dueño, 20-nov): se cotiza lo que sí está y de lo demás se le dice que LA DOCTORA se lo confirma por este chat.
