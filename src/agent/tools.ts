@@ -246,7 +246,7 @@ export function quoteStudiesTool(options: { loadCatalog: () => Promise<readonly 
       const queue = [...studies];
       // (dueño, 29-nov) Pidió «X en sangre» y X solo existe en otra muestra (heces, orina…): no se cobra; va como OPCIÓN, fuera del total, con la muestra en la que se hace, y el paciente decide.
       const sampleNotes = new Map<string, string>();
-      // Opciones que vienen de una necesidad (se muestran todas, no solo las 6 de siempre).
+      // Sugerencias complementarias de una necesidad (se muestran todas, no solo las 6 de siempre).
       const needLabels = new Map<string, string>();
       // ¿Nombra un estudio del catálogo por su nombre, alias o regla (no solo por parecido)? «glucosa por diabetes» pide la glucosa.
       const namesCatalogStudy = (text: string, need: NonNullable<ReturnType<typeof needOf>>): boolean => {
@@ -284,8 +284,8 @@ export function quoteStudiesTool(options: { loadCatalog: () => Promise<readonly 
           if (group.ask) groupNotes.add(`«${text}»: no elijas ni cotices ninguna opción; pídele al paciente este dato con tus palabras, en una o dos frases: ${group.ask}`);
           continue;
         }
-        // Una NECESIDAD sin nombre de estudio («nivel de alcohol», «chequeo general», «para la diabetes»): se ofrecen los estudios que suelen pedirse para eso (src/study-needs.ts), con precio y fuera del
-        // total; el paciente elige. Si el texto ya nombra un estudio del catálogo por su nombre, manda ese.
+        // Una NECESIDAD sin nombre de estudio («nivel de alcohol», «chequeo general», «para la diabetes»): se cotiza directo el estudio que corresponde (src/study-needs.ts) y los complementarios van
+        // debajo como sugerencia. Si el texto ya nombra un estudio del catálogo por su nombre, manda ese.
         const need = needOf(text);
         // «glucosa por diabetes»: nombró el estudio; se cotiza lo nombrado, sin la explicación de para qué.
         if (need && namesCatalogStudy(text, need)) {
@@ -293,15 +293,18 @@ export function quoteStudiesTool(options: { loadCatalog: () => Promise<readonly 
           continue;
         }
         if (need) {
-          const offered = new Map<string, CatalogStudy>();
-          for (const phrase of need.phrases) for (const study of textDecisionFor(phrase, catalog).sure) if (!sure.has(study.id)) offered.set(study.id, study);
-          if (offered.size > 0) {
-            doubt(text, [...offered.values()]);
+          // Lo principal se cotiza directo (reglas del laboratorio incluidas); los complementarios van debajo como sugerencia, fuera del total.
+          const direct: CatalogStudy[] = [];
+          for (const phrase of need.quote) for (const study of textDecisionFor(phrase, catalog).sure) if (!sure.has(study.id)) { sure.set(study.id, study); direct.push(study); }
+          const extras = new Map<string, CatalogStudy>();
+          for (const phrase of need.extra ?? []) for (const study of textDecisionFor(phrase, catalog).sure) if (!sure.has(study.id)) extras.set(study.id, study);
+          if (extras.size > 0) {
+            doubt(text, [...extras.values()]);
             needLabels.set(text, need.name);
-            groupNotes.add(`«${text}»: busca estudios para «${need.name}» sin nombrar uno. El sistema le muestra debajo los que suelen pedirse para eso, con su precio y fuera del total: dile en una frase que son los que se suelen hacer para eso y que elija cuáles quiere (sin diagnosticar; su médico puede indicarle cuál necesita). No los enumeres.${need.note ? ` ${need.note}` : ""}`);
           }
+          if (direct.length > 0 || extras.size > 0) groupNotes.add(`«${text}»: busca estudios para «${need.name}» sin nombrar uno. ${direct.length > 0 ? "Ya se cotizó directo el estudio que corresponde (va en la cotización con su precio): dilo en una frase, sin enumerarlo." : ""}${extras.size > 0 ? " Debajo van, fuera del total, otros que suelen sumarse: menciónalos en una frase como opcionales, sin enumerarlos ni obligarlo a elegir." : ""} No diagnostiques; si quiere, su médico puede indicarle otros.${need.note ? ` ${need.note}` : ""}`);
           if (need.doctor) notFound.push(need.doctor);
-          if (offered.size > 0 || need.doctor) continue;
+          if (direct.length > 0 || extras.size > 0 || need.doctor) continue;
         }
         // Solo palabras que describen («alcohol en sangre»): no piden ningún estudio del catálogo; ni se cotiza ni se sugiere (src/mention-guards.ts).
         if (onlyDescriptive(text)) {

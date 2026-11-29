@@ -98,12 +98,11 @@ describe("«en sangre» de un estudio que se hace en otra muestra: opción con a
   });
 });
 
-describe("necesidad sin nombre de estudio: se ofrecen los que suelen pedirse", () => {
-  const ALCOHOL = ["GAMA GLUTAMIL TRANSFERASA GGT", "HEMOGRAMA COMPLETO AUTOMATIZADO", "TRANSAMINASA GOT", "TRANSAMINASA GPT"];
-  it.each(["nivel de alcohol", "alcoholemis en sangre", "alcoholemia", "quisiera una prueba para alcoholemis en sangre", "prueba de alcohol"])("«%s»: marcadores del alcohol + la alcoholemia la confirma la doctora", async (text) => {
+describe("necesidad sin nombre de estudio: se cotiza directo lo que corresponde, los complementarios van debajo", () => {
+  it.each(["nivel de alcohol", "alcoholemis en sangre", "alcoholemia", "quisiera una prueba para alcoholemis en sangre", "prueba de alcohol"])("«%s»: GGT directo, el resto opcional y la alcoholemia la confirma la doctora", async (text) => {
     const result = await run(text);
-    expect(result.quoted).toEqual([]);
-    expect(result.offered).toEqual(ALCOHOL);
+    expect(result.quoted).toEqual(["GAMA GLUTAMIL TRANSFERASA GGT"]);
+    expect(result.offered).toEqual(["HEMOGRAMA COMPLETO AUTOMATIZADO", "TRANSAMINASA GOT", "TRANSAMINASA GPT"]);
     expect(result.text).toContain("Alcoholemia (nivel de alcohol en sangre)");
     expect(result.facts).toContain("NO miden el nivel de alcohol del momento");
     expect(result.text).not.toContain("BAAR");
@@ -112,14 +111,17 @@ describe("necesidad sin nombre de estudio: se ofrecen los que suelen pedirse", (
     expect(needOf("bacilo acido alcohol resistente en orina")).toBeUndefined();
     expect((await run("bacilo alcohol resistente en orina")).quoted).toEqual(["INVESTIGACION DE BACILO ACIDO ALCOHOL RESISTENTE (BAAR) EN ORINA"]);
   });
-  it("chequeo general: todos los estudios, sin el tope de 6 opciones", async () => {
-    const result = await run("chequeo general");
-    expect(result.quoted).toEqual([]);
-    expect(result.offered).toHaveLength(8);
+  it("diabetes → glucosa directo (dueño, 29-nov)", async () => {
+    const result = await run("diabetes");
+    expect(result.quoted).toEqual(["GLUCOSA"]);
+    expect(result.offered).toEqual(["HEMOGLOBINA GLICOSILADA (Hb A1c) (FIA Fluorescencia)", "INSULINA BASAL (ECLIA)"]);
+    expect((await run("estudios para ver si tengo diabetes")).quoted).toEqual(["GLUCOSA"]);
   });
-  it("diabetes y próstata", async () => {
-    expect((await run("diabetes")).offered).toEqual(["GLUCOSA", "HEMOGLOBINA GLICOSILADA (Hb A1c) (FIA Fluorescencia)", "INSULINA BASAL (ECLIA)"]);
-    expect((await run("chequeo de prostata")).offered).toEqual(["PSA LIBRE (ECLIA)", "PSA TOTAL (ECLIA)"]);
+  it("chequeo general y próstata se cotizan directo", async () => {
+    const general = await run("chequeo general");
+    expect(general.quoted).toEqual(["COLESTEROL TOTAL", "CREATININA", "EXAMEN GENERAL DE ORINA COMPLETA", "GLUCOSA", "HEMOGRAMA COMPLETO AUTOMATIZADO", "TRIGLICERIDOS"]);
+    expect(general.offered).toEqual(["ACIDO URICO", "TRANSAMINASA GPT"]);
+    expect((await run("chequeo de prostata")).quoted).toEqual(["PSA TOTAL (ECLIA)"]);
   });
   it("si además nombra el estudio, se cotiza lo nombrado", async () => {
     expect((await run("glucosa por diabetes")).quoted).toEqual(["GLUCOSA"]);

@@ -1,18 +1,21 @@
 import { normalizeStudyKey } from "./consensus.js";
 
-// NECESIDADES del paciente que no nombra un estudio («quiero medir mi nivel de alcohol», «un chequeo general», «estudios para la tiroides», «para ver si tengo diabetes»): el agente OFRECE los
-// estudios del catálogo que suelen pedirse para eso, con su precio, para que el paciente elija (nunca se cobran solos). Dueño, 29-nov: «venderle el estudio que resuelve su necesidad, sin esperar a la Dra».
+// NECESIDADES del paciente que no nombra un estudio («quiero medir mi nivel de alcohol», «un chequeo general», «estudios para la tiroides», «para ver si tengo diabetes»): el agente COTIZA DIRECTO
+// el estudio que corresponde y deja debajo, como sugerencia, los complementarios. Dueño, 29-nov: «venderle el estudio que resuelve su necesidad, sin esperar a la Dra».
 // Tabla armada con los estudios de laboratorio que se piden habitualmente para cada necesidad (práctica clínica general); no interpreta síntomas ni diagnostica.
 //   · `triggers`: frases (sin tildes) que nombran la necesidad; basta con que aparezcan como palabras completas en lo que escribió el paciente.
 //   · `unless`: palabras que indican OTRA cosa («bacilo ácido alcohol resistente» no es una alcoholemia).
-//   · `phrases`: cómo se busca cada estudio en el catálogo (el mismo resolvedor de siempre). Lo que el catálogo no tenga no se ofrece; nunca hay precios ni ids aquí.
+//   · `quote`: el estudio (o los estudios) que se COTIZA DIRECTO para esa necesidad (dueño, 29-nov: «diabetes → glucosa», sin hacer elegir). Se busca con el resolvedor de siempre, así que valen las reglas
+//     del laboratorio (sin método = el más barato, etc.). Lo que el catálogo no tenga no se cotiza; nunca hay precios ni ids aquí.
+//   · `extra`: complementarios que suelen sumarse; van DEBAJO de la cotización como sugerencia, fuera del total, sin obligar a responder.
 //   · `note`: lo que el agente debe aclarar en una frase (p. ej. que no miden el nivel de alcohol del momento).
 //   · `doctor`: lo que además confirma la doctora, porque el catálogo no lo tiene tal cual.
 export interface StudyNeed {
   name: string;
   triggers: readonly string[];
   unless?: readonly string[];
-  phrases: readonly string[];
+  quote: readonly string[];
+  extra?: readonly string[];
   note?: string;
   doctor?: string;
 }
@@ -22,74 +25,88 @@ export const STUDY_NEEDS: readonly StudyNeed[] = [
     name: "alcohol",
     triggers: ["alcohol", "alcoholemia", "alcoholemias", "alcoholemis", "alcolemia", "etanol", "nivel de alcohol", "consumo de alcohol", "alcoholismo", "alcoholico", "alcoholica", "tomo alcohol", "bebo alcohol"],
     unless: ["acido", "bacilo", "baar", "resistente"],
-    phrases: ["gama glutamil transferasa ggt", "transaminasa got", "transaminasa gpt", "hemograma completo"],
+    quote: ["gama glutamil transferasa ggt"],
+    extra: ["transaminasa got", "transaminasa gpt", "hemograma completo"],
     note: "Estos estudios muestran cómo el consumo de alcohol afecta al hígado y la sangre, pero NO miden el nivel de alcohol del momento: dilo en una frase, con naturalidad. La alcoholemia (nivel de alcohol en sangre) se la confirma la doctora.",
     doctor: "Alcoholemia (nivel de alcohol en sangre)"
   },
   {
     name: "chequeo general",
     triggers: ["chequeo", "chequeo general", "chequeo completo", "check up", "checkup", "control general", "control anual", "chequeo anual", "chequeo de rutina", "estudios de rutina", "analisis de rutina", "examenes de rutina", "examenes generales", "analisis generales", "estudios generales"],
-    phrases: ["hemograma completo", "glucosa", "colesterol total", "trigliceridos", "creatinina", "acido urico", "transaminasa gpt", "examen general de orina"]
+    quote: ["hemograma completo", "glucosa", "colesterol total", "trigliceridos", "creatinina", "examen general de orina"],
+    extra: ["acido urico", "transaminasa gpt"]
   },
   {
     name: "diabetes",
     triggers: ["diabetes", "diabetico", "diabetica", "azucar alta", "glucosa alta", "azucar en la sangre", "nivel de azucar", "prediabetes", "resistencia a la insulina"],
-    phrases: ["glucosa", "hemoglobina glicosilada hb a1c", "insulina basal"]
+    quote: ["glucosa"],
+    extra: ["hemoglobina glicosilada hb a1c", "insulina basal"]
   },
   {
     name: "corazón y colesterol",
     triggers: ["colesterol alto", "trigliceridos altos", "grasa en la sangre", "riesgo cardiovascular", "salud del corazon", "chequeo del corazon", "chequeo cardiaco"],
-    phrases: ["colesterol total", "colesterol hdl", "colesterol ldl", "trigliceridos", "glucosa"]
+    quote: ["colesterol total", "colesterol hdl", "colesterol ldl", "trigliceridos"],
+    extra: ["glucosa"]
   },
   {
     name: "infecciones de transmisión sexual",
     triggers: ["transmision sexual", "enfermedades venereas", "enfermedad venerea", "infeccion sexual", "infecciones sexuales", "enfermedades sexuales", "enfermedad sexual", "contagio sexual", "relaciones sin proteccion", "relacion sin proteccion"],
-    phrases: ["vih", "vdrl", "hepatitis b antigeno de superficie", "hepatitis c", "herpes"]
+    quote: ["vih", "vdrl"],
+    extra: ["hepatitis b antigeno de superficie", "hepatitis c", "herpes"]
   },
   {
     name: "prenupcial",
     triggers: ["prenupcial", "prenupciales", "para casarme", "para casarnos", "matrimonio civil", "examenes para matrimonio", "para el matrimonio"],
-    phrases: ["grupo sanguineo y factor rh", "vdrl", "vih", "hemograma completo"]
+    quote: ["grupo sanguineo y factor rh", "vdrl", "vih"],
+    extra: ["hemograma completo"]
   },
   {
     name: "cansancio y vitaminas",
     triggers: ["cansancio", "cansada", "cansado", "fatiga", "debilidad", "sin energia", "vitaminas", "deficit de vitaminas", "falta de vitaminas", "caida del cabello", "se me cae el cabello"],
-    phrases: ["hemograma completo", "ferritina", "vitamina d", "vitamina b12", "tsh", "glucosa"]
+    quote: ["hemograma completo"],
+    extra: ["ferritina", "vitamina d", "vitamina b12", "tsh", "glucosa"]
   },
   {
     name: "alergias",
     triggers: ["alergia", "alergias", "alergico", "alergica", "alergicos", "rinitis alergica"],
-    phrases: ["ige total", "hemograma completo"]
+    quote: ["ige total"],
+    extra: ["hemograma completo"]
   },
   {
     name: "próstata",
     triggers: ["prostata", "prostatico", "control de prostata", "chequeo de prostata"],
-    phrases: ["psa total", "psa libre"]
+    quote: ["psa total"],
+    extra: ["psa libre"]
   },
   {
     name: "fertilidad y hormonas femeninas",
     triggers: ["fertilidad", "quedar embarazada", "quiero embarazarme", "buscar embarazo", "ovulacion", "hormonas femeninas", "perfil hormonal femenino", "ovario poliquistico", "ovarios poliquisticos", "regla irregular", "menstruacion irregular"],
-    phrases: ["fsh", "lh", "estradiol", "prolactina", "progesterona", "tsh"]
+    quote: ["fsh", "lh"],
+    extra: ["estradiol", "prolactina", "progesterona", "tsh"]
   },
   {
     name: "fertilidad masculina",
     triggers: ["fertilidad masculina", "fertilidad del hombre", "infertilidad masculina", "calidad del semen", "conteo de espermatozoides"],
-    phrases: ["espermograma", "testosterona total"]
+    quote: ["espermograma"],
+    extra: ["testosterona total"]
   },
   {
     name: "infección urinaria",
     triggers: ["infeccion urinaria", "infeccion de orina", "infeccion en la orina", "infeccion de vias urinarias", "ardor al orinar", "arde al orinar"],
-    phrases: ["examen general de orina", "urocultivo"]
+    quote: ["examen general de orina"],
+    extra: ["urocultivo"]
   },
   {
     name: "parásitos",
     triggers: ["parasitos", "parasito", "lombrices", "amebas", "desparasitar"],
-    phrases: ["coproparasitologico simple", "coproparasitologico seriado"]
+    quote: ["coproparasitologico simple"],
+    extra: ["coproparasitologico seriado"]
   },
   {
     name: "embarazo en curso",
     triggers: ["control prenatal", "control de embarazo", "examenes del embarazo", "estudios del embarazo", "primer trimestre", "estoy embarazada"],
-    phrases: ["hemograma completo", "grupo sanguineo y factor rh", "glucosa", "vdrl", "vih", "toxoplasma", "examen general de orina"]
+    quote: ["hemograma completo", "grupo sanguineo y factor rh", "glucosa", "vdrl", "vih", "examen general de orina"],
+    extra: ["toxoplasma"]
   }
 ];
 
