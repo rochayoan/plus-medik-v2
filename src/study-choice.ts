@@ -1,5 +1,5 @@
 import { normalizeStudyKey } from "./consensus.js";
-import { extractWithNotes, isKnownStudyPhrase, preferredByMethod, preferredBySample } from "./quote-session.js";
+import { askedQuantitative, extractWithNotes, isKnownStudyPhrase, preferredByMethod, preferredBySample, quantitativeVersion } from "./quote-session.js";
 import type { CatalogStudy } from "./types.js";
 import { typoCandidates } from "./catalog-search.js";
 import { isTypoOf } from "./typo.js";
@@ -438,6 +438,8 @@ export function typoSuggestions(forms: readonly string[], catalog: readonly Cata
 // «hemoglobina glicosilad» → «HEMOGLOBINA» (falta «glicosilada»). En esos casos el resultado pasa a ser una duda entre las opciones que sí tienen todo lo escrito.
 export const SIGNIFICANT = (word: string): boolean => word.length >= 4 && !STOP_WORDS.has(word);
 export function reviewFuzzy(study: CatalogStudy, mention: string, catalog: readonly CatalogStudy[]): { keep: CatalogStudy } | { replace: CatalogStudy } | { doubt: CatalogStudy[] } {
+  const quantitative = quantitativeVersion(study, mention, catalog);
+  if (quantitative.id !== study.id) return { replace: quantitative };
   const asked = normalizeStudyKey(coreOfMention(mention)).split(" ").filter((word) => word !== "");
   const words = allNameWords(study.name);
   if (asked.filter(SIGNIFICANT).some((word) => !hasWord(words, word))) {
@@ -471,7 +473,9 @@ export const sampleAsAdjective = (core: string): string =>
 // del nombre (antes «panel its» elegía el único panel que dice «ITS» en el nombre). Se elige la versión como siempre o, si no son versiones del mismo estudio, se ofrecen las opciones.
 // Versiones del mismo estudio sin especificar: como las elige la Dra (ver chooseVersions).
 // Si a lo elegido le falta algo que el paciente escribió y UN estudio lo tiene todo, es ese («hemoglobina glicosilad» no es la «HEMOGLOBINA» en sangre).
-export function chooseAmong(candidates: readonly CatalogStudy[], text: string, catalog: readonly CatalogStudy[]): CatalogStudy[] | undefined {
+export function chooseAmong(candidates: readonly CatalogStudy[], mention: string, catalog: readonly CatalogStudy[]): CatalogStudy[] | undefined {
+  // «pcr cuantitativa en sangre»: la sangre es la muestra de siempre; con esas palabras no se elegía y el paciente tenía que escoger.
+  const text = askedQuantitative(mention) ? mention.replace(/\b(?:en sangre|s[eé]ric[oa]|sangu[ií]ne[oa])(?![a-záéíóú])/gi, " ").replace(/\s+/g, " ").trim() : mention;
   const same = sameExamChoice(candidates, text);
   if (same) return [same];
   const blood = preferredBySample(candidates, text);
