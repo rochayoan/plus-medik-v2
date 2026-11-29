@@ -14,7 +14,7 @@ import { AuditWriteError, processingFailureCode, type KnowledgeRefRecord } from 
 import { beginTurn, type ClaimedTurn, type Produced, type StalePolicy, type TurnContext, type TurnKind, type TurnOutcome, type TurnProducer, type TurnRef } from "./guarded-turn.js";
 import type { CaseOutcome } from "./crm-outbox/types.js";
 import { isPaymentOnly, stripPaymentTalk } from "./payment-talk.js";
-import { parseSessionCommand, parseSessionReply, summarizeSession } from "./quote-session.js";
+import { chatQuote, parseSessionCommand, parseSessionReply, summarizeSession } from "./quote-session.js";
 import { sessionImageProducer, sessionTextProducer } from "./quote-session-turns.js";
 import { classifyText, DRAFT_TEXTS } from "./text-handler.js";
 import { joinStudyFragments } from "./text-fragments.js";
@@ -962,6 +962,7 @@ async function processContactBatch(
             deps.log("quote_preparation_skipped", { reason: "APPEND_FAILED" });
           }
         }
+        if (piloted.result === "quoted") body = chatQuote(body);
         return { kind: "reply", body, result: piloted.result, processingStatus: piloted.processingStatus, stale: piloted.stale, ...(piloted.signature ? { signature: piloted.signature } : {}), quality: piloted.quality };
       };
     }

@@ -6,6 +6,7 @@ import { detectTopics, type KnowledgeAnswer } from "../knowledge-answers.js";
 import { formatDoctorConfirms, formatGroupedOptions, OPTIONS_PER_MENTION, OPTIONS_TOTAL_LIMIT } from "../quote-options.js";
 import { evaluateSession, extractWithNotes, formatSessionQuote, isKnownStudyPhrase, preferredByMethod, preferredBySample, QUOTE_TEXTS, type SessionItem } from "../quote-session.js";
 import { splitStudyMentions } from "../study-mentions.js";
+import { ambiguousQuantification, onlyDescriptive, reliesOnDescriptive, sharesIdentity } from "../mention-guards.js";
 import type { CatalogStudy } from "../types.js";
 import { emojiFor, formatBs, turnaroundSuffix } from "../whatsapp-quote.js";
 import type { Fact, ToolCall, ToolContext, ToolDef, ToolErrorCode, ToolRun } from "./contracts.js";
@@ -122,7 +123,7 @@ const SUGGESTION_LIMIT = 5;
 function formatStudyOptions(studies: readonly CatalogStudy[]): string | undefined {
   const valid = studies.filter((study) => study.active && Number.isFinite(study.priceBs) && study.priceBs >= 0).slice(0, SUGGESTION_LIMIT);
   if (valid.length === 0) return undefined;
-  return ["🩺 *PlusMedik* · Opciones que encontré", "", ...valid.map((study) => `${emojiFor(study.name)} ${study.name} — ${formatBs(study.priceBs)}${study.turnaroundText ? turnaroundSuffix(study.turnaroundText) : ""}`), "", "Dime cuál te interesa y te armo la cotización. 😊"].join("\n");
+  return ["🩺 *PlusMedik* · Opciones que encontré", "", ...valid.map((study) => `${emojiFor(study.name)} ${study.name} — ${formatBs(study.priceBs)}${study.turnaroundText ? turnaroundSuffix(study.turnaroundText) : ""}`), "", "¿Cuál te cotizo?"].join("\n");
 }
 
 // Qué estudios del catálogo corresponden a lo que el paciente nombró. NUNCA devuelve precios: un precio solo llega al paciente por la cotización del catálogo.
@@ -202,11 +203,17 @@ export function quoteStudiesTool(options: { loadCatalog: () => Promise<readonly 
         const asAdjective = sampleAsAdjective(core);
         const forms = [...new Set([text, core, asAdjective, withoutBlood].filter((form) => form.length >= 2))];
         for (const form of forms) {
+          if (onlyDescriptive(form)) continue;
           const { extraction, notes } = extractWithNotes(`cotizar ${form}`, catalog, { fuzzy: true });
-          if (!extraction?.isRequest || (extraction.matched.length === 0 && extraction.result.ambiguous.length === 0)) continue;
+          if (!extraction?.isRequest) continue;
+          // Fuera lo que solo coincide por una palabra que describe y no identifica (src/mention-guards.ts).
+          const related = (study: CatalogStudy | undefined) => study !== undefined && !reliesOnDescriptive(form, study);
+          const matched = extraction.matched.filter(related);
+          const groups = extraction.result.ambiguous.map((ids) => ids.filter((id) => related(byId.get(id)))).filter((ids) => ids.length > 0);
+          if (matched.length === 0 && groups.length === 0) continue;
           // Los que salieron solo por PARECIDO (no por nombre, alias o sinónimo).
           const fuzzy = new Set(notes.interpreted.map((item) => item.studyName));
-          return { matched: extraction.matched, groups: extraction.result.ambiguous, unresolved: extraction.result.unresolved > 0, forms, fuzzy };
+          return { matched, groups, unresolved: extraction.result.unresolved > 0, forms, fuzzy };
         }
         return { matched: [], groups: [], unresolved: true, forms, fuzzy: new Set() };
       };
@@ -235,7 +242,17 @@ export function quoteStudiesTool(options: { loadCatalog: () => Promise<readonly 
           if (group.ask) groupNotes.add(`«${text}»: no elijas ni cotices ninguna opción; pídele al paciente este dato con tus palabras, en una o dos frases: ${group.ask}`);
           continue;
         }
+        // Solo palabras que describen («alcohol en sangre»): no piden ningún estudio del catálogo; ni se cotiza ni se sugiere (src/mention-guards.ts).
+        if (onlyDescriptive(text)) {
+          notFound.push(text);
+          continue;
+        }
         const { matched, groups, unresolved, forms, fuzzy } = resolve(text);
+        // «cualtitativa» puede ser cualitativa o cuantitativa: se muestran las versiones y se pregunta.
+        if (ambiguousQuantification(text) && (matched.length > 0 || groups.length > 0)) {
+          doubt(text, withVersionSiblings(studiesOf({ matched, groups }), catalog));
+          continue;
+        }
         // «t3 t4 tsh» (solo espacios): si el conjunto no es un estudio pero CADA palabra sí lo es, se cotiza cada una por separado. También si el conjunto solo salió por PARECIDO y cada palabra es un
         // estudio por su nombre («calcio sodio» no es el «IONOGRAMA 2»). Nunca con palabras que solas no son un estudio («panel pcr 13 patogenos»), y cada palabra tiene que NOMBRAR el estudio
         // (estar en su nombre, ser un alias aprobado o un sinónimo de la lista), no solo parecerse: «copro seriado» no es «coprocultivo» + «… seriado».
@@ -269,7 +286,7 @@ export function quoteStudiesTool(options: { loadCatalog: () => Promise<readonly 
         if (!unresolved) continue;
         // Lo que el motor no resolvió: los estudios más parecidos del catálogo como POSIBLES (nunca como cotización segura). Sin nada seguro en este nombre, la búsqueda es más amplia (como antes).
         const nothing = matched.length === 0 && groups.length === 0;
-        const hits = forms.flatMap((form) => searchCatalog(form, catalog, { limit: nothing ? SUGGESTION_LIMIT : 3, minScore: nothing ? 0.5 : 0.6 })).sort((a, b) => b.score - a.score).map((hit) => hit.study).filter((study) => !sure.has(study.id));
+        const hits = forms.flatMap((form) => searchCatalog(form, catalog, { limit: nothing ? SUGGESTION_LIMIT : 3, minScore: nothing ? 0.5 : 0.6 })).sort((a, b) => b.score - a.score).map((hit) => hit.study).filter((study) => !sure.has(study.id) && sharesIdentity(text, study));
         if (hits.length > 0) doubt(text, [...new Map(hits.map((study) => [study.id, study])).values()].slice(0, nothing ? SUGGESTION_LIMIT : 3));
         else if (nothing) {
           // Antes de dejárselo a la doctora: ¿es una errata de algo del catálogo («hgc» → HCG, «lipsaa» → LIPASA)? Y si no, ¿qué cree el modelo que quiso escribir? Las dos son solo SUGERENCIAS.
@@ -298,7 +315,7 @@ export function quoteStudiesTool(options: { loadCatalog: () => Promise<readonly 
         const evaluation = evaluateSession([item], [...catalog]);
         if (evaluation.kind === "QUOTE") {
           const complete = possible.length === 0 && notFound.length === 0;
-          facts.push({ source: "QUOTE_ENGINE", text: complete ? quoteNote : `${quoteNote} La cotización es PARCIAL: solo suma los estudios identificados con certeza.${possible.length > 0 ? " Debajo van los POSIBLES con su precio: pregunta en una frase si quiere agregar alguno." : ""}${notFound.length > 0 ? " Debajo también va el aviso de los que confirma la doctora." : ""}`, refs: [] });
+          facts.push({ source: "QUOTE_ENGINE", text: complete ? quoteNote : `${quoteNote} La cotización es PARCIAL: solo suma los estudios identificados con certeza.${possible.length > 0 ? " Debajo van los POSIBLES con su precio y la pregunta de si agrega alguno: no la repitas." : ""}${notFound.length > 0 ? " Debajo también va el aviso de los que confirma la doctora." : ""}`, refs: [] });
           // Cada estudio con su tiempo de entrega junto al precio (dueño, 20-nov); «Tu cotización»: el paciente escribió los estudios, no mandó una receta.
           blocks.push(formatSessionQuote(evaluation.lines, evaluation.duplicates, QUOTE_TEXTS, { catalog, title: "Tu cotización" }));
           // El tiempo de entrega va en el bloque, pero el redactor no lo veía y decía «no tengo confirmado el tiempo de entrega» encima de «(entrega: en el día)» (caso real 21-nov, progesterona).
