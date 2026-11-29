@@ -34,9 +34,9 @@ export const OPTIONS_PER_MENTION = 6;
 export const OPTIONS_TOTAL_LIMIT = 30;
 // `typo`: el grupo salió de una errata o de lo que el modelo cree que quiso escribir («hgc»). Si es la ÚNICA opción de todo el mensaje y tiene un solo estudio, se pregunta directo «¿Quisiste decir…?» con su
 // precio (revisión del 23-nov); si hay varias, va en la lista numerada de siempre.
-export function formatGroupedOptions(groups: ReadonlyArray<{ label: string; studies: readonly CatalogStudy[]; typo?: boolean }>, afterQuote: boolean): string | undefined {
+export function formatGroupedOptions(groups: ReadonlyArray<{ label: string; studies: readonly CatalogStudy[]; typo?: boolean; sample?: string; max?: number; optional?: boolean }>, afterQuote: boolean): string | undefined {
   const shown = groups.map((group) => ({ ...group, valid: group.studies.filter(priced) })).filter((group) => group.valid.length > 0);
-  if (shown.length === 1 && shown[0]!.typo === true && shown[0]!.valid.length === 1) {
+  if (shown.length === 1 && shown[0]!.typo === true && !shown[0]!.sample && shown[0]!.valid.length === 1) {
     const study = shown[0]!.valid[0]!;
     return [
       `🔎 ¿Con «${shown[0]!.label}» quisiste decir *${shortName(study.name)}*? ${emojiFor(study.name)} — ${formatBs(study.priceBs)}${study.turnaroundText ? turnaroundSuffix(study.turnaroundText) : ""}`,
@@ -47,14 +47,20 @@ export function formatGroupedOptions(groups: ReadonlyArray<{ label: string; stud
   let n = 0;
   const sections: string[] = [];
   for (const group of groups) {
-    const valid = group.studies.filter(priced).slice(0, Math.min(OPTIONS_PER_MENTION, OPTIONS_TOTAL_LIMIT - n));
+    const valid = group.studies.filter(priced).slice(0, Math.min(group.max ?? OPTIONS_PER_MENTION, OPTIONS_TOTAL_LIMIT - n));
     if (valid.length === 0) continue;
-    sections.push(`*Para «${group.label}»:*`, ...valid.map((study) => `${++n}. ${emojiFor(study.name)} ${shortName(study.name)} — ${formatBs(study.priceBs)}${study.turnaroundText ? turnaroundSuffix(study.turnaroundText) : ""}`), "");
+    // (29-nov) Lo pidió en sangre y se hace en otra muestra: se avisa junto a la opción.
+    sections.push(`*Para «${group.label}»:*`, ...(group.sample ? [`_Este estudio se hace en muestra de ${group.sample}, no en sangre._`] : []), ...valid.map((study) => `${++n}. ${emojiFor(study.name)} ${shortName(study.name)} — ${formatBs(study.priceBs)}${study.turnaroundText ? turnaroundSuffix(study.turnaroundText) : ""}`), "");
   }
   if (n === 0) return undefined;
+  // (dueño, 29-nov) Si todo lo de abajo son complementarios opcionales de una necesidad ya cotizada, no hace falta el aviso de la doctora.
+  const onlyOptional = groups.every((group) => group.optional === true);
+  const doctorNote = onlyOptional ? [] : [OPTIONS_DOCTOR_NOTE];
+  // El paciente no los pidió: son complementarios que suelen sumarse a lo que ya se le cotizó.
+  if (onlyOptional && afterQuote) return ["➕ *También suelen pedirse* (opcionales, no están sumados en el total):", "", ...sections, "Si quieres agregar alguno, dime el número o el nombre."].join("\n");
   return afterQuote
-    ? ["🔎 *Posiblemente también pediste alguno de estos* (no están sumados en el total):", "", ...sections, "¿Agrego alguno? Responde con el número o el nombre.", OPTIONS_DOCTOR_NOTE].join("\n")
-    : ["🩺 *PlusMedik* · Opciones que encontré", "", ...sections, "¿Cuál te cotizo?", OPTIONS_DOCTOR_NOTE].join("\n");
+    ? ["🔎 *Posiblemente también pediste alguno de estos* (no están sumados en el total):", "", ...sections, "¿Agrego alguno? Responde con el número o el nombre.", ...doctorNote].join("\n")
+    : ["🩺 *PlusMedik* · Opciones que encontré", "", ...sections, "¿Cuál te cotizo?", ...doctorNote].join("\n");
 }
 
 // Lo que el paciente pidió y el catálogo no tiene (ni parecido). Indicación del laboratorio (dueño, 20-nov): se cotiza lo que sí está y de lo demás se le dice que LA DOCTORA se lo confirma por este chat.
