@@ -5,13 +5,14 @@ import { typoCandidates } from "./catalog-search.js";
 import { isTypoOf } from "./typo.js";
 import { splitStudyMentions } from "./study-mentions.js";
 import { ambiguousQuantification, onlyDescriptive, reliesOnDescriptive } from "./mention-guards.js";
+import { ACID_ABBREVIATION, REQUEST_PREFIX } from "./study-vocabulary.js";
 
 // Reglas para ELEGIR la versión de un estudio cuando no se especifica (método, cuantificación, total/libre, IgG/IgM, muestra) y las elecciones fijas del laboratorio (grupos).
 // Las usan la cotización por texto y la de fotos de recetas: la misma información técnica del laboratorio decide en los dos caminos.
 
 // Palabras de relleno delante del nombre de un estudio («prueba de», «dosaje de», «examen de»).
 export const FILLER = /^(?:(?:la|el|una?|unos?|las|los)\s+)?(?:pruebas?|examen(?:es)?|analisis|estudios?|dosajes?|dosificacion|test|nivel(?:es)?)(?!\s+rapid)\s+(?:de\s+(?:la\s+|el\s+|los\s+|las\s+)?|del\s+|para\s+(?:el\s+|la\s+)?)?/;
-export const coreOfMention = (text: string): string => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim().replace(FILLER, "").trim();
+export const coreOfMention = (text: string): string => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim().replace(REQUEST_PREFIX, "").replace(ACID_ABBREVIATION, "acido ").replace(FILLER, "").trim();
 
 // Entre varias opciones, la que tiene TODAS las palabras que el paciente escribió («psa total» → las dos PSA TOTAL, no la LIBRE); si quedan varias que solo cambian de método, el método preferido.
 // Se mira el nombre ENTERO (también lo que va entre paréntesis: «PROTEINA C REACTIVA (PCR CUANTITATIVO)»), y una opción con una palabra de VARIANTE que el paciente no escribió no es lo que pidió:

@@ -16,7 +16,12 @@ export function normalizeStudyKey(value: string): string {
 const LIST_MARKER = /^\s*(?:[①-⓿❶-➓]|\(?\d{1,2}\s*\)|\d{1,2}\s*\.(?!\d)\s*[-–—]?|\d{1,2}\s*[-–—](?=\s+\p{L}{3}))\s*/u;
 export const withoutListMarker = (text: string): string => text.replace(LIST_MARKER, "") || text;
 
-export type Dim = "isotipo" | "libreTotal" | "cuantificacion" | "metodo" | "poblacion" | "muestra" | "tiempo" | "servicio";
+// Abreviaturas con que se escriben los pedidos, sobre texto en minúsculas y sin tildes: «Sol.» (solicito) delante del nombre, y «ac.» delante del nombre de un ácido.
+// «Ac» delante de otra cosa significa «anticuerpos»: no se toca.
+export const REQUEST_PREFIX = /^(?:se\s+)?(?:solicitud\s+de|solicit[oa]|sol\.?)\s+(?=\S)/;
+export const ACID_ABBREVIATION = /\bac\.?\s+(?=(?:urico|folico|valproico|lactico|biliares)\b)/g;
+
+export type Dim ="isotipo" | "libreTotal" | "cuantificacion" | "metodo" | "poblacion" | "muestra" | "tiempo" | "servicio";
 
 export const DIM_TOKENS: Record<Dim, Set<string>> = {
   isotipo: new Set(["igg", "igm", "iga", "ige", "igd"]),

@@ -1,5 +1,6 @@
 import { normalizeStudyKey } from "./consensus.js";
 import { fixQuantificationTypos } from "./mention-guards.js";
+import { ACID_ABBREVIATION, REQUEST_PREFIX } from "./study-vocabulary.js";
 
 // MENCIONES DE ESTUDIOS: separa lo que el paciente escribió en un estudio por mención, ANTES de buscar en el catálogo. Los pacientes escriben listas de todas las formas:
 //   · separadores: saltos de línea, viñetas («-», «•», «1.», «2)»), comas, punto y coma, punto seguido, «+», «/», « - », «y», «e», «o», «u»;
@@ -69,7 +70,7 @@ const clean = (text: string): string => normalizeStudyKey(text);
 const tokens = (text: string): string[] => text.split(" ").filter(Boolean);
 
 function stripFiller(text: string): string {
-  let current = text.replace(TRAILING_COURTESY, "").trim();
+  let current = text.replace(TRAILING_COURTESY, "").trim().replace(REQUEST_PREFIX, "");
   for (let round = 0; round < 3; round++) {
     const next = current.replace(LEADING_FILLER, "").replace(LEADING_ARTICLE, "").trim();
     if (next === current || next === "") break;
@@ -81,6 +82,7 @@ function stripFiller(text: string): string {
 function expand(text: string): string {
   let current = ` ${fixQuantificationTypos(text)} `;
   for (const [pattern, replacement] of EXPANSIONS) current = current.replace(pattern, replacement);
+  current = current.replace(ACID_ABBREVIATION, "acido ");
   // «psa psa total» → «psa total» (la abreviatura y su nombre largo quedaron iguales)
   const out: string[] = [];
   for (const token of tokens(current.trim())) if (out[out.length - 1] !== token) out.push(token);
