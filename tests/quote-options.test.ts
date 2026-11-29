@@ -24,8 +24,13 @@ describe("posibles de una foto", () => {
     const possible = possibleStudiesFromAnalysis(analysisWith([{ uncertainty: ["IDENTITY"], candidates: [2, 3, 1] }, { uncertainty: ["READING"], candidates: [4, 5] }]), CATALOG);
     expect(possible.map((s) => s.name)).toEqual(["FOSFORO (P)", "FOSFATURIA DE 24 HORAS"]);
   });
-  it("duda del DOCUMENTO o de POLÍTICA: nunca se ofrece", () => {
-    expect(possibleStudiesFromAnalysis(analysisWith([{ uncertainty: ["DOCUMENT"], candidates: [2] }]), CATALOG)).toEqual([]);
+  it("duda del DOCUMENTO (se leyó, pero la foto no se ve entera): se ofrece para confirmar (dueño, 29-nov)", () => {
+    expect(possibleStudiesFromAnalysis(analysisWith([{ uncertainty: ["DOCUMENT"], candidates: [2] }]), CATALOG).map((s) => s.name)).toEqual(["FOSFORO (P)"]);
+  });
+  it("algo visible puede anular el estudio, o duda de POLÍTICA: nunca se ofrece", () => {
+    const altered = analysisWith([{ uncertainty: ["DOCUMENT"], candidates: [2] }]);
+    altered.internal!.pending[0]!.blockers = ["document_may_alter_study"];
+    expect(possibleStudiesFromAnalysis(altered, CATALOG)).toEqual([]);
     expect(possibleStudiesFromAnalysis(analysisWith([{ uncertainty: ["IDENTITY", "POLICY"], candidates: [2] }]), CATALOG)).toEqual([]);
   });
   it("si algo invalida TODA la lectura, o la línea tiene demasiados candidatos, no se ofrece nada", () => {
@@ -40,8 +45,9 @@ describe("posibles de una foto", () => {
 describe("formato de los posibles", () => {
   it("numerados, con precio, y diciendo que NO están en el total", () => {
     const block = formatDoubtfulOptions([CATALOG[1]!, CATALOG[2]!], true)!;
-    expect(block).toMatch(/Posiblemente también/);
-    expect(block).toMatch(/no están sumados en el total/);
+    expect(block).toMatch(/Falta confirmar/);
+    expect(block).toMatch(/no está sumado en el total/);
+    expect(block).toMatch(/¿Es esto lo que falta?/);
     expect(block).toMatch(/^1\. .*FOSFORO \(P\) — Bs 50$/m);
     expect(block).toMatch(/^2\. .*FOSFATURIA DE 24 HORAS — Bs 90$/m);
     expect(block).not.toMatch(/Total de/);

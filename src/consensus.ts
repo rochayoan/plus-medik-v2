@@ -1,15 +1,8 @@
 import type { SimpleReading } from "./ai.js";
 import type { FusedVisualReading, StudyObservation, VisionReading, VisualDispute } from "./types.js";
+import { isQualifierOnly, normalizeStudyKey, withoutListMarker } from "./study-vocabulary.js";
 
-export function normalizeStudyKey(value: string): string {
-  return value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim()
-    .replace(/\s+/g, " ");
-}
+export { normalizeStudyKey };
 
 function bestByKey(items: StudyObservation[]): Map<string, StudyObservation> {
   const map = new Map<string, StudyObservation>();
@@ -102,7 +95,16 @@ interface KeyedStudy {
   nameKey: string;
   // La línea que el lector dio para el estudio (normalizada), si la dio.
   lineKey?: string;
+  // Solo cuando el texto es SOLO un calificador («IgG», «libre», «total»): su línea completa. Ese texto se repite igual en varias líneas de una receta y en
+  // cada una es un estudio distinto, así que la línea forma parte de su identidad.
+  place?: string;
 }
+
+// Una X suelta o entre paréntesis es la marca de selección, no parte del texto del estudio.
+const placeOf = (study: SimpleStudy): string | undefined => {
+  if (!study.lineText || !isQualifierOnly(study.literalText.replace(/(?<![\p{L}\p{N}])x(?![\p{L}\p{N}])/giu, " "))) return undefined;
+  return normalizeVisibleKey(withoutListMarker(study.lineText)) || undefined;
+};
 
 // Una línea nombra UN solo elemento: sin "+", "/", ";", comas, "y" ni "e" que separen una lista.
 const singleItemLine = (lineKey: string, raw: string): boolean => lineKey !== "" && raw.split(/\s*[,;/+]\s*|\s+(?:y|e)\s+/i).filter((part) => normalizeVisibleKey(part) !== "").length === 1;
@@ -136,10 +138,12 @@ function keyStudies(studies: SimpleStudy[]): KeyedStudy[] {
   const byLiteral = new Map<string, KeyedStudy>();
   for (const study of studies) {
     const literalKey = normalizeVisibleKey(study.literalText) || normalizeVisibleKey(study.normalizedName);
-    const previous = byLiteral.get(literalKey);
+    const place = placeOf(study);
+    const identity = place ? `${literalKey}@${place}` : literalKey;
+    const previous = byLiteral.get(identity);
     if (!previous || confidenceScore[study.confidence] > confidenceScore[previous.study.confidence]) {
       const lineKey = study.lineText && singleItemLine(normalizeVisibleKey(study.lineText), study.lineText) ? normalizeVisibleKey(study.lineText) : undefined;
-      byLiteral.set(literalKey, { study, literalKey, nameKey: normalizeVisibleKey(study.normalizedName), ...(lineKey ? { lineKey } : {}) });
+      byLiteral.set(identity, { study, literalKey, nameKey: normalizeVisibleKey(study.normalizedName), ...(lineKey ? { lineKey } : {}), ...(place ? { place } : {}) });
     }
   }
   return [...byLiteral.values()];
@@ -160,7 +164,19 @@ function pairStudies(a: KeyedStudy[], b: KeyedStudy[]): Pair[] {
   const pairs: Pair[] = [];
   const remainingB = new Set(b);
   const unmatchedA: KeyedStudy[] = [];
+  // Primero el mismo texto en el mismo lugar; después el mismo texto con la línea ausente o transcrita distinto, en el orden de lectura. Así dos «IgG» de
+  // líneas distintas no se cruzan, y una diferencia al copiar la línea no los duplica (sin línea coincidente no heredan analito y quedan pendientes).
+  const elsewhere: KeyedStudy[] = [];
   for (const itemA of a) {
+    const match = [...remainingB].find((itemB) => sameKey(itemB.literalKey, itemA.literalKey) && itemB.place === itemA.place);
+    if (match) {
+      remainingB.delete(match);
+      pairs.push({ a: itemA, b: match });
+    } else {
+      elsewhere.push(itemA);
+    }
+  }
+  for (const itemA of elsewhere) {
     const match = [...remainingB].find((itemB) => sameKey(itemB.literalKey, itemA.literalKey));
     if (match) {
       remainingB.delete(match);
@@ -285,5 +301,22 @@ export function buildSimpleConsensus(a: SimpleReading, b: SimpleReading): Simple
   }
   disputes.push(...leftovers.values());
 
-  return { agreedStudies, agreedPairs, disputes, hasDisputes: disputes.length > 0 };
+  return { agreedStudies, agreedPairs, disputes: withUniqueKeys(disputes), hasDisputes: disputes.length > 0 };
+}
+
+// La clave identifica la disputa ante el juez y en el resultado: si dos comparten texto (el mismo calificador en líneas distintas), se les agrega su línea.
+// Las claves que no se repiten quedan como siempre.
+function withUniqueKeys(disputes: SimpleDispute[]): SimpleDispute[] {
+  const total = new Map<string, number>();
+  for (const dispute of disputes) total.set(dispute.key, (total.get(dispute.key) ?? 0) + 1);
+  const used = new Set<string>();
+  return disputes.map((dispute) => {
+    if (total.get(dispute.key) === 1) return dispute;
+    const line = dispute.readerA.requested?.lineText ?? dispute.readerB.requested?.lineText;
+    const base = line ? `${dispute.key} (línea: ${normalizeVisibleKey(line)})` : dispute.key;
+    let key = base;
+    for (let copy = 2; used.has(key); copy++) key = `${base} #${copy}`;
+    used.add(key);
+    return { ...dispute, key };
+  });
 }

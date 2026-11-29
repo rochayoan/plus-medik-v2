@@ -1,5 +1,6 @@
 import { normalizeStudyKey } from "./consensus.js";
 import { fixQuantificationTypos } from "./mention-guards.js";
+import { ACID_ABBREVIATION, joinIsotypes, REQUEST_PREFIX } from "./study-vocabulary.js";
 
 // MENCIONES DE ESTUDIOS: separa lo que el paciente escribió en un estudio por mención, ANTES de buscar en el catálogo. Los pacientes escriben listas de todas las formas:
 //   · separadores: saltos de línea, viñetas («-», «•», «1.», «2)»), comas, punto y coma, punto seguido, «+», «/», « - », «y», «e», «o», «u»;
@@ -41,7 +42,8 @@ const EXPANSIONS: ReadonlyArray<readonly [RegExp, string]> = [
   [/\bantig?u?enos? prostaticos?\b/g, "psa"],
   [/\bvirus del? papiloma(?: humano)?\b/g, "hpv"],
   [/\bvph\b/g, "hpv"],
-  [/\btoxoplasm(?:a|osis)\b/g, "toxo"],
+  // En la serología («Toxoplasma gondii IgM») la especie no cambia el estudio. Sin la clase se conserva: «DETECCION DE TOXOPLASMA GONDII» es otro estudio.
+  [/\btoxoplasm(?:a|osis)(?: gondii?(?= ig ?[gmae]\b))?\b/g, "toxo"],
   [/\bvirus de (?:la )?inmunodeficiencia humana\b/g, "hiv"],
   // El catálogo nombra el VIH por su sigla en inglés en todas sus pruebas («HIV 1,2 (PRUEBA RAPIDA)», «WESTERN BLOT HIV»); «VIH» solo aparece dentro de las listas de los paneles.
   [/\bvih\b/g, "hiv"],
@@ -59,13 +61,17 @@ const TRAILING_COURTESY = /\s+(?:por favor|porfavor|porfa|pf|gracias|muchas grac
 // Un artículo suelto delante del nombre («un helicobacter pylori», «el perfil lipídico»).
 const LEADING_ARTICLE = /^(?:un|una|unos|unas|el|la|los|las)\s+(?=\S)/;
 
+// Un guion que va hacia una variante de anticuerpo («toxoplasmosis - IgM», o «-IgG» en la línea siguiente) la une a su estudio: no separa dos pedidos. Separarlos dejaba el nombre
+// suelto (que cotiza IgG + IgM) y además la variante pedida. Solo si tras la variante no sigue otro nombre: en «- IgG dengue» el guion es una viñeta.
+const DASH_TO_VARIANT = /(?<=[\p{L}\p{N})])\s*[-–—]\s*(?=ig\s?[gm]\b[ \t.)]*(?:$|[\r\n,;+/]|[-–—]\s*ig|(?:y|e)\s+ig))/giu;
+
 const MAX_MENTIONS = 30;
 
 const clean = (text: string): string => normalizeStudyKey(text);
 const tokens = (text: string): string[] => text.split(" ").filter(Boolean);
 
 function stripFiller(text: string): string {
-  let current = text.replace(TRAILING_COURTESY, "").trim();
+  let current = text.replace(TRAILING_COURTESY, "").trim().replace(REQUEST_PREFIX, "");
   for (let round = 0; round < 3; round++) {
     const next = current.replace(LEADING_FILLER, "").replace(LEADING_ARTICLE, "").trim();
     if (next === current || next === "") break;
@@ -77,6 +83,7 @@ function stripFiller(text: string): string {
 function expand(text: string): string {
   let current = ` ${fixQuantificationTypos(text)} `;
   for (const [pattern, replacement] of EXPANSIONS) current = current.replace(pattern, replacement);
+  current = joinIsotypes(current.replace(ACID_ABBREVIATION, "acido "));
   // «psa psa total» → «psa total» (la abreviatura y su nombre largo quedaron iguales)
   const out: string[] = [];
   for (const token of tokens(current.trim())) if (out[out.length - 1] !== token) out.push(token);
@@ -130,7 +137,7 @@ export interface MentionOptions {
 
 // Las menciones de estudios de un texto, en orden y sin repetir, ya normalizadas (minúsculas, sin tildes, sin relleno). Nunca devuelve menciones vacías.
 export function splitStudyMentions(raw: string, options: MentionOptions = {}): string[] {
-  const text = joinDottedAcronyms(raw);
+  const text = joinDottedAcronyms(raw).replace(DASH_TO_VARIANT, " ");
   const known = options.isKnownName ?? (() => false);
   const out: string[] = [];
   const push = (mention: string): void => {
