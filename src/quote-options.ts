@@ -24,8 +24,8 @@ export function formatDoubtfulOptions(studies: readonly CatalogStudy[], afterQuo
   const lines = valid.map((study, index) => `${index + 1}. ${emojiFor(study.name)} ${shortName(study.name)} — ${formatBs(study.priceBs)}${study.turnaroundText ? turnaroundSuffix(study.turnaroundText) : ""}`);
   const asked = askLines.length > 0 ? ["", ...askLines] : [];
   return afterQuote
-    ? ["🔎 *Posiblemente también pediste alguno de estos* (no están sumados en el total):", "", ...lines, ...asked, "", "¿Agrego alguno? Responde con el número o el nombre."].join("\n")
-    : ["🩺 *PlusMedik* · Opciones que encontré", "", ...lines, ...asked, "", "¿Cuál te cotizo?"].join("\n");
+    ? ["🔎 *Falta confirmar* (no está sumado en el total):", "", ...lines, ...asked, "", "¿Es esto lo que falta? Confírmamelo, por favor."].join("\n")
+    : ["🩺 *PlusMedik* · Falta confirmar", "", ...lines, ...asked, "", "¿Es esto lo que pide tu receta? Confírmamelo y te lo cotizo."].join("\n");
 }
 
 // Las opciones AGRUPADAS por lo que pidió el paciente (cotización por texto del agente, 20-nov): «Para «pcr»: 1… 2… 3…», con la numeración seguida para que responda con el número. Sin el tope
@@ -78,8 +78,9 @@ export function formatDoctorConfirms(mentions: readonly string[]): string | unde
 // Máximo de candidatos de UNA línea dudosa de la receta: más que esto ya no es «posiblemente», es no saber qué dice (se pide otra foto o lo ve una persona).
 const MAX_CANDIDATES_PER_LINE = 4;
 
-// Los posibles de una FOTO: líneas pendientes cuya duda es solo de LECTURA (qué dice) o de IDENTIDAD (cuál estudio del catálogo es), con candidatos del catálogo. Nunca si la duda es del DOCUMENTO (zona que no
-// se ve, quizá no es una solicitud, algo que podría alterar el estudio) o de POLÍTICA (precio inválido, compuesto, manuscrito fuera de alcance), ni si algo invalida toda la lectura.
+// Los posibles de una FOTO: líneas pendientes con candidatos del catálogo, para que el paciente las CONFIRME (no se le pide otra foto: no la va a mandar; dueño, 29-nov). Entran las dudas de LECTURA (qué dice),
+// de IDENTIDAD (cuál estudio es) y de DOCUMENTO (se leyó, pero la foto no se ve entera). Nunca si algo visible puede anular o cambiar el estudio (tachado, condición), ni dudas de POLÍTICA (precio inválido,
+// compuesto, manuscrito fuera de alcance), ni si algo invalida toda la lectura. Nunca se suman al total.
 // Nunca lanza: ante un análisis incompleto o inesperado no hay posibles (la cotización sale como siempre).
 export function possibleStudiesFromAnalysis(analysis: AnalysisResult, catalog: readonly CatalogStudy[]): CatalogStudy[] {
   const internal = analysis.internal;
@@ -91,7 +92,8 @@ export function possibleStudiesFromAnalysis(analysis: AnalysisResult, catalog: r
     if (item.kind !== "STUDY" || !Array.isArray(item.candidates) || item.candidates.length === 0) continue;
     // Más de 4 opciones solo si son las de UN estudio que depende de un dato del paciente (cultivo de secreción: 6 zonas; biopsia: 6 tamaños).
     if (item.candidates.length > MAX_CANDIDATES_PER_LINE && !askGroupFor(item.text ?? "", item.candidates.map((candidate) => candidate.id), catalog)) continue;
-    if (!Array.isArray(item.uncertainty) || item.uncertainty.length === 0 || item.uncertainty.some((kind) => kind !== "READING" && kind !== "IDENTITY")) continue;
+    if (!Array.isArray(item.uncertainty) || item.uncertainty.length === 0 || item.uncertainty.some((kind) => kind !== "READING" && kind !== "IDENTITY" && kind !== "DOCUMENT")) continue;
+    if (Array.isArray(item.blockers) && item.blockers.includes("document_may_alter_study")) continue;
     for (const candidate of item.candidates) {
       const study = byId.get(candidate.id);
       if (study && priced(study) && !quoted.has(study.id)) found.set(study.id, study);

@@ -182,10 +182,18 @@ const cleanForModel = (text: string, maxChars: number): string => text.normalize
 
 const LABEL: Record<RecentEntry["from"], string> = { PATIENT: "Paciente", ASSISTANT: "Asistente (tú)", STAFF: "Recepción del laboratorio" };
 
+// Lo que un mensaje NUESTRO pregunta (la lista de lo que falta confirmar, las opciones numeradas) va al FINAL: si es largo se conservan el comienzo y el final; sin él, un «sí» no se entendía.
+const recentText = (entry: RecentEntry): string => {
+  const max = AGENT_LIMITS.maxRecentChars;
+  const full = cleanForModel(entry.text, Number.MAX_SAFE_INTEGER);
+  if (entry.from !== "ASSISTANT") return full.slice(0, max);
+  return full.length <= max * 2 ? full : `${full.slice(0, max)} … ${full.slice(-max)}`;
+};
+
 const recentBlock = (recent: readonly RecentEntry[]): string => {
   const entries = recent.filter((entry) => entry.text.trim() !== "").slice(-AGENT_LIMITS.maxRecent);
   if (entries.length === 0) return "";
-  return `Mensajes anteriores de esta conversación (del más antiguo al más reciente):\n${entries.map((entry) => `- ${LABEL[entry.from]}: """${cleanForModel(entry.text, AGENT_LIMITS.maxRecentChars)}"""`).join("\n")}\n\n`;
+  return `Mensajes anteriores de esta conversación (del más antiguo al más reciente):\n${entries.map((entry) => `- ${LABEL[entry.from]}: """${recentText(entry)}"""`).join("\n")}\n\n`;
 };
 
 const utterancesBlock = (utterances: readonly Utterance[]): string =>
