@@ -6,11 +6,12 @@ import { detectTopics, type KnowledgeAnswer } from "../knowledge-answers.js";
 import { formatDoctorConfirms, formatGroupedOptions, OPTIONS_PER_MENTION, OPTIONS_TOTAL_LIMIT } from "../quote-options.js";
 import { evaluateSession, extractWithNotes, formatSessionQuote, isKnownStudyPhrase, preferredByMethod, preferredBySample, QUOTE_TEXTS, type SessionItem } from "../quote-session.js";
 import { splitStudyMentions } from "../study-mentions.js";
-import { ambiguousQuantification, onlyDescriptive, reliesOnDescriptive, sharesIdentity } from "../mention-guards.js";
+import { ambiguousQuantification, onlyDescriptive, reliesOnDescriptive, sharesIdentity, withoutAmbiguousQuantification } from "../mention-guards.js";
 import type { CatalogStudy } from "../types.js";
 import { emojiFor, formatBs, turnaroundSuffix } from "../whatsapp-quote.js";
 import type { Fact, ToolCall, ToolContext, ToolDef, ToolErrorCode, ToolRun } from "./contracts.js";
-import { chooseAmong, knownNamesOf, reviewFuzzy, sampleAsAdjective, typoSuggestions, coreOfMention, allNameWords, namedChoice, namesWord, IG_WORDS, FORM_WORDS, STOP_WORDS, isPanel, hasWord, versionBase, withVersionSiblings, chooseVersions, withJoinedAcronyms, groupOf, plainMention } from "../study-choice.js";
+import { needOf, restOfNeed } from "../study-needs.js";
+import { chooseAmong, knownNamesOf, reviewFuzzy, sampleAsAdjective, typoSuggestions, coreOfMention, allNameWords, namedChoice, namesWord, IG_WORDS, FORM_WORDS, STOP_WORDS, isPanel, hasWord, versionBase, withVersionSiblings, chooseVersions, withJoinedAcronyms, groupOf, plainMention, textDecisionFor } from "../study-choice.js";
 export { chooseVersions, coreOfMention, sampleAsAdjective, withVersionSiblings } from "../study-choice.js";
 
 // Herramientas del agente conversacional: SOLO LECTURA y deterministas. Envuelven lo que ya funciona (conocimiento aprobado, catálogo, motor de cotización, memoria); no inventan datos, no envían y no derivan.
@@ -156,6 +157,21 @@ const NOT_ALONE = new Set(["panel", "perfil", "prueba", "pruebas", "test", "exam
 // La cotización: usa el MISMO motor de texto de las sesiones de cotización, CON la búsqueda por parecido (erratas, nombres comunes, método preferido; el mismo umbral que la ruta de siempre). Cotiza los estudios
 // identificados con certeza; lo DUDOSO (varias opciones plausibles, o un nombre que solo se parece) no se rechaza: se ofrece debajo, con su precio y fuera del total, para que el paciente confirme. Solo lo que
 // no se parece a nada del catálogo queda como «no encontrado».
+// Lo que el paciente dice de la sangre («en sangre», «sérico», «sanguíneo»).
+const BLOOD_ASKED = /\b(?:en (?:la )?sangre|serico|serica|sanguineo|sanguinea|plasmatico|plasmatica)\b/;
+// La muestra de un estudio que NO se hace en sangre (undefined = sangre o no se sabe). Un nombre que también dice «sangre» (ADN: sangre con EDTA o hisopado) cuenta como sangre.
+export function sampleOf(name: string): string | undefined {
+  const key = normalizeStudyKey(name);
+  if (/\bsangre\b/.test(key)) return undefined;
+  if (/\b(?:heces|fecal|fecales|coproparasitologico|parasitologico)\b/.test(key)) return "heces";
+  if (/\b(?:orina|urinario|urinaria|\w+uria)\b/.test(key)) return "orina";
+  if (/\b(?:semen|seminal|espermograma)\b/.test(key)) return "semen";
+  if (/\besputo\b/.test(key)) return "esputo";
+  if (/\b(?:liquido|liquidos|lcr)\b/.test(key)) return "líquido del cuerpo (no sangre)";
+  if (/\b(?:secrecion|flujo|vaginal|uretral|conjuntival|faringea|faringeo|bronquial|ocular|nasal|hisopado|saliva)\b/.test(key)) return "secreción o hisopado";
+  return undefined;
+}
+
 export function quoteStudiesTool(options: { loadCatalog: () => Promise<readonly CatalogStudy[]> }): ToolDef {
   return {
     name: "quote_studies",
@@ -228,7 +244,33 @@ export function quoteStudiesTool(options: { loadCatalog: () => Promise<readonly 
       };
       const studiesOf = (result: { matched: CatalogStudy[]; groups: string[][] }) => [...result.matched, ...result.groups.flat().map((id) => byId.get(id)).filter((study): study is CatalogStudy => study !== undefined)];
       const queue = [...studies];
+      // (dueño, 29-nov) Pidió «X en sangre» y X solo existe en otra muestra (heces, orina…): no se cobra; va como OPCIÓN, fuera del total, con la muestra en la que se hace, y el paciente decide.
+      const sampleNotes = new Map<string, string>();
+      // Opciones que vienen de una necesidad (se muestran todas, no solo las 6 de siempre).
+      const needLabels = new Map<string, string>();
+      // ¿Nombra un estudio del catálogo por su nombre, alias o regla (no solo por parecido)? «glucosa por diabetes» pide la glucosa.
+      const namesCatalogStudy = (text: string, need: NonNullable<ReturnType<typeof needOf>>): boolean => {
+        const rest = restOfNeed(text, need);
+        if (rest === "") return false;
+        if (groupOf(rest, catalog)) return true;
+        const decided = textDecisionFor(rest, catalog);
+        return decided.sure.length > 0 && !decided.unresolved;
+      };
+      const toSampleOption = (label: string, sureBefore: ReadonlySet<string>) => {
+        const moved = [...sure].filter(([id, study]) => !sureBefore.has(id) && sampleOf(study.name) !== undefined);
+        if (moved.length > 0) {
+          // Se rearma la lista segura sin esos estudios (solo memoria de este turno) y pasan a opciones.
+          const kept = [...sure].filter(([id]) => !moved.some(([other]) => other === id));
+          sure.clear();
+          for (const [id, study] of kept) sure.set(id, study);
+          for (const [, study] of moved) doubt(label, [study]);
+        }
+        const samples = [...new Set((doubtGroups.get(label) ?? []).map((study) => sampleOf(study.name)).filter((sample): sample is string => sample !== undefined))];
+        if (samples.length > 0) sampleNotes.set(label, samples.join(" o "));
+      };
       for (let index = 0; index < queue.length && index < 40; index++) {
+        const sureBefore = BLOOD_ASKED.test(normalizeStudyKey(queue[index]!)) ? new Set(sure.keys()) : undefined;
+        try {
         // Sin «en sangre» ni una cuantificación que ese estudio no tiene (study-choice.ts, plainMention).
         const text = plainMention(queue[index]!, catalog);
         // Nombre de un perfil («transaminasas», «perfil lipídico»): sus estudios, como los cotiza la Dra.
@@ -242,16 +284,38 @@ export function quoteStudiesTool(options: { loadCatalog: () => Promise<readonly 
           if (group.ask) groupNotes.add(`«${text}»: no elijas ni cotices ninguna opción; pídele al paciente este dato con tus palabras, en una o dos frases: ${group.ask}`);
           continue;
         }
+        // Una NECESIDAD sin nombre de estudio («nivel de alcohol», «chequeo general», «para la diabetes»): se ofrecen los estudios que suelen pedirse para eso (src/study-needs.ts), con precio y fuera del
+        // total; el paciente elige. Si el texto ya nombra un estudio del catálogo por su nombre, manda ese.
+        const need = needOf(text);
+        // «glucosa por diabetes»: nombró el estudio; se cotiza lo nombrado, sin la explicación de para qué.
+        if (need && namesCatalogStudy(text, need)) {
+          queue.push(restOfNeed(text, need));
+          continue;
+        }
+        if (need) {
+          const offered = new Map<string, CatalogStudy>();
+          for (const phrase of need.phrases) for (const study of textDecisionFor(phrase, catalog).sure) if (!sure.has(study.id)) offered.set(study.id, study);
+          if (offered.size > 0) {
+            doubt(text, [...offered.values()]);
+            needLabels.set(text, need.name);
+            groupNotes.add(`«${text}»: busca estudios para «${need.name}» sin nombrar uno. El sistema le muestra debajo los que suelen pedirse para eso, con su precio y fuera del total: dile en una frase que son los que se suelen hacer para eso y que elija cuáles quiere (sin diagnosticar; su médico puede indicarle cuál necesita). No los enumeres.${need.note ? ` ${need.note}` : ""}`);
+          }
+          if (need.doctor) notFound.push(need.doctor);
+          if (offered.size > 0 || need.doctor) continue;
+        }
         // Solo palabras que describen («alcohol en sangre»): no piden ningún estudio del catálogo; ni se cotiza ni se sugiere (src/mention-guards.ts).
         if (onlyDescriptive(text)) {
           notFound.push(text);
           continue;
         }
         const { matched, groups, unresolved, forms, fuzzy } = resolve(text);
-        // «cualtitativa» puede ser cualitativa o cuantitativa: se muestran las versiones y se pregunta.
-        if (ambiguousQuantification(text) && (matched.length > 0 || groups.length > 0)) {
-          doubt(text, withVersionSiblings(studiesOf({ matched, groups }), catalog));
-          continue;
+        // «cualtitativa» puede ser cualitativa o cuantitativa: como no se sabe, cuenta como «sin especificar» y se cotiza la más barata o la que eligió el laboratorio («pcr cualtitativa» → «pcr» → semi).
+        if (ambiguousQuantification(text)) {
+          const plainer = withoutAmbiguousQuantification(text);
+          if (plainer !== text) {
+            queue.push(plainer);
+            continue;
+          }
         }
         // «t3 t4 tsh» (solo espacios): si el conjunto no es un estudio pero CADA palabra sí lo es, se cotiza cada una por separado. También si el conjunto solo salió por PARECIDO y cada palabra es un
         // estudio por su nombre («calcio sodio» no es el «IONOGRAMA 2»). Nunca con palabras que solas no son un estudio («panel pcr 13 patogenos»), y cada palabra tiene que NOMBRAR el estudio
@@ -298,13 +362,17 @@ export function quoteStudiesTool(options: { loadCatalog: () => Promise<readonly 
             typoLabels.add(text);
           } else notFound.push(text);
         }
+        } finally {
+          if (sureBefore) toSampleOption(plainMention(queue[index]!, catalog), sureBefore);
+        }
       }
       const possible = [...doubtful.values()].filter((study) => !sure.has(study.id));
-      const optionGroups = [...doubtGroups].map(([label, list]) => ({ label, studies: list.filter((study) => !sure.has(study.id)), typo: typoLabels.has(label) })).filter((item) => item.studies.length > 0);
+      const optionGroups = [...doubtGroups].map(([label, list]) => ({ label, studies: list.filter((study) => !sure.has(study.id)), typo: typoLabels.has(label), ...(sampleNotes.has(label) ? { sample: sampleNotes.get(label)! } : {}), ...(needLabels.has(label) ? { max: 10 } : {}) })).filter((item) => item.studies.length > 0);
       const facts: Array<Omit<Fact, "id">> = [];
       if (sure.size > 0) facts.push({ source: "QUOTE_ENGINE", text: `Estudios identificados con certeza en el catálogo (${sure.size}): ${[...sure.values()].map((study) => study.name).join("; ")}`, refs: [...sure.keys()].map((id) => `study:${id}`) });
       if (possible.length > 0) facts.push({ source: "CATALOG", text: `Estudios POSIBLES para lo que pidió, sin confirmar (el sistema los muestra numerados con su precio, fuera del total, agrupados por lo que pidió): ${optionGroups.map((item) => `«${item.label}»: ${item.studies.slice(0, OPTIONS_PER_MENTION).map((study) => study.name).join("; ")}`).join(" · ")}`, refs: possible.slice(0, OPTIONS_TOTAL_LIMIT).map((study) => `option:${study.id}`) });
       for (const note of groupNotes) facts.push({ source: "QUOTE_ENGINE", text: note, refs: [] });
+      for (const [label, sample] of sampleNotes) facts.push({ source: "CATALOG", text: `«${label}»: lo pidió en sangre, pero ese estudio se hace en muestra de ${sample}. Va debajo como opción, sin sumar al total: dile en una frase, con naturalidad, que se realiza en ${sample} y pregúntale si lo quiere así. No digas que no lo hacemos.`, refs: [] });
       const typoGroups = optionGroups.filter((item) => item.typo);
       if (typoGroups.length > 0) facts.push({ source: "CATALOG", text: `Lo que escribió como ${typoGroups.map((item) => `«${item.label}»`).join(", ")} parece un error de tipeo o una abreviatura: el sistema le muestra debajo lo que quizá quiso decir, con su precio, para que lo confirme. En una frase pregúntale si es eso (sin repetir nombres ni precios); si responde que sí, se agrega a la cotización.`, refs: [] });
       // Lo que no se parece a nada del catálogo: lo confirma LA DOCTORA (indicación del laboratorio, 20-nov). El sistema lo dice en un bloque fijo; el modelo no debe decir que no lo tenemos.

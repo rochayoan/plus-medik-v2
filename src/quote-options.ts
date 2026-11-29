@@ -34,9 +34,9 @@ export const OPTIONS_PER_MENTION = 6;
 export const OPTIONS_TOTAL_LIMIT = 30;
 // `typo`: el grupo salió de una errata o de lo que el modelo cree que quiso escribir («hgc»). Si es la ÚNICA opción de todo el mensaje y tiene un solo estudio, se pregunta directo «¿Quisiste decir…?» con su
 // precio (revisión del 23-nov); si hay varias, va en la lista numerada de siempre.
-export function formatGroupedOptions(groups: ReadonlyArray<{ label: string; studies: readonly CatalogStudy[]; typo?: boolean }>, afterQuote: boolean): string | undefined {
+export function formatGroupedOptions(groups: ReadonlyArray<{ label: string; studies: readonly CatalogStudy[]; typo?: boolean; sample?: string; max?: number }>, afterQuote: boolean): string | undefined {
   const shown = groups.map((group) => ({ ...group, valid: group.studies.filter(priced) })).filter((group) => group.valid.length > 0);
-  if (shown.length === 1 && shown[0]!.typo === true && shown[0]!.valid.length === 1) {
+  if (shown.length === 1 && shown[0]!.typo === true && !shown[0]!.sample && shown[0]!.valid.length === 1) {
     const study = shown[0]!.valid[0]!;
     return [
       `🔎 ¿Con «${shown[0]!.label}» quisiste decir *${shortName(study.name)}*? ${emojiFor(study.name)} — ${formatBs(study.priceBs)}${study.turnaroundText ? turnaroundSuffix(study.turnaroundText) : ""}`,
@@ -47,9 +47,10 @@ export function formatGroupedOptions(groups: ReadonlyArray<{ label: string; stud
   let n = 0;
   const sections: string[] = [];
   for (const group of groups) {
-    const valid = group.studies.filter(priced).slice(0, Math.min(OPTIONS_PER_MENTION, OPTIONS_TOTAL_LIMIT - n));
+    const valid = group.studies.filter(priced).slice(0, Math.min(group.max ?? OPTIONS_PER_MENTION, OPTIONS_TOTAL_LIMIT - n));
     if (valid.length === 0) continue;
-    sections.push(`*Para «${group.label}»:*`, ...valid.map((study) => `${++n}. ${emojiFor(study.name)} ${shortName(study.name)} — ${formatBs(study.priceBs)}${study.turnaroundText ? turnaroundSuffix(study.turnaroundText) : ""}`), "");
+    // (29-nov) Lo pidió en sangre y se hace en otra muestra: se avisa junto a la opción.
+    sections.push(`*Para «${group.label}»:*`, ...(group.sample ? [`_Este estudio se hace en muestra de ${group.sample}, no en sangre._`] : []), ...valid.map((study) => `${++n}. ${emojiFor(study.name)} ${shortName(study.name)} — ${formatBs(study.priceBs)}${study.turnaroundText ? turnaroundSuffix(study.turnaroundText) : ""}`), "");
   }
   if (n === 0) return undefined;
   return afterQuote

@@ -54,8 +54,13 @@ describe("examen de orina, dicho de cualquier forma", () => {
 });
 
 describe("una palabra que solo describe no pide un estudio", () => {
+  // (29-nov) Lo relacionado con el alcohol ahora se OFRECE por necesidad (study-needs.ts, ver necesidades-muestra-29nov.test.ts); lo que se prueba aquí es que nunca se cobra nada ni aparece el BAAR.
   for (const text of ["alcohol en sangre", "prueba de alcohol", "alcohol", "alcoholemis en sangre", "quisiera una prueba para alcoholemis en sangre", "horas"]) {
-    it(`«${text}» no cotiza ni ofrece nada`, async () => expect(await run(text)).toEqual({ quoted: [], offered: [] }));
+    it(`«${text}» no cotiza nada ni ofrece el BAAR`, async () => {
+      const result = await run(text);
+      expect(result.quoted).toEqual([]);
+      expect(result.offered.filter((name) => name.includes("BAAR"))).toEqual([]);
+    });
   }
   it("el estudio sigue encontrándose por las palabras que lo identifican", async () => {
     expect((await run("bacilo alcohol resistente en orina")).quoted).toEqual(["INVESTIGACION DE BACILO ACIDO ALCOHOL RESISTENTE (BAAR) EN ORINA"]);
@@ -77,10 +82,11 @@ describe("erratas en la cuantificación", () => {
       expect(result.offered).toEqual([]);
     }
   });
-  it("si puede ser dos, muestra las versiones y no cotiza", async () => {
+  // Dueño, 29-nov: si no se sabe cuál quiso, es «sin especificar» → la más barata, sin preguntar (caso real «Pcr cualtitativa» → semicuantitativa).
+  it("si puede ser dos, cuenta como sin especificar y cotiza la más barata", async () => {
     expect(ambiguousQuantification("gamaina cualtitativa")).toBe(true);
     const result = await run("gamaina cualtitativa");
-    expect(result.quoted).toEqual([]);
-    expect(result.offered).toEqual(["GAMAINA (CUANTITATIVO)", "GAMAINA (SEMI CUANTITATIVO)"]);
+    expect(result.quoted).toEqual(["GAMAINA (SEMI CUANTITATIVO)"]);
+    expect(result.offered).toEqual([]);
   });
 });

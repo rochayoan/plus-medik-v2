@@ -85,5 +85,11 @@ export function fixQuantificationTypos(text: string): string {
   }).join(" ");
 }
 
-// «cualtitativa»: ¿cualitativa o cuantitativa? No se adivina: se pregunta.
+// «cualtitativa»: ¿cualitativa o cuantitativa? No se sabe cuál quiso.
 export const ambiguousQuantification = (mention: string): boolean => tokensOf(mention).some((token) => new Set(readingsOf(token).map(rootOf)).size > 1);
+// (dueño, 29-nov) Si no se sabe cuál quiso, es como si no la hubiera dicho: rige la regla de siempre «sin especificar = la más barata» (PCR → semicuantitativa), sin preguntar.
+// Se quita solo esa palabra; si no queda nada que buscar, devuelve el texto tal cual.
+export function withoutAmbiguousQuantification(mention: string): string {
+  const kept = tokensOf(mention).filter((token) => new Set(readingsOf(token).map(rootOf)).size <= 1);
+  return kept.length > 0 ? kept.join(" ") : mention;
+}
