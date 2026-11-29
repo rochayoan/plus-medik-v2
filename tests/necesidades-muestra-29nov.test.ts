@@ -123,8 +123,8 @@ describe("necesidad sin nombre de estudio: se cotiza directo lo que corresponde,
   });
   it("chequeo general y próstata se cotizan directo", async () => {
     const general = await run("chequeo general");
-    expect(general.quoted).toEqual(["COLESTEROL TOTAL", "CREATININA", "EXAMEN GENERAL DE ORINA COMPLETA", "GLUCOSA", "HEMOGRAMA COMPLETO AUTOMATIZADO", "TRIGLICERIDOS"]);
-    expect(general.offered).toEqual(["ACIDO URICO", "TRANSAMINASA GPT"]);
+    expect(general.quoted).toEqual(["COLESTEROL TOTAL", "CREATININA", "GLUCOSA", "HEMOGRAMA COMPLETO AUTOMATIZADO", "TRIGLICERIDOS"]);
+    expect(general.offered).toEqual(["ACIDO URICO", "EXAMEN GENERAL DE ORINA COMPLETA", "TRANSAMINASA GPT"]);
     expect((await run("chequeo de prostata")).quoted).toEqual(["PSA TOTAL (ECLIA)"]);
   });
   it("si además nombra el estudio, se cotiza lo nombrado", async () => {

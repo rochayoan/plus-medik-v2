@@ -32,9 +32,10 @@ export const STUDY_NEEDS: readonly StudyNeed[] = [
   },
   {
     name: "chequeo general",
+    // 5 directos como máximo: con más, la cotización sale sin la preparación (ayuno) — dueño, 29-nov.
     triggers: ["chequeo", "chequeo general", "chequeo completo", "check up", "checkup", "control general", "control anual", "chequeo anual", "chequeo de rutina", "estudios de rutina", "analisis de rutina", "examenes de rutina", "examenes generales", "analisis generales", "estudios generales"],
-    quote: ["hemograma completo", "glucosa", "colesterol total", "trigliceridos", "creatinina", "examen general de orina"],
-    extra: ["acido urico", "transaminasa gpt"]
+    quote: ["hemograma completo", "glucosa", "colesterol total", "trigliceridos", "creatinina"],
+    extra: ["examen general de orina", "acido urico", "transaminasa gpt"]
   },
   {
     name: "diabetes",
