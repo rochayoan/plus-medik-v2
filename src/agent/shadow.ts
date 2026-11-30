@@ -168,7 +168,7 @@ export const QUOTE_ASK_MESSAGE = "¡Claro! 😊 Escríbeme los nombres de los es
 
 // Una respuesta del redactor que NO ayuda: solo un saludo («Hola, buenos días.», caso real 21-nov) o una pregunta genérica de qué necesita. En su lugar sale el menú, que ofrece todos los caminos.
 // Quien llama solo lo aplica a una respuesta SIN datos (sin herramientas ni cotización): así nunca tapa una respuesta útil.
-const GENERIC_OFFER = /\b(?:en|con) que (?:te |le |los |las )?(?:puedo|podemos) (?:ayudar|servir|orientar)(?:te|le|los|las)?(?: hoy| el dia de hoy)?$|\bestas conversando con el asistente\b|\bquieres hablar con la doctora o\b|\bquieres que te cotice algun estudio o\b|\bquieres cotizar algun estudio o\b/;
+const GENERIC_OFFER = /\b(?:en|con) que (?:mas )?(?:te |le |los |las )?(?:mas )?(?:puedo|podemos) (?:ayudar|servir|orientar)(?:te|le|los|las)?(?: hoy| el dia de hoy)?$|\bestas conversando con el asistente\b|\bquieres hablar con la doctora o\b|\bquieres que te cotice algun estudio o\b|\bquieres cotizar algun estudio o\b/;
 export function isUnhelpfulReply(reply: string): boolean {
   return isGreetingText(reply) || GENERIC_OFFER.test(plain(reply));
 }

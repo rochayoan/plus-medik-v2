@@ -448,8 +448,9 @@ describe.skipIf(!bin)("piloto del nuevo agente de extremo a extremo contra Postg
       await say(w, p.phone, "quiero cotizar mis estudios"); // interruptor apagado: lo de siempre (texto fijo)
       expect(w.sends.map((s) => s.body)).toEqual([DRAFT_TEXTS.send_recipe]);
       await switchTo(true);
-      await say(w, p.phone, "hola?");
-      expect(model.plans[0]!.utterances).toEqual([{ topic: "GREETING", text: "hola?" }]);
+      // (29-nov) Un saludo solo recibe siempre el menú; la continuidad se prueba con un mensaje que trae intención.
+      await say(w, p.phone, "y lo de mi cotizacion?");
+      expect(model.plans[0]!.utterances.map((utterance) => utterance.text)).toEqual(["y lo de mi cotizacion?"]);
       expect(model.plans[0]!.recent).toEqual([{ from: "PATIENT", text: "quiero cotizar mis estudios" }, { from: "ASSISTANT", text: DRAFT_TEXTS.send_recipe }]);
       expect(w.sends.at(-1)!.body).toMatch(/^¡Hola! Sobre tu cotización de antes/);
     });
