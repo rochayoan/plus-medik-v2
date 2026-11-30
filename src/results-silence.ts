@@ -78,7 +78,9 @@ export function boliviaGreeting(date: Date): string {
 //   3. Agradece (THANKS) y desde ahí, SILENCIO en todo lo de resultados: lo atiende la Dra.
 // Ya no depende de que el caso quede registrado en el CRM (antes, sin CRM, la opción 2 no respondía nada).
 
-export type ResultsStage = "ASKED" | "NAME_ASKED" | "THANKED";
+// ASKED_EARLIER (29-nov): se le pidieron los datos, pero después el asistente respondió otra cosa (ubicación, cotización). Un pedido nuevo NO se toma como el dato; un mensaje que ES claramente el dato
+// completo (nombre y apellido, con o sin carnet) sí: el paciente volvió a lo que había quedado pendiente (caso real: tras la ubicación y una cotización, «JUANA GARCIA 9988920sc»).
+export type ResultsStage = "ASKED" | "NAME_ASKED" | "THANKED" | "ASKED_EARLIER";
 // SWITCH_OFFER: mientras se esperan los datos llegó solo un número del menú («3»): se pregunta si quiere cambiar a esa opción (el texto lo arma src/greeting-menu.ts, menuSwitchOffer).
 export type ResultsAction = "ASK" | "NAME_ASK" | "THANKS" | "PICKUP_INFO" | "SWITCH_OFFER" | "SILENT";
 export type PatientData = "COMPLETE" | "PARTIAL" | "NONE";
@@ -131,7 +133,7 @@ export function resultsStageOf(recent: ReadonlyArray<{ readonly from: string; re
       continue;
     }
     if (staffSpoke || hit[0] === "THANKED") return "THANKED";
-    return answeredOther ? undefined : hit[0];
+    return answeredOther ? "ASKED_EARLIER" : hit[0];
   }
   return undefined;
 }
@@ -161,6 +163,9 @@ const wholeNameTokens = (text: string): number => {
   if (tokens.some((token) => !/^[a-zñ]+$/.test(token) || (NOT_NAME.test(token) && !PARTICLES.has(token)))) return 0;
   return tokens.filter((token) => !PARTICLES.has(token)).length;
 };
+// (29-nov) El carnet de identidad junto al nombre («JUANA GARCIA 9988920sc», «Juana García CI 9988920 SC») es parte del dato, no impide reconocer el nombre. Se quita para contar las palabras del nombre.
+const CARNET = /\b(?:c\.?\s?i\.?|ci|carnet|cedula)?\s*(?:n(?:ro|°|º)?\.?\s*)?\d{5,10}(?:\s?-?\s?\d[a-z])?(?:\s?(?:sc|lp|cb|or|pt|tj|ch|bn|pd|be|pa))?\b/gi;
+const withoutCarnet = (text: string): string => text.replace(CARNET, " ").replace(/\s+/g, " ").trim();
 export function patientDataIn(texts: readonly string[], hasImage: boolean): PatientData {
   if (hasImage) return "COMPLETE";
   let best = 0;
@@ -168,6 +173,8 @@ export function patientDataIn(texts: readonly string[], hasImage: boolean): Pati
     const folded = fold(text.slice(0, 1000));
     if (ORDER.test(folded)) return "COMPLETE";
     best = Math.max(best, wholeNameTokens(text));
+    // Cada renglón por separado y sin el carnet: «te paso los datos del paciente para los resultados» + «JUANA GARCIA 9988920sc» en el renglón siguiente (caso real 29-nov).
+    for (const line of text.slice(0, 1000).split(/\r?\n/)) best = Math.max(best, wholeNameTokens(withoutCarnet(line)));
     for (const match of folded.matchAll(NAME_MARKER)) best = Math.max(best, nameTokens(match[1]!));
     for (const match of folded.matchAll(TITLE_MARKER)) best = Math.max(best, nameTokens(match[1]!));
   }
@@ -190,8 +197,11 @@ export const asksOtherPersonPickup = (text: string): boolean => {
 // `menuNumber`: el lote es SOLO un número del 1 al 5 (como los del menú). Mientras se esperan los datos no se toma como un dato del paciente: se le pregunta si quiere cambiar a esa opción (el 2 es la misma
 // opción de resultados: se le pide el nombre). Caso real 23-nov: «2» → pedido de datos → «3» → «¿Me pasas el nombre completo del paciente…?».
 export function decideResultsAction(input: { stage?: ResultsStage; query: boolean; data: PatientData; courtesy: boolean; pickup?: boolean; menuNumber?: number }): ResultsAction | undefined {
-  const { stage, query, data, courtesy, pickup, menuNumber } = input;
-  if (stage === "THANKED") return "SILENT";
+  const { query, data, courtesy, pickup, menuNumber } = input;
+  if (input.stage === "THANKED") return "SILENT";
+  // Pedido cerrado por otro tema: solo los datos completos lo retoman; lo demás sigue como si no hubiera paso previo.
+  if (input.stage === "ASKED_EARLIER" && !query && data === "COMPLETE") return "THANKS";
+  const stage = input.stage === "ASKED_EARLIER" ? undefined : input.stage;
   if (stage && menuNumber !== undefined && menuNumber >= 1 && menuNumber <= 5) return menuNumber === 2 ? "NAME_ASK" : "SWITCH_OFFER";
   if (pickup && data !== "COMPLETE") return "PICKUP_INFO";
   if (!stage) return query ? (data === "COMPLETE" ? "THANKS" : data === "PARTIAL" ? "NAME_ASK" : "ASK") : undefined;
