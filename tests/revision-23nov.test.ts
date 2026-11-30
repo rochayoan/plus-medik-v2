@@ -143,9 +143,10 @@ describe("cambiar de opción en medio del camino de resultados", () => {
     expect(menuChoiceOf("si", [{ from: "ASSISTANT", text: LOCATION_REPLY }])).toBeUndefined();
     expect(menuChoiceDecision("2", [{ from: "ASSISTANT", text: greetingMenu(NOW) }])?.option.code).toBe("RESULTS");
   });
+  // (29-nov) Cerrado no es olvidado: queda como ASKED_EARLIER, que solo retoma el camino si llegan los datos completos.
   it("el pedido de datos se cierra si el asistente respondió otra cosa después; el agradecimiento no", () => {
-    expect(resultsStageOf([{ from: "ASSISTANT", text: ask }, { from: "PATIENT", text: "Ubicación" }, { from: "ASSISTANT", text: LOCATION_REPLY }])).toBeUndefined();
-    expect(resultsStageOf([{ from: "ASSISTANT", text: RESULTS_NAME_ASK }, { from: "ASSISTANT", text: LOCATION_REPLY }])).toBeUndefined();
+    expect(resultsStageOf([{ from: "ASSISTANT", text: ask }, { from: "PATIENT", text: "Ubicación" }, { from: "ASSISTANT", text: LOCATION_REPLY }])).toBe("ASKED_EARLIER");
+    expect(resultsStageOf([{ from: "ASSISTANT", text: RESULTS_NAME_ASK }, { from: "ASSISTANT", text: LOCATION_REPLY }])).toBe("ASKED_EARLIER");
     expect(resultsStageOf([{ from: "ASSISTANT", text: RESULTS_THANKS }, { from: "ASSISTANT", text: LOCATION_REPLY }])).toBe("THANKED");
   });
   it("pedir cotizar (aunque esté mal escrito) no es un dato del paciente; nombrar el estudio que se hizo sí puede serlo", () => {
@@ -234,6 +235,25 @@ describe("7a4267c3 de punta a punta (processTurns con el historial real)", () =>
     const { say } = build(history);
     expect(await say("3")).toBe(menuSwitchOffer(3));
     expect(await say("María Fernanda Rojas")).toBe(RESULTS_THANKS);
+  });
+
+  // Caso real 29-nov: resultados → ubicación → cotización → vuelve con los datos del paciente (con carnet). Antes se le volvían a pedir.
+  it("vuelve con los datos después de hablar de otra cosa: se agradece, no se piden de nuevo", async () => {
+    for (const data of ["ah ok era para aprovechar, entonces te paso los datos del paciente para los resultados,\nJUANA GARCIA 9988920sc", "JUANA GARCIA 9988920sc", "Juana García CI 9988920 SC"]) {
+      const history: Entry[] = [{ from: "ASSISTANT", text: resultsAskMessage(NOW) }];
+      const { say } = build(history);
+      expect(await say("y si me pasas la ubicacion del lab")).toBe(LOCATION_REPLY);
+      expect(await say("cotizame para la glucosa")).toBe("AGENTE: cotizame para la glucosa");
+      expect(await say(data), data).toBe(RESULTS_THANKS);
+    }
+  });
+  it("tras otro tema, un «sí», un pedido o un nombre suelto no se toman como los datos", async () => {
+    const history: Entry[] = [{ from: "ASSISTANT", text: resultsAskMessage(NOW) }];
+    const { say } = build(history);
+    expect(await say("Ubicación")).toBe(LOCATION_REPLY);
+    expect(await say("Si")).toBe("AGENTE: Si");
+    expect(await say("cotizame hcg")).toBe("AGENTE: cotizame hcg");
+    expect(await say("Juana")).toBe("AGENTE: Juana");
   });
 
   it("justo después del pedido de datos, «Cotozame …» también va a cotizar", async () => {
