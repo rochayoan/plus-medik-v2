@@ -2,6 +2,7 @@ import OpenAI from "openai";
 import { z } from "zod";
 import { cachedAiCall, usageFromResponses, type AiUsage } from "./cache.js";
 import { normalizeStudyKey } from "./consensus.js";
+import { CONNECTORS, DIM_TOKENS, DIMS, headWords, identityTokens, isQualifierOnly, type Dim } from "./study-vocabulary.js";
 import type { CatalogStudy } from "./types.js";
 
 // FASE 3A — MODO SOMBRA: GPT como matcher principal de catálogo.
@@ -53,46 +54,12 @@ export interface FinalShadow {
 
 // ───────────────────────────── identidad clínica (determinística) ─────────────────────────────
 
-export type Dim = "isotipo" | "libreTotal" | "cuantificacion" | "metodo" | "poblacion" | "muestra" | "tiempo" | "servicio";
+// El vocabulario de calificadores vive en study-vocabulary.ts (lo comparte el consenso de lecturas).
+export { identityTokens, isQualifierOnly, headWords, type Dim };
 
-const DIM_TOKENS: Record<Dim, Set<string>> = {
-  isotipo: new Set(["igg", "igm", "iga", "ige", "igd"]),
-  libreTotal: new Set(["libre", "total"]),
-  cuantificacion: new Set(["cualitativo", "cuantitativo", "semicuantitativo"]),
-  metodo: new Set(["eclia", "fia", "elisa", "clia", "ifi", "qpcr", "rt", "inmuno", "rapido", "fluorescencia", "inmunofluorescencia", "automatizado", "convencional"]),
-  poblacion: new Set(["neonatal", "pediatrico", "varon", "mujer"]),
-  muestra: new Set(["orina", "heces", "sangre", "saliva", "liquido", "esputo", "semen", "vaginal", "uretral", "nasal", "ocular", "faringea", "bronquial", "conjuntival", "bucal", "endocervical", "exocervical", "catete", "punta"]),
-  tiempo: new Set(["24h", "2h", "ocasional", "seriado", "simple"]),
-  // Servicio adicional que el texto pide junto al estudio ("Urocultivo y ATB"). Si el nombre del estudio no lo incluye, cotizar solo el estudio
-  // ignoraría parte de lo pedido: queda en revisión salvo que el catálogo (nombre o alias aprobado) lo cubra.
-  servicio: new Set(["antibiograma"])
-};
-const DIMS = Object.keys(DIM_TOKENS) as Dim[];
 // Si el texto no dice nada en estas dimensiones y existe otra variante que sí las distingue, hay ambigüedad.
 // La población se excluye: un estudio sin calificador de población es el general, no el neonatal/pediátrico/por sexo.
 const NO_DEFAULT_DIMS: Dim[] = ["isotipo", "libreTotal", "cuantificacion", "metodo", "muestra", "tiempo"];
-
-const CONNECTORS = new Set(["de", "del", "la", "las", "el", "los", "en", "con", "por", "para", "un", "una", "y", "o", "a", "e", "al", "se"]);
-
-const FOLD: Record<string, string> = {
-  cualitativa: "cualitativo", cuantitativa: "cuantitativo", semicuantitativa: "semicuantitativo",
-  serico: "sangre", serica: "sangre", suero: "sangre", plasma: "sangre",
-  urinario: "orina", urinaria: "orina", fecal: "heces", fecales: "heces",
-  pediatrica: "pediatrico", neonatales: "neonatal", varones: "varon", hombre: "varon", masculino: "varon", femenino: "mujer",
-  ocasionales: "ocasional", ocacional: "ocasional", rapida: "rapido", totales: "total", liquidos: "liquido", seriada: "seriado", simples: "simple",
-  antibiogramas: "antibiograma", atb: "antibiograma"
-};
-
-// Orden: unir "Ig M" -> igm, "semi cuantitativo", "24 horas" -> 24h antes de separar en tokens.
-export function identityTokens(text: string): string[] {
-  const normalized = normalizeStudyKey(text.normalize("NFKD"))
-    .replace(/\big ([a-z])\b/g, "ig$1")
-    .replace(/\bsemi cuantitativ/g, "semicuantitativ")
-    .replace(/\b24 (horas|hrs|hr|h)\b/g, "24h")
-    .replace(/\b2 (horas|hrs|hr|h)\b/g, "2h")
-    .replace(/\brt qpcr\b/g, "rt qpcr");
-  return normalized.split(" ").filter(Boolean).map((token) => FOLD[token] ?? token);
-}
 
 const stem = (token: string) => (token.length > 4 && token.endsWith("s") && !token.endsWith("ss") ? token.slice(0, -1) : token);
 
@@ -585,13 +552,6 @@ export function verifyPackageComposition(pkg: CatalogStudy, components: CatalogS
 // Coordinación elíptica: "Testosterona total y libre" se descompone en los fragmentos "Testosterona total" y "libre"; el segundo no repite el analito.
 // Evaluado solo, "libre" parecería pedir cualquier estudio "libre" (T4, PSA, proteína S...). Un fragmento que trae SOLO calificadores hereda el
 // analito de otro fragmento únicamente si ambos estudios son variantes del MISMO analito (misma clave base): nunca mezcla familias distintas.
-const ALL_DIM_TOKENS = new Set(DIMS.flatMap((dim) => [...DIM_TOKENS[dim]]));
-export const isQualifierOnly = (fragment: string): boolean => {
-  const tokens = identityTokens(fragment).filter((token) => !CONNECTORS.has(token));
-  return tokens.length > 0 && tokens.every((token) => ALL_DIM_TOKENS.has(token));
-};
-export const headWords = (fragment: string): string => identityTokens(fragment).filter((token) => !CONNECTORS.has(token) && !ALL_DIM_TOKENS.has(token)).join(" ");
-
 export function effectiveFragments(fragments: string[], studies: CatalogStudy[]): string[] {
   return fragments.map((fragment, index) => {
     const study = studies[index];

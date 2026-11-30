@@ -121,17 +121,18 @@ export function formatQuoteMessage(quote: PublicQuote, options: { partial?: bool
     `💰 *${quote.totalLabel}: ${formatBs(quote.totalBs)}*`,
     ...(options.partial ? [
       "",
-      "⚠️ *Cotización parcial:* hay estudios o detalles de la receta que no pudimos confirmar. Este importe incluye solo los estudios listados, no necesariamente toda la solicitud.",
-      ...(options.instant ? [] : ["Para intentar completar la cotización, envía otra foto completa y más clara de la receta, o consulta directamente al laboratorio por los estudios no incluidos."])
+      "⚠️ *Cotización parcial:* hay estudios o detalles de la receta que no pudimos confirmar. Este importe incluye solo los estudios listados, no necesariamente toda la solicitud."
     ] : []),
     "",
     ...(options.instant ? [] : [QUOTE_FOOTER])
   ].join("\n");
 }
 
-// Sin cotización automática (ningún estudio verificable, documento que no es una solicitud, etc.): se pide una mejor foto. No menciona estudios pendientes.
-export const NO_QUOTE_MESSAGE = "🩺 *PlusMedik*\n\nNo pudimos generar la cotización con esta imagen. ¿Puedes enviarnos una foto más clara de tu receta, completa y bien iluminada? 📸";
-const NO_QUOTE_MESSAGE_INSTANT = "🩺 *PlusMedik*\n\nNo pudimos identificar estudios con suficiente certeza en esta fotografía para generar una cotización. 📋";
+// Sin cotización automática (ningún estudio verificable, documento que no es una solicitud, etc.): se piden los NOMBRES de los estudios, no otra foto (el paciente no la vuelve a mandar; dueño, 29-nov).
+export const NO_QUOTE_MESSAGE = "🩺 *PlusMedik*\n\nNo pude leer bien tu receta. ¿Me escribes los nombres de los estudios, por favor? 📋";
+const NO_QUOTE_MESSAGE_INSTANT = "🩺 *PlusMedik*\n\nNo pudimos identificar estudios con suficiente certeza en esta fotografía para generar una cotización. Escríbenos los nombres de los estudios, por favor. 📋";
+// Cotización parcial sin nada concreto que ofrecer para confirmar.
+export const MISSING_STUDY_PROMPT = "Si falta alguno, escríbeme su nombre y te lo cotizo.";
 export const TECHNICAL_ISSUE_MESSAGE = "🩺 *PlusMedik*\n\nHubo un inconveniente técnico al procesar tu solicitud. Esto no significa que la fotografía sea ilegible. Puedes intentar más tarde o escribir los estudios; no es necesario reenviar la misma foto de inmediato. 🙏";
 export const STUDIES_UNRESOLVED_MESSAGE = "🩺 *PlusMedik*\n\nNo pude identificar con certeza algunos estudios de la solicitud. Puedes escribir sus nombres completos para verificarlos; no te daré precios de estudios dudosos.";
 export const NOT_RECIPE_MESSAGE = "🩺 *PlusMedik*\n\nLa imagen no parece ser una solicitud de estudios. Si necesitas una cotización, escribe los estudios o envía una receta.";
@@ -311,6 +312,8 @@ export function imageProducer(image: IncomingImage, deps: QuoteDeps): TurnProduc
           if (options) {
             reply = `${reply}\n\n${options}`;
             deps.log("quote_possible_studies", { messageId: image.messageId, count: Math.min(possible.length, DOUBTFUL_LIMIT) });
+          } else if (analysis.outcome === "AUTO_PARTIAL") {
+            reply = `${reply}\n\n${MISSING_STUDY_PROMPT}`;
           }
           result = "quoted";
           deps.turns?.convState?.artifact({ from: image.from, key: image.messageId, kind: "QUOTE", studyIds: readIds });

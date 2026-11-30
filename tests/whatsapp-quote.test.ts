@@ -5,7 +5,7 @@ import { buildSimpleConsensus, normalizeStudyKey, type SimpleStudy } from "../sr
 import type { SimpleReading } from "../src/ai.js";
 import type { CatalogStudy } from "../src/types.js";
 import {
-  clipForLog, detectImageMime, emojiFor, extractIncomingImages, formatBs, formatQuoteMessage, handleImageMessage, isAllowedPhone, maskPhone, LOG_TEXT_MAX, MAX_IMAGE_BYTES, NO_QUOTE_MESSAGE,
+  clipForLog, detectImageMime, emojiFor, extractIncomingImages, formatBs, formatQuoteMessage, handleImageMessage, isAllowedPhone, MISSING_STUDY_PROMPT, maskPhone, LOG_TEXT_MAX, MAX_IMAGE_BYTES, NO_QUOTE_MESSAGE,
   TECHNICAL_ISSUE_MESSAGE, verifyWebhookSignature, type IncomingImage, type QuoteDeps
 } from "../src/whatsapp-quote.js";
 import { GET, POST } from "../api/kapso/webhook.js";
@@ -236,7 +236,8 @@ describe("handleImageMessage", () => {
     expect(body).toContain("Bs 125");
     expect(body).toContain("⚠️ *Cotización parcial:*");
     expect(body).toContain("Este importe incluye solo los estudios listados");
-    expect(body).toContain("Para intentar completar la cotización");
+    expect(body).toContain(MISSING_STUDY_PROMPT);
+    expect(body).not.toMatch(/otra foto/i);
     expect(body).not.toContain("Estudio que no existe");
     const log = logs.find((entry) => entry.event === "analysis")!;
     expect(log.data.pending).toEqual([expect.objectContaining({ kind: "STUDY" })]);

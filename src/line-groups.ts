@@ -1,6 +1,7 @@
 import { isTypoOf } from "./typo.js";
 import { approvedPackage, contentTokens, headWords, identityTokens, isQualifierOnly, withoutComponentLists, itemKey, packageItems, qualifiersOf, studyQualifiers, unresolvedPackageGroups } from "./catalog-shadow.js";
 import { normalizeVisibleKey, sameVisibleText, type SimpleStudy } from "./consensus.js";
+import { withoutListMarker } from "./study-vocabulary.js";
 import type { FinalVisualStudy } from "./analyze.js";
 import type { CatalogStudy } from "./types.js";
 
@@ -14,7 +15,7 @@ import type { CatalogStudy } from "./types.js";
 //    pendiente: nunca se cobran componentes ni se inventa el paquete.
 //  - Estudios pedidos en líneas SEPARADAS no se tratan como el paquete: no hay motivo para retenerlos aunque juntos formen uno.
 
-export const lineKeyOf = (text: string): string => normalizeVisibleKey(text);
+export const lineKeyOf = (text: string): string => normalizeVisibleKey(withoutListMarker(text));
 
 // El lineText fiable de una pareja de lecturas: ambas lo traen y coinciden (ignorando espaciado, mayúsculas y puntuación). Si una lectura trae una
 // versión más corta o distinta NO se completa con la otra (una línea cortada y un estudio de otra línea no se distinguen): se ignora.
@@ -108,31 +109,45 @@ export function withoutSelectionX(text: string): string {
 
 // El analito de una línea si nombra exactamente UNO: separando la enumeración (comas, ";", "/", "y", "o"...), un solo trozo conserva palabras que no son variantes.
 export function lineAnalyte(lineText: string): string | undefined {
-  const parts = withoutSelectionX(lineText).split(LIST_SPLIT).map((part) => headWords(part)).filter((part) => part !== "");
+  const parts = withoutSelectionX(withoutListMarker(lineText)).split(LIST_SPLIT).map((part) => headWords(part)).filter((part) => part !== "");
   return parts.length === 1 ? parts[0] : undefined;
 }
 
 const variantsIn = (text: string): Set<string> => new Set(identityTokens(text));
+
+// Sin el guion o la viñeta con que empieza («- IgM»).
+const bare = (text: string): string => text.replace(/^[^\p{L}\p{N}(]+/u, "");
+
+// El texto de una fila sin las marcas de selección ni el número de lista.
+const writtenIn = (row: FinalVisualStudy): string => withoutSelectionX(withoutListMarker(row.literalText));
+
+// Palabras que acompañan a una variante pero no nombran ningún analito: solas no se heredan.
+const NOT_ANALYTE = new Set(["subclase", "subclases", "serologia", "anticuerpo", "anticuerpos", "ac", "determinacion", "dosaje", "prueba", "pruebas", "perfil", "panel"]);
 
 export function inheritAnalyteFromLine(studies: FinalVisualStudy[]): FinalVisualStudy[] {
   const groups = new Map<string, FinalVisualStudy[]>();
   for (const study of studies) if (study.lineText) groups.set(lineKeyOf(study.lineText), [...(groups.get(lineKeyOf(study.lineText)) ?? []), study]);
   const replaced = new Map<FinalVisualStudy, FinalVisualStudy>();
   for (const rows of groups.values()) {
-    if (!rows.some((row) => isQualifierOnly(withoutSelectionX(row.literalText)))) continue;
-    const heads = new Set(rows.filter((row) => !isQualifierOnly(withoutSelectionX(row.literalText)) && headWords(withoutSelectionX(row.literalText)) !== "").map((row) => headWords(withoutSelectionX(row.literalText))));
+    if (!rows.some((row) => isQualifierOnly(writtenIn(row)))) continue;
+    const heads = new Set(rows.filter((row) => !isQualifierOnly(writtenIn(row)) && headWords(writtenIn(row)) !== "").map((row) => headWords(writtenIn(row))));
     if (heads.size !== 1) continue;
     const head = [...heads][0]!;
+    // «IgE, IgA, IgG subclases»: «subclases» describe una variante, no es el analito de las demás.
+    if (head.split(" ").every((word) => NOT_ANALYTE.has(word))) continue;
     if (lineAnalyte(rows[0]!.lineText!) !== head) continue;
     const inLine = variantsIn(rows[0]!.lineText!);
     for (const row of rows) {
-      const written = withoutSelectionX(row.literalText);
+      const written = writtenIn(row);
       if (!isQualifierOnly(written)) continue;
       if (!identityTokens(written).every((token) => inLine.has(token))) continue;
-      const literalText = `${head} ${written}`.trim();
+      const literalText = `${head} ${bare(written)}`.trim();
       const clash = studies.some((other) => other !== row && sameVisibleText(other.literalText, literalText));
       if (clash) continue;
-      replaced.set(row, { ...row, literalText, normalizedName: `${head} ${withoutSelectionX(row.normalizedName)}`.trim(), inheritedFrom: row.literalText });
+      // El lector ya pudo escribir el analito en el nombre normalizado («Toxoplasmosis IgM»): no se repite.
+      const name = bare(withoutSelectionX(row.normalizedName));
+      const normalizedName = head.split(" ").every((word) => identityTokens(name).includes(word)) ? name : `${head} ${name}`.trim();
+      replaced.set(row, { ...row, literalText, normalizedName, inheritedFrom: row.literalText });
     }
   }
   return studies.map((study) => replaced.get(study) ?? study);
