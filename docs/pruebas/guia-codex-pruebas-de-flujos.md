@@ -77,6 +77,8 @@ Requisitos:
    `results_path`, `agent_menu`, `agent_pilot`), herramientas usadas, latencia y si pasó o falló.
 10. Salida legible en consola y un JSON con todo en `analisis-local/flujos-<fecha>.json` (carpeta que no se sube).
 
+Compatibilidad comprobada con el código: `QuoteDeps` solo expone `sendText`; `processTurns` no tiene una dependencia `sendImage`. Por eso el simulador debe interceptar `sendText` y puede representar una imagen entrante con bytes ficticios solo para rutas que no la analizan. No debe implementar ni invocar un envío de imagen.
+
 Costo: cada paso que llega al agente es una llamada al modelo. Antes de correr todo, correr 2 escenarios y estimar.
 
 ---
