@@ -7,7 +7,7 @@ import type { MessageHistory } from "./message-history.js";
 import { runGuardedTurn, type Produced, type TurnContext, type TurnProducer, type TurnsConfig } from "./guarded-turn.js";
 import type { PublicQuote } from "./partial-auto.js";
 import { summarizeAiFailures } from "./provider-error.js";
-import { DOUBTFUL_LIMIT, formatDoubtfulOptions, possibleStudiesFromAnalysis } from "./quote-options.js";
+import { DOUBTFUL_LIMIT, formatDoctorConfirms, formatDoubtfulOptions, possibleStudiesFromAnalysis, unlistedStudiesFromAnalysis } from "./quote-options.js";
 import type { CatalogStudy } from "./types.js";
 
 // Integración mínima WhatsApp (Kapso): recibir una imagen -> motor de PlusMedik -> responder con la cotización. Esta capa NO decide nada del AUTO MATCH:
@@ -312,9 +312,11 @@ export function imageProducer(image: IncomingImage, deps: QuoteDeps): TurnProduc
           if (options) {
             reply = `${reply}\n\n${options}`;
             deps.log("quote_possible_studies", { messageId: image.messageId, count: Math.min(possible.length, DOUBTFUL_LIMIT) });
-          } else if (analysis.outcome === "AUTO_PARTIAL") {
-            reply = `${reply}\n\n${MISSING_STUDY_PROMPT}`;
           }
+          // Lo que se leyó con claridad y el catálogo no tiene se nombra: lo confirma la doctora (antes desaparecía de la respuesta).
+          const unlisted = formatDoctorConfirms(unlistedStudiesFromAnalysis(analysis));
+          if (unlisted) reply = `${reply}\n\n${unlisted}`;
+          else if (!options && analysis.outcome === "AUTO_PARTIAL") reply = `${reply}\n\n${MISSING_STUDY_PROMPT}`;
           result = "quoted";
           deps.turns?.convState?.artifact({ from: image.from, key: image.messageId, kind: "QUOTE", studyIds: readIds });
         } else {

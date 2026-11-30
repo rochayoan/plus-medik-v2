@@ -1,5 +1,6 @@
 import type { SimpleReading } from "./ai.js";
 import type { FusedVisualReading, StudyObservation, VisionReading, VisualDispute } from "./types.js";
+import { isTypoOf } from "./typo.js";
 import { isQualifierOnly, normalizeStudyKey, withoutListMarker } from "./study-vocabulary.js";
 
 export { normalizeStudyKey };
@@ -134,6 +135,17 @@ export function isTruncationOf(short: string, long: string): boolean {
   return s.every((token, index) => token === l[index]);
 }
 
+// Dos claves con las mismas palabras salvo UNA, larga y sin cifras, que es una errata de la otra.
+function sameWithTypo(x: string, y: string): boolean {
+  const a = x.split(" ").filter(Boolean);
+  const b = y.split(" ").filter(Boolean);
+  if (a.length === 0 || a.length !== b.length) return false;
+  const apart = a.flatMap((token, index) => (token === b[index] ? [] : [index]));
+  if (apart.length !== 1) return false;
+  const [one, other] = [a[apart[0]!]!, b[apart[0]!]!];
+  return Math.min(one.length, other.length) >= 8 && !/d/.test(one + other) && isTypoOf(one, other);
+}
+
 function keyStudies(studies: SimpleStudy[]): KeyedStudy[] {
   const byLiteral = new Map<string, KeyedStudy>();
   for (const study of studies) {
@@ -200,6 +212,17 @@ function pairStudies(a: KeyedStudy[], b: KeyedStudy[]): Pair[] {
     if (reverse.length !== 1) continue;
     pair.b = candidates[0];
     pair.partial = true;
+    remainingB.delete(candidates[0]!);
+  }
+  // Misma palabra con una errata de transcripción («Procalcitonina» / «Procalcitona»): lo demás es igual y solo cambia UNA palabra larga. Se tratan como la misma fila y decide el juez entre las dos
+  // lecturas, en vez de dos estudios sueltos de los que uno se rechaza. Solo si la relación es única en ambos sentidos.
+  const typoLonely = pairs.filter((pair) => pair.a && !pair.b);
+  for (const pair of typoLonely) {
+    const candidates = [...remainingB].filter((itemB) => itemB.place === pair.a!.place && sameWithTypo(pair.a!.literalKey, itemB.literalKey));
+    if (candidates.length !== 1) continue;
+    if (typoLonely.filter((other) => !other.b && sameWithTypo(other.a!.literalKey, candidates[0]!.literalKey)).length !== 1) continue;
+    pair.b = candidates[0];
+    pair.sameRow = true;
     remainingB.delete(candidates[0]!);
   }
   // Misma fila, distinta transcripción: lo que sigue sin pareja se empareja por la línea solo si es inequívoco. La línea (de un solo elemento: nunca una

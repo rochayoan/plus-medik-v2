@@ -94,3 +94,21 @@ describe("lo que no cambia", () => {
     expect(finals(both).studies).toContain("igg");
   });
 });
+
+describe("misma palabra con una errata entre los dos lectores", () => {
+  it("«Zetainamina» y «Zetainamia»: una sola fila para el juez, no dos estudios sueltos", () => {
+    const { disputes, agreedStudies } = buildSimpleConsensus(reading([row("Zetainamina", "Zetainamina", "medium")]), reading([row("Zetainamia", "Zetainamia", "medium")]));
+    expect(agreedStudies).toHaveLength(0);
+    expect(disputes).toHaveLength(1);
+    expect(disputes[0]).toMatchObject({ reason: "same_row_different_text" });
+    expect(disputes[0]!.readerA.requested).toBeDefined();
+    expect(disputes[0]!.readerB.requested).toBeDefined();
+  });
+
+  it("palabras cortas, con cifras o dos palabras distintas no se juntan", () => {
+    for (const [first, second] of [["IgG", "IgM"], ["Vitamina B12", "Vitamina B10"], ["Zetaina total", "Gamaina total"], ["Hormona zetainamina", "Hormona zetainamia libre"]]) {
+      const { disputes } = buildSimpleConsensus(reading([row(first!, first!, "medium")]), reading([row(second!, second!, "medium")]));
+      expect(disputes.every((dispute) => dispute.reason !== "same_row_different_text")).toBe(true);
+    }
+  });
+});

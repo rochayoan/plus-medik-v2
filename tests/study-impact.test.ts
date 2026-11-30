@@ -101,7 +101,9 @@ describe("impactCheckPassed: un estudio se confirma solo si su fila y su marca s
     it("lo que califica a cada estudio se responde por estudio y ante la duda es false", () => {
       for (const text of [a, b]) {
         expect(text).toContain("qualifierVisible (una respuesta POR ESTUDIO): true SOLO si");
-        expect(text).toContain("o ante cualquier duda");
+        expect(text).toContain("y ante cualquier otra duda");
+        expect(text).toContain("el documento NO tiene títulos ni encabezados de sección");
+        expect(text).toContain("SÍ tiene títulos o indicaciones y el que corresponde a ESE estudio está cortado, tapado");
       }
     });
 
