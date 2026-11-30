@@ -81,7 +81,8 @@ export function impactInstructions(variant: "A" | "B", studies: ImpactStudy[], p
     "- qualifiersMayBeHidden = false si lo que no se ve está lejos de títulos, encabezados e instrucciones, o si lo que califica a los estudios ya se ve impreso. Que falten filas o columnas de estudios fuera del encuadre no es, por sí solo, un título oculto.",
     "- qualifiersMayBeHidden NO cambia affected de ningún estudio: la decisión de qué estudios dependen de esa información general no es tuya.",
     "- qualifierVisible (una respuesta POR ESTUDIO): true SOLO si lo que califica a ESE estudio ya se ve: el encabezado de su sección está impreso y se lee entero sobre su fila, en su misma columna o bloque (p. ej. «Química sanguínea», «Hormonas»), o su propia fila dice la muestra, el tiempo o la población («en orina», «24 horas», «neonatal»); y entre ese encabezado y la fila no hay nada cortado ni tapado, ni se ve una instrucción cortada o tapada que pueda aplicarle.",
-    "- qualifierVisible = false si el estudio no tiene un encabezado o indicación a la vista (p. ej. una lista a mano sin título), si ese encabezado está cortado o tapado, o ante cualquier duda."
+    "- qualifierVisible = true también cuando el documento NO tiene títulos ni encabezados de sección (una lista de estudios a mano o a máquina, una captura, una tabla de nombres) y nada cortado o tapado queda en el lugar donde iría un título o una instrucción: sin título se entiende el estudio general, así que no hay nada oculto que lo cambie.",
+    "- qualifierVisible = false si el documento SÍ tiene títulos o indicaciones y el que corresponde a ESE estudio está cortado, tapado o no se lee entero, o si se ve una instrucción cortada o tapada que podría aplicarle; y ante cualquier otra duda."
   ];
   const method = variant === "A"
     ? "Método: recorre los estudios en orden y, para cada uno, busca qué elemento problemático toca su fila, su marca o su continuación."

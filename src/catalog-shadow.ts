@@ -498,7 +498,8 @@ export function hasContextSensitiveVariants(study: CatalogStudy, catalog: Catalo
   return catalog.some((other) => {
     if (other.id === study.id || !other.active || baseKey(other) !== key) return false;
     const q = studyQualifiers(other);
-    return (["muestra", "tiempo", "poblacion"] as const).some((dim) => !(subset(q[dim], own[dim]) && subset(own[dim], q[dim])));
+    // La población (neonatal, pediátrico) no cuenta: sin esa palabra se entiende el estudio general (lo mismo que NO_DEFAULT_DIMS), así que un título oculto no lo cambia.
+    return (["muestra", "tiempo"] as const).some((dim) => !(subset(q[dim], own[dim]) && subset(own[dim], q[dim])));
   });
 }
 

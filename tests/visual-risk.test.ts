@@ -385,3 +385,14 @@ describe("de las respuestas del verificador a la cotización (regresión de fals
     expect(result.internal?.pending.map((p) => p.kind)).toEqual(["STUDY", "UNSEEN_REGION"]);
   });
 });
+
+describe("población y título oculto", () => {
+  it("un estudio con versión neonatal no se frena por un título oculto: sin esa palabra es el general", async () => {
+    const { hasContextSensitiveVariants } = await import("../src/catalog-shadow.js");
+    const general = study("p-1", "ZETAINA", 10, "HORMONAS");
+    const neonatal = study("p-2", "ZETAINA NEONATAL", 12, "HORMONAS");
+    const urine = study("p-3", "ZETAINA EN ORINA", 14, "URIANALISIS");
+    expect(hasContextSensitiveVariants(general, [general, neonatal])).toBe(false);
+    expect(hasContextSensitiveVariants(general, [general, neonatal, urine])).toBe(true);
+  });
+});

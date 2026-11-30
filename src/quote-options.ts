@@ -81,6 +81,14 @@ export function formatDoctorConfirms(mentions: readonly string[]): string | unde
   ].join("\n");
 }
 
+// Estudios que la receta pide con claridad (se leyeron) pero el catálogo no tiene: se nombran para que la doctora los confirme, en vez de callarlos (prueba por WhatsApp, 30-nov: «histamina fecal»
+// y «proteína X» desaparecían de la respuesta). Solo si la duda es de IDENTIDAD sin ningún candidato: una lectura dudosa o una zona que no se ve no es «no está en el catálogo».
+export function unlistedStudiesFromAnalysis(analysis: AnalysisResult): string[] {
+  const internal = analysis.internal;
+  if (!internal || !Array.isArray(internal.pending) || !Array.isArray(internal.recipeStops) || internal.recipeStops.length > 0) return [];
+  return internal.pending.flatMap((item) => item.kind === "STUDY" && (item.candidates ?? []).length === 0 && item.blockers.includes("semantic_no_match") && item.uncertainty.length === 1 && item.uncertainty[0] === "IDENTITY" && typeof item.text === "string" ? [item.text.replace(/\s+/g, " ").trim()] : []);
+}
+
 // Máximo de candidatos de UNA línea dudosa de la receta: más que esto ya no es «posiblemente», es no saber qué dice (se pide otra foto o lo ve una persona).
 const MAX_CANDIDATES_PER_LINE = 4;
 
