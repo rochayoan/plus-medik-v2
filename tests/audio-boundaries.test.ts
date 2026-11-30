@@ -45,7 +45,8 @@ describe("audios: SIN cola, sin base de datos, sin cron y sin migración", () =>
     expect(existsSync(join(root, ".github/workflows/audio-drain.yml"))).toBe(false);
     // Ningún cron es de audios: el único programado es el reintento del CRM.
     expect(((JSON.parse(source(join(root, "vercel.json"))) as { crons?: Array<{ path: string }> }).crons ?? []).map((cron) => cron.path)).toEqual(["/api/outbox/drain"]);
-    expect(Object.keys((JSON.parse(source(join(root, "vercel.json"))) as { functions: Record<string, unknown> }).functions)).toEqual(["api/kapso/webhook.ts"]);
+    // La segunda función es la foto del cotizador web (POST /api/web/photo, 30-nov): necesita el mismo tiempo máximo que el webhook. No tiene relación con audios.
+    expect(Object.keys((JSON.parse(source(join(root, "vercel.json"))) as { functions: Record<string, unknown> }).functions)).toEqual(["api/kapso/webhook.ts", "api/web/photo.ts"]);
     expect(readdirSync(join(root, "supabase/migrations")).filter((name) => /audio/i.test(name))).toEqual([]);
     for (const name of [".env.example", "README.md"]) expect(source(join(root, name)), name).not.toMatch(/PLUSMEDIK_AUDIO_KEY|audio\/drain|audio_jobs/);
     const webhook = source(join(root, "api/kapso/webhook.ts"));
