@@ -18,7 +18,7 @@ afterEach(async () => {
 });
 
 const studies = [{ key: "hemograma completo", text: "Hemograma completo" }, { key: "creatinina", text: "Creatinina" }];
-const item = (index: number, overrides: Partial<ImpactCheck["items"][number]> = {}): ImpactCheck["items"][number] => ({ index, rowFullyVisible: true, selectionFullyVisible: true, affected: "NO", note: "", ...overrides });
+const item = (index: number, overrides: Partial<ImpactCheck["items"][number]> = {}): ImpactCheck["items"][number] => ({ index, rowFullyVisible: true, selectionFullyVisible: true, affected: "NO", qualifierVisible: false, note: "", ...overrides });
 const check = (items: ImpactCheck["items"], extra: Partial<ImpactCheck> = {}): ImpactCheck => ({ items, qualifiersMayBeHidden: false, reason: "", ...extra });
 const PROBLEMS = ["lectura A: cortado por el borde: fila inferior"];
 
@@ -34,6 +34,10 @@ describe("impactCheckPassed: un estudio se confirma solo si su fila y su marca s
     expect(result.notes.join(" | ")).toContain("podría afectarlo");
     expect([...impactCheckPassed(check([item(0, { selectionFullyVisible: false }), item(1, { affected: "YES" })]), studies).passed]).toEqual([]);
     expect([...impactCheckPassed(check([item(0)]), studies).passed]).toEqual(["hemograma completo"]); // el 1 no tiene respuesta
+  });
+
+  it("el calificador a la vista se informa por estudio", () => {
+    expect([...impactCheckPassed(check([item(0, { qualifierVisible: true }), item(1)]), studies).qualified]).toEqual(["hemograma completo"]);
   });
 
   it("el riesgo de calificadores ocultos se propaga", () => {
@@ -87,6 +91,20 @@ describe("impactCheckPassed: un estudio se confirma solo si su fila y su marca s
       }
     });
 
+    it("una viñeta cortada en una lista sin casillas no es la marca, y un logotipo detrás de la letra no la tapa", () => {
+      for (const text of [a, b]) {
+        expect(text).toContain("el guion, la viñeta o el número con que empieza la línea NO es una marca de selección");
+        expect(text).toContain("NO tapa el texto si todas sus letras se distinguen");
+      }
+    });
+
+    it("lo que califica a cada estudio se responde por estudio y ante la duda es false", () => {
+      for (const text of [a, b]) {
+        expect(text).toContain("qualifierVisible (una respuesta POR ESTUDIO): true SOLO si");
+        expect(text).toContain("o ante cualquier duda");
+      }
+    });
+
     it("las dos lecturas comparten TODAS las definiciones y solo cambia el método (independencia sin sesgo de reglas)", () => {
       expect(methodOf(a)).not.toEqual(methodOf(b));
       expect(a.replace(methodOf(a)!, "")).toEqual(b.replace(methodOf(b)!, ""));
@@ -116,6 +134,11 @@ describe("verifyStudyImpact: dos lecturas independientes, fallo cerrado", () => 
     expect(result.available).toBe(true);
     expect([...result.unaffected]).toEqual(["hemograma completo"]);
     expect(result.notes.join(" ")).toContain("lectura B");
+  });
+
+  it("el calificador solo queda a la vista si AMBAS lecturas lo ven", async () => {
+    const result = await run(async (request) => ({ value: check([item(0, { qualifierVisible: true }), item(1, { qualifierVisible: request.variant === "A" })]) }));
+    expect([...result.qualifierSettled!]).toEqual(["hemograma completo"]);
   });
 
   it("basta que una lectura vea riesgo de calificadores ocultos", async () => {

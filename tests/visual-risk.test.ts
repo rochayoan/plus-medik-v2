@@ -129,6 +129,15 @@ describe("classifyStudyRisk: solo se cotiza lo que se demuestra independiente", 
   }
 
   it("compatibilidad: sin veredicto por estudio, quien no está confirmado se considera afectado", () => {
+    // Con el calificador a la vista (encabezado de su sección o su propia fila), un título oculto en otra parte no lo cambia; sí sigue valiendo todo lo demás.
+    const settled = (status: ImpactStatus, key = "x"): StudyImpactResult => ({ ...available(status, true), qualifierSettled: new Set([key]) });
+    for (const kinds of [["CUT_EDGE"], ["ERASED"], ["UNEXPLAINED_DOUBT"]]) {
+      const unseen = zonesOf({ kinds, incomplete: true });
+      expect(classifyStudyRisk(unseen, { key: "x", contextSensitive: true, impact: settled("INDEPENDENT") })).toEqual({ class: "INDEPENDENT" });
+      expect(classifyStudyRisk(unseen, { key: "x", contextSensitive: true, impact: settled("INDEPENDENT", "otro") })).toMatchObject({ blocker: "document_context_unverified" });
+      expect(classifyStudyRisk(unseen, { key: "x", contextSensitive: true, impact: settled("NOT_FULLY_VISIBLE") })).toMatchObject({ blocker: "document_study_not_fully_visible" });
+      expect(classifyStudyRisk(unseen, { key: "x", contextSensitive: true, impact: settled("POSSIBLY_AFFECTED") })).toMatchObject({ blocker: "document_may_alter_study" });
+    }
     const legacy: StudyImpactResult = { available: true, unaffected: new Set(["a"]), qualifierRisk: false, notes: [] };
     const zones = zonesFor("CUT_EDGE");
     expect(classifyStudyRisk(zones, { key: "a", contextSensitive: false, impact: legacy }).class).toBe("INDEPENDENT");
@@ -322,7 +331,7 @@ describe("analyzeImage con zonas no tipificadas o ilegibles", () => {
 describe("de las respuestas del verificador a la cotización (regresión de falsos bloqueos y de seguridad)", () => {
   const texts = ["Glucosa", "Hemograma completo", "Dosaje de Factor VIII"];
   const item = (index: number, overrides: Partial<{ rowFullyVisible: boolean; selectionFullyVisible: boolean; affected: "NO" | "POSSIBLY" | "YES"; note: string }> = {}) => ({
-    index, rowFullyVisible: true, selectionFullyVisible: true, affected: "NO" as const, note: "lejos de la zona problemática", ...overrides
+    index, rowFullyVisible: true, selectionFullyVisible: true, affected: "NO" as const, qualifierVisible: false, note: "lejos de la zona problemática", ...overrides
   });
   const verify = (read: (variant: "A" | "B") => { items: ReturnType<typeof item>[]; qualifiersMayBeHidden?: boolean }) =>
     import("../src/study-impact.js").then(({ verifyStudyImpact }) =>
