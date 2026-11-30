@@ -40,7 +40,9 @@ const CATALOG = [
   study("ACIDO URICO", 30),
   study("EXAMEN GENERAL DE ORINA COMPLETA", 35, ["examen general de orina"]),
   study("PSA TOTAL (ECLIA)", 90),
-  study("PSA LIBRE (ECLIA)", 90)
+  study("PSA LIBRE (ECLIA)", 90),
+  study("HCG SUB UNIDAD BETA-CUALITATIVA (HCG)", 50, ["hcg"]),
+  study("HCG SUB UNIDAD BETA-CUANTITATIVA (HCG)", 120)
 ];
 
 type Result = { facts?: Array<{ text: string; refs: string[] }>; blocks?: string[] };
@@ -143,5 +145,26 @@ describe("necesidad sin nombre de estudio: se cotiza directo lo que corresponde,
     expect(directQuoteNeed("tengo diabetes")?.name).toBe("diabetes");
     expect(directQuoteNeed("tengo dolor en el pecho y diabetes")).toBeUndefined();
     expect(directQuoteNeed("tengo alergia a un medicamento, qué hago")).toBeUndefined();
+  });
+
+  // Revisión del PR #91 (30-nov): el mensaje con una necesidad puede traer OTRA pregunta o un estudio ya nombrado; solo lo que es únicamente la necesidad se cotiza sin el modelo.
+  it("una pregunta de preparación que solo menciona la necesidad NO es un pedido de estudios", async () => {
+    for (const text of ["puedo tomar alcohol antes del examen?", "tomo alcohol, afecta el resultado?", "soy diabetica, puedo ir sin ayuno?"]) {
+      expect(needOf(text)).toBeUndefined();
+      expect(directQuoteNeed(text)).toBeUndefined();
+    }
+    expect((await run("puedo tomar alcohol antes del examen?")).quoted).toEqual([]);
+    // Si además pide estudios para la necesidad, sí cuenta (y la pregunta de ayuno la responde el agente).
+    expect(needOf("estudios para diabetes, cuantas horas de ayuno?")?.name).toBe("diabetes");
+    expect(directQuoteNeed("estudios para diabetes, cuantas horas de ayuno?")).toBeUndefined();
+  });
+  it("«¿estoy embarazada?» es la PRUEBA de embarazo, no el control prenatal", async () => {
+    for (const text of ["quiero saber si estoy embarazada", "creo que estoy embarazada", "tengo atraso menstrual"]) expect(needOf(text)?.name).toBe("prueba de embarazo");
+    expect((await run("quiero saber si estoy embarazada")).quoted).toEqual(["HCG SUB UNIDAD BETA-CUALITATIVA (HCG)"]);
+    expect(needOf("estoy embarazada, que estudios me hago")?.name).toBe("embarazo en curso");
+  });
+  it("cotización sin el modelo solo si el mensaje es ÚNICAMENTE la necesidad; con un estudio nombrado u otro tema decide el modelo", () => {
+    for (const text of ["diabetes", "soy diabetico", "qué examen me hago para la diabetes", "mi mamá tiene diabetes, qué examen le hago", "quiero saber si estoy embarazada"]) expect(directQuoteNeed(text)).toBeDefined();
+    for (const text of ["tengo diabetes, cuanto cuesta la glucosa?", "hemograma y algo para la diabetes", "estudios para diabetes, cuantas horas de ayuno?"]) expect(directQuoteNeed(text)).toBeUndefined();
   });
 });

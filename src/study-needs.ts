@@ -104,6 +104,12 @@ export const STUDY_NEEDS: readonly StudyNeed[] = [
     extra: ["coproparasitologico seriado"]
   },
   {
+    // ¿Está embarazada? Es la PRUEBA de embarazo (hCG), no el control prenatal. Sus frases son más largas que «estoy embarazada», así que ganan.
+    name: "prueba de embarazo",
+    triggers: ["si estoy embarazada", "creo que estoy embarazada", "estare embarazada", "posible embarazo", "sospecha de embarazo", "atraso menstrual", "retraso menstrual", "no me baja la regla", "no me viene la regla"],
+    quote: ["hcg"]
+  },
+  {
     name: "embarazo en curso",
     triggers: ["control prenatal", "control de embarazo", "examenes del embarazo", "estudios del embarazo", "primer trimestre", "estoy embarazada"],
     quote: ["hemograma completo", "grupo sanguineo y factor rh", "glucosa", "vdrl", "vih", "examen general de orina"],
@@ -118,10 +124,17 @@ const containsPhrase = (tokens: readonly string[], phrase: string): boolean => {
   return false;
 };
 
+// OTRA pregunta que solo MENCIONA la necesidad («¿puedo tomar alcohol antes del examen?», «soy diabética, ¿puedo ir sin ayuno?», «tomo alcohol, ¿afecta el resultado?»): es de preparación o de
+// efecto, no un pedido de estudios. Si además pide estudios para la necesidad («qué examen me hago para la diabetes y cuántas horas de ayuno»), sí es necesidad.
+const OTHER_QUESTION = /\b(antes de\w*|despues de\w*|ayun\w*|afecta\w*|altera\w*|influye\w*|interfiere\w*|puedo (?:tomar|comer|beber|ir|venir|fumar)|se puede (?:tomar|comer|beber)|cuantas horas|preparacion|medicament\w*|pastilla\w*|dosis)\b/;
+const ASKS_FOR_NEED = /\b(?:(?:que|cual\w*) (?:examen\w*|estudio\w*|analisis|prueba\w*|laboratorio\w*)|(?:examen\w*|estudio\w*|analisis|prueba\w*|chequeo\w*|control\w*) (?:para|de|del|por)|que (?:me|le|nos) (?:hago|hacemos|puedo hacer|recomiendan?)|(?:me|le) (?:puedo|debo) hacer|cotiz\w*|precio\w*|cuanto (?:cuesta|cuestan|sale|vale))\b/;
+
 // La necesidad que nombra un texto, o undefined. Una frase muy larga no es un pedido de estudios (se mira solo el comienzo).
 export function needOf(text: string): StudyNeed | undefined {
   const tokens = tokensOf(text);
   if (tokens.length === 0 || tokens.length > 25) return undefined;
+  const key = tokens.join(" ");
+  if (OTHER_QUESTION.test(key) && !ASKS_FOR_NEED.test(key)) return undefined;
   // La frase más larga gana: «chequeo de próstata» es próstata, no «chequeo general».
   let best: { need: StudyNeed; words: number } | undefined;
   for (const need of STUDY_NEEDS) {
@@ -154,10 +167,14 @@ export function asksStudyForNeed(text: string): boolean {
   return needOf(text) !== undefined && ASKS_STUDY.test(key) && !RED_FLAG.test(key);
 }
 
+// Palabras de «pedir» y de quién es el estudio: no cambian QUÉ se cotiza («qué examen le hago a mi mamá por la diabetes» = diabetes).
+const ASK_WORDS = new Set(["que", "cual", "cuales", "hago", "hace", "hacen", "hacemos", "hacerle", "hacerse", "realizar", "realizarme", "le", "se", "nos", "su", "sus", "puedo", "puede", "debo", "deberia", "recomiendan", "recomienda", "recomiendas", "sirve", "cuanto", "cuesta", "cuestan", "sale", "vale", "precio", "precios", "cotizar", "cotizame", "cotizacion", "laboratorio", "tienen", "tiene", "hay", "ustedes", "estoy", "soy", "es", "esta", "creo", "descartar", "chequear", "revisar", "hola", "buenas", "buenos", "dias", "tardes", "noches", "porfa", "favor", "gracias", "ok", "mama", "papa", "madre", "padre", "hijo", "hija", "esposo", "esposa", "hermano", "hermana", "abuelo", "abuela", "bebe", "nino", "nina"]);
+
+// Cotización DIRECTA sin pasar por el modelo: solo cuando el mensaje es ÚNICAMENTE la necesidad («diabetes», «tengo diabetes», «qué examen me hago para la diabetes», «quiero saber si estoy embarazada»).
+// Si además nombra un estudio («tengo diabetes, cuánto cuesta la glucosa»), hace otra pregunta o trae otro tema, decide el modelo (y la herramienta vuelve a aplicar esta misma tabla a cada pedido).
 export function directQuoteNeed(text: string): StudyNeed | undefined {
   const need = needOf(text);
   if (!need) return undefined;
-  const key = normalizeStudyKey(text.slice(0, 300));
-  if (RED_FLAG.test(key)) return undefined;
-  return ASKS_STUDY.test(key) || restOfNeed(text, need) === "" ? need : undefined;
+  if (RED_FLAG.test(normalizeStudyKey(text.slice(0, 300)))) return undefined;
+  return restOfNeed(text, need).split(" ").every((word) => word === "" || ASK_WORDS.has(word)) ? need : undefined;
 }
