@@ -1,6 +1,6 @@
 # Foto de receta en el cotizador web
 
-Para quien trabaja en `plus-medik-cotizador` (la pantalla del médico). Actualizado el 30-nov-2026.
+Actualizado el 30-nov-2026. **El cotizador de los médicos vive dentro del CRM** (`rochayoan/CRM-PLUSMEDIK`, pantalla `/portal/cotizar`). Quien llama a esta ruta es el **servidor del CRM** (`src/lib/portal/photo-agent.ts` y `src/app/api/portal/photo/route.ts`); el navegador del médico nunca habla con el agente. (El cotizador independiente `julico155/plus-medik-cotizador` es el anterior y no recibe esta función.)
 
 El médico sube la **foto de una receta** y el cotizador llena el carrito con los estudios que se leyeron. La lectura es **la misma que usa WhatsApp** (mismo motor, mismas reglas del laboratorio, mismas banderas): la web no lee nada por su cuenta ni copia lógica de lectura. Esta página explica cómo llamarla y cómo mostrar lo que devuelve.
 
@@ -92,3 +92,4 @@ curl -X POST "$URL/api/web/photo" \
 - `src/engine-flags.ts`: banderas del motor, compartidas con WhatsApp.
 - Pruebas: `tests/web-photo.test.ts`.
 - Cómo lee el motor y quién toca qué: `docs/coordinacion/fotos-de-recetas.md`.
+- Quien la usa (repo `CRM-PLUSMEDIK`): `src/lib/portal/photo-agent.ts` (llamada servidor a servidor), `src/app/api/portal/photo/route.ts`, `src/modules/portal/lib/photo.ts` (qué entra al carrito y qué queda por revisar) y el botón «Foto de receta» en `src/modules/portal/components/quoter.tsx`. Variables del CRM: `PLUSMEDIK_WEB_API_URL` y `PLUSMEDIK_WEB_API_TOKEN`.
