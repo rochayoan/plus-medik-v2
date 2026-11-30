@@ -1,0 +1,10 @@
+{
+  "id": "informacion-y-pagos",
+  "descripcion": "Pregunta por horarios y atención dominical, se desvía a pagos y vuelve a consultar preparación.",
+  "pasos": [
+    { "paciente": "a qué hora atienden?", "espera": { "contiene": ["/horario|atienden|abren|atendemos|24 horas/i"], "camino": "AGENTE" } },
+    { "paciente": "atienden el domingo a las 3am?", "espera": { "contiene": ["/domingo|horario|atienden/i"] } },
+    { "paciente": "cómo puedo pagar?", "espera": { "sin_respuesta": true, "camino": "SILENCIO" } },
+    { "paciente": "para la glucosa tengo que ir en ayunas?", "espera": { "contiene": ["/ayun|preparaci[oó]n/i"], "no_contiene": ["tratá", "tenés", "podés", "querés"] } }
+  ]
+}

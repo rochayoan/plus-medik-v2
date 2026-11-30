@@ -24,7 +24,7 @@ const REFUSAL = /\b(no (puedo|podemos|es posible|tengo|disponemos|cuento|contamo
 // número («2 estudios», «Bs 45», un horario) sigue exigiendo procedencia. Se aplica al texto original, antes de normalizarlo (la normalización borra la insignia y dejaría «1 »).
 const LIST_MARKER = /^[ 	]*[1-5](?:️?⃣|[.)])[ 	]+/gm;
 // Voseo (el laboratorio trata de «tú»): formas verbales inequívocas del voseo, CON su tilde (sin tilde, «pasame» o «mira» también son de «tú»). Se pide reescribir.
-const VOSEO = /(?<![\p{L}])(querés|podés|tenés|sabés|venís|decís|hacés|necesitás|preferís|decime|contame|escribime|avisá|mirá)(?![\p{L}])/iu;
+const VOSEO = /(?<![\p{L}])(querés|podés|tenés|sabés|venís|decís|hacés|necesitás|preferís|decime|contame|escribime|avisá|mirá|tratá)(?![\p{L}])/iu;
 // Cortesías que parecen datos pero no lo son.
 const COURTESY = /\bbuen(os|as)? (dias?|tardes?|noches?)\b/g;
 

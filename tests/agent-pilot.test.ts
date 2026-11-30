@@ -128,6 +128,14 @@ describe("la decisión", () => {
     expect(quoteScenario.expect.quoteBlock).toBe(true);
   });
 
+  it("una necesidad aislada se cotiza con el mapeo del sistema, sin pedirle al modelo que elija una herramienta", async () => {
+    const { pilot, model } = make({}, { text: "Te dejo la cotización abajo." });
+    const reply = await pilot.produce({ from: PHONE, turns: [turn("w-need", "diabetes")] });
+    expect(model.plans).toBe(0);
+    expect(reply).toMatchObject({ result: "quoted", quality: "QUOTE" });
+    expect(reply!.body).toMatch(/GLUCOSA[^\n]*Bs/);
+  });
+
   it("una cotización PARCIAL (un estudio dudoso junto a uno seguro) se envía con los precios del seguro y deja lo dudoso a la vista (calidad UNRESOLVED)", async () => {
     const { pilot } = make({}, { calls: [{ tool: "quote_studies", input: { studies: ["hemograma", "hepatitis"] } }], text: "Te dejo abajo el hemograma; para la hepatitis, ¿cuál necesitas?" });
     const reply = await pilot.produce({ from: PHONE, turns: [turn("w1", "cuanto cuesta un hemograma y hepatitis?")] });

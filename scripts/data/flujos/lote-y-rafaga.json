@@ -1,0 +1,9 @@
+{
+  "id": "lote-y-rafaga",
+  "descripcion": "Envía saludo e intención en el mismo lote y luego una ráfaga de estudios en varios turnos.",
+  "pasos": [
+    { "lote": ["buenas", "quiero cotizar un hemograma"], "espera": { "contiene": ["HEMOGRAMA", "Bs"], "camino": "COTIZA" } },
+    { "lote": ["glucosa", "creatinina"], "espera": { "contiene": ["Bs"], "camino": "COTIZA" } },
+    { "paciente": "qiero cotisar glusosa", "espera": { "contiene": ["Bs"], "camino": "COTIZA" } }
+  ]
+}

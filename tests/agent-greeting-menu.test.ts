@@ -274,6 +274,7 @@ describe("tono, domicilio y mapa", async () => {
   const { withMapLink } = await import("../src/agent/pilot.js");
   it("el voseo con tilde se rechaza (se reescribe); el «tú» sin tilde no", () => {
     expect(verifyReply({ text: "¿Querés que te cotice algo? Podés escribirme.", facts: [] }).map((p) => p.code)).toContain("VOSEO");
+    expect(verifyReply({ text: "Tratá de venir en ayunas.", facts: [] }).map((p) => p.code)).toContain("VOSEO");
     expect(verifyReply({ text: "¿Quieres que te cotice algo? Mira, pásame los nombres.", facts: [] })).toEqual([]);
   });
   it("domicilio: el texto fijo pasa el verificador y solo promete a una persona si el caso quedó registrado", () => {

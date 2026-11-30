@@ -1,0 +1,10 @@
+{
+  "id": "tope-diario",
+  "descripcion": "El tope simulado se activa desde el segundo intento de respuesta y registra el aviso ficticio al CRM.",
+  "limite_diario_desde": 2,
+  "pasos": [
+    { "paciente": "hola", "espera": { "contiene": ["1️⃣ Cotizar estudios"], "camino": "MENU" } },
+    { "paciente": "1", "espera": { "sin_respuesta": true, "camino": "SILENCIO" } },
+    { "paciente": "necesito cotizar glucosa", "espera": { "sin_respuesta": true, "camino": "SILENCIO" } }
+  ]
+}

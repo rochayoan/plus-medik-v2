@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { asksStudyForNeed } from "../study-needs.js";
+import { asksStudyForNeed, directQuoteNeed } from "../study-needs.js";
 import { socialOf } from "../attention-filter.js";
 import type { ConversationReader, ObservedTurn } from "../conversation-state-store.js";
 import type { KnowledgeAnswer } from "../knowledge-answers.js";
@@ -186,7 +186,7 @@ export async function prepareAgentTurn(options: AgentContextOptions, from: strin
   // SALUD: un mensaje de salud (síntomas, medicamentos, interpretar resultados) sin pedir precio de estudios no se conversa con el modelo: lo atiende el modo esencial, que es determinista (texto fijo y derivación
   // registrada). Si en el mismo mensaje piden precios, el agente los atiende (no aconseja ni interpreta).
   // (29-nov) Tampoco si pide ESTUDIOS para una necesidad conocida sin síntomas de alarma («qué examen me hago para la diabetes», «estudios para alergia»): el agente le ofrece los que suelen pedirse.
-  if (utterances.some((utterance) => utterance.topic === "MEDICAL") && !utterances.some((utterance) => asksForPrice(utterance.text) || asksStudyForNeed(utterance.text))) return { kind: "skip", reason: "MEDICAL", mediaSkipped };
+  if (utterances.some((utterance) => utterance.topic === "MEDICAL") && !utterances.some((utterance) => asksForPrice(utterance.text) || asksStudyForNeed(utterance.text) || directQuoteNeed(utterance.text))) return { kind: "skip", reason: "MEDICAL", mediaSkipped };
   let recent: readonly RecentEntry[] = [];
   if (options.recent && contactKey) {
     try { recent = await options.recent({ from, messageId: turns[0]!.messageId, contactKey, excludeIds: turns.map((turn) => turn.messageId) }); } catch { /* sin historial: el agente decide con lo demás */ }

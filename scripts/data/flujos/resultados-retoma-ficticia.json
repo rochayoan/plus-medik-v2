@@ -1,0 +1,11 @@
+{
+  "id": "resultados-retoma-ficticia",
+  "descripcion": "Consulta resultados, se desvía a ubicación, vuelve con datos inventados y adjunta un comprobante ficticio.",
+  "pasos": [
+    { "paciente": "quisiera consultar mis resultados", "espera": { "contiene": ["Para verificar tu resultado"], "camino": "RESULTADOS_PIDE" } },
+    { "paciente": "me pasas la ubicación del laboratorio", "espera": { "contiene": ["maps.app.goo.gl"] } },
+    { "paciente": "Te paso los datos: Mara Salas 1234567sc", "espera": { "contiene": ["Enseguida la doctora revisa tu resultado"], "no_contiene": ["pásame por favor"], "camino": "RESULTADOS_GRACIAS" } },
+    { "paciente": "¿puede recoger otra persona?", "espera": { "contiene": ["/recoger|retirar|persona/i"] } },
+    { "paciente": "ya está listo mi resultado?", "imagen": "comprobante-ficticio.jpg", "espera": { "sin_respuesta": true, "camino": "SILENCIO" } }
+  ]
+}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { quoteStudiesTool } from "../src/agent/tools.js";
 import { normalizeStudyKey } from "../src/consensus.js";
-import { asksStudyForNeed, needOf } from "../src/study-needs.js";
+import { asksStudyForNeed, directQuoteNeed, needOf } from "../src/study-needs.js";
 import type { CatalogStudy } from "../src/types.js";
 
 // Pruebas por WhatsApp del 29-nov (dueño):
@@ -40,7 +40,9 @@ const CATALOG = [
   study("ACIDO URICO", 30),
   study("EXAMEN GENERAL DE ORINA COMPLETA", 35, ["examen general de orina"]),
   study("PSA TOTAL (ECLIA)", 90),
-  study("PSA LIBRE (ECLIA)", 90)
+  study("PSA LIBRE (ECLIA)", 90),
+  study("HCG SUB UNIDAD BETA-CUALITATIVA (HCG)", 50, ["hcg"]),
+  study("HCG SUB UNIDAD BETA-CUANTITATIVA (HCG)", 120)
 ];
 
 type Result = { facts?: Array<{ text: string; refs: string[] }>; blocks?: string[] };
@@ -137,5 +139,32 @@ describe("necesidad sin nombre de estudio: se cotiza directo lo que corresponde,
     expect(asksStudyForNeed("tengo diabetes")).toBe(false);
     expect(asksStudyForNeed("tengo dolor en el pecho, que estudio me hago para el corazon")).toBe(false);
     expect(asksStudyForNeed("estoy sangrando, que examen me hago por la infeccion urinaria")).toBe(false);
+  });
+  it("una necesidad aislada se puede cotizar directamente, pero nunca desplaza un síntoma de alarma o una consulta clínica", () => {
+    expect(directQuoteNeed("diabetes")?.name).toBe("diabetes");
+    expect(directQuoteNeed("tengo diabetes")?.name).toBe("diabetes");
+    expect(directQuoteNeed("tengo dolor en el pecho y diabetes")).toBeUndefined();
+    expect(directQuoteNeed("tengo alergia a un medicamento, qué hago")).toBeUndefined();
+  });
+
+  // Revisión del PR #91 (30-nov): el mensaje con una necesidad puede traer OTRA pregunta o un estudio ya nombrado; solo lo que es únicamente la necesidad se cotiza sin el modelo.
+  it("una pregunta de preparación que solo menciona la necesidad NO es un pedido de estudios", async () => {
+    for (const text of ["puedo tomar alcohol antes del examen?", "tomo alcohol, afecta el resultado?", "soy diabetica, puedo ir sin ayuno?"]) {
+      expect(needOf(text)).toBeUndefined();
+      expect(directQuoteNeed(text)).toBeUndefined();
+    }
+    expect((await run("puedo tomar alcohol antes del examen?")).quoted).toEqual([]);
+    // Si además pide estudios para la necesidad, sí cuenta (y la pregunta de ayuno la responde el agente).
+    expect(needOf("estudios para diabetes, cuantas horas de ayuno?")?.name).toBe("diabetes");
+    expect(directQuoteNeed("estudios para diabetes, cuantas horas de ayuno?")).toBeUndefined();
+  });
+  it("«¿estoy embarazada?» es la PRUEBA de embarazo, no el control prenatal", async () => {
+    for (const text of ["quiero saber si estoy embarazada", "creo que estoy embarazada", "tengo atraso menstrual"]) expect(needOf(text)?.name).toBe("prueba de embarazo");
+    expect((await run("quiero saber si estoy embarazada")).quoted).toEqual(["HCG SUB UNIDAD BETA-CUALITATIVA (HCG)"]);
+    expect(needOf("estoy embarazada, que estudios me hago")?.name).toBe("embarazo en curso");
+  });
+  it("cotización sin el modelo solo si el mensaje es ÚNICAMENTE la necesidad; con un estudio nombrado u otro tema decide el modelo", () => {
+    for (const text of ["diabetes", "soy diabetico", "qué examen me hago para la diabetes", "mi mamá tiene diabetes, qué examen le hago", "quiero saber si estoy embarazada"]) expect(directQuoteNeed(text)).toBeDefined();
+    for (const text of ["tengo diabetes, cuanto cuesta la glucosa?", "hemograma y algo para la diabetes", "estudios para diabetes, cuantas horas de ayuno?"]) expect(directQuoteNeed(text)).toBeUndefined();
   });
 });

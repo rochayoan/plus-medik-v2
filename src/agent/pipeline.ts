@@ -7,6 +7,7 @@ import type { AgentDecision, AgentModel, Capabilities, Fact, HandoffReason, Mode
 import { runToolCalls, type ToolRegistry } from "./tools.js";
 import { filterAdministrativeQuoteCalls } from "./intent-guard.js";
 import { verifyReply } from "./verify.js";
+import { directQuoteNeed } from "../study-needs.js";
 
 // Tubería FIJA y corta del agente conversacional (no un bucle libre del modelo): 1) el modelo decide qué consultar (a veces nada: saludos, agradecimientos, charla) → 2) herramientas de solo lectura →
 // 3) el modelo redacta en TEXTO LIBRE con lo que devolvieron → 4) verificación por procedencia (cifras, dinero, promesas de una persona), con un segundo intento si algo se rechaza.
@@ -71,12 +72,19 @@ export async function runAgentTurn(deps: AgentDeps, input: AgentTurnInput): Prom
   if (input.utterances.every((utterance) => isCourtesyOnly(utterance.text))) return done({ status: "SILENT", planFallback: "courtesy_only" });
 
   // 1. El modelo decide qué consultar. Una salida del plan que no se puede leer NO tumba el turno: se responde sin herramientas (y el motivo queda en el registro).
+  const availableTools = deps.tools.list();
+  const needs = input.utterances.map((utterance) => directQuoteNeed(utterance.text));
+  const directNeedQuote = needs.length > 0 && needs.every(Boolean) && availableTools.some((tool) => tool.name === "quote_studies");
   let plan;
-  try {
-    plan = await deps.model.plan({ utterances: input.utterances, recent, tools: deps.tools.list(), capabilities });
-    usage = addUsage(usage, plan.usage);
-  } catch (error) {
-    return done({ status: "MODEL_ERROR", modelError: modelFailure(error) });
+  if (directNeedQuote) {
+    plan = { toolCalls: [{ tool: "quote_studies", input: { studies: input.utterances.map((utterance) => utterance.text) } }] };
+  } else {
+    try {
+      plan = await deps.model.plan({ utterances: input.utterances, recent, tools: availableTools, capabilities });
+      usage = addUsage(usage, plan.usage);
+    } catch (error) {
+      return done({ status: "MODEL_ERROR", modelError: modelFailure(error) });
+    }
   }
   // No cotizar por un error del planificador si el paciente está pidiendo
   // exclusivamente sus resultados, su enlace o un comprobante. Mantener
