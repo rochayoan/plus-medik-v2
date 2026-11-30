@@ -37,10 +37,11 @@ describe("¿solo saluda?", () => {
   it.each(["gracias", "ok", "hola, ¿cuánto cuesta un hemograma?", "buenas, necesito laboratorio", "hola a domicilio", "buenas tardes una consulta", "hola llegare tarde", "holter", "ola de calor"])("no abre el menú: %s", (text) => {
     expect(isGreetingOnly([{ topic: "OTHER", text }])).toBe(false);
   });
-  it("con conversación en las últimas 24 h un «hola» es retomar: sin menú", () => {
+  // Dueño, 29-nov (caso real: «hola buenas noches» → «¿En qué más te puedo ayudar?»): el menú es el saludo, también si ya conversaron.
+  it("con conversación previa (agente o persona) un «hola» también recibe el menú", () => {
     expect(shouldShowGreetingMenu(isGreetingOnly([said("hola")]), [], isGreetingText)).toBe(true);
-    expect(shouldShowGreetingMenu(isGreetingOnly([said("hola")]), [{ from: "ASSISTANT", text: "Con gusto te ayudo" }], isGreetingText)).toBe(false);
-    expect(shouldShowGreetingMenu(isGreetingOnly([said("hola")]), [{ from: "STAFF", text: "Buenas, le atiende la Dra." }], isGreetingText)).toBe(false);
+    expect(shouldShowGreetingMenu(isGreetingOnly([said("hola")]), [{ from: "ASSISTANT", text: "Con gusto te ayudo" }], isGreetingText)).toBe(true);
+    expect(shouldShowGreetingMenu(isGreetingOnly([said("hola buenas noches")]), [{ from: "PATIENT", text: "cuánto cuesta el hemograma" }, { from: "STAFF", text: "Buenas, le atiende la Dra." }], isGreetingText)).toBe(true);
   });
   it("saludos anteriores que NADIE respondió (envío fallido, caída) no son conversación: sale el menú", () => {
     expect(shouldShowGreetingMenu(isGreetingOnly([said("hola buenas noches")]), [{ from: "PATIENT", text: "hola buenas tardes" }, { from: "PATIENT", text: "hola buen dia" }], isGreetingText)).toBe(true);
@@ -93,10 +94,11 @@ describe("el piloto responde el menú SIN modelo", () => {
     expect(isMenuMessage(reply!.body)).toBe(true);
     expect(model.calls).toBe(0);
   });
-  it("«hola» con conversación previa: lo atiende el modelo (sin menú)", async () => {
+  it("«hola» con conversación previa: también el menú, sin modelo", async () => {
+    const before = model.calls;
     const reply = await pilot([{ from: "ASSISTANT", text: "Con gusto te ayudo" }]).produce({ from: PHONE, turns: [{ messageId: "g2", kind: "TEXT", text: "hola" }] });
-    expect(reply?.menu).toBeUndefined();
-    expect(model.calls).toBeGreaterThan(0);
+    expect(reply?.menu).toBe(true);
+    expect(model.calls).toBe(before);
   });
 });
 

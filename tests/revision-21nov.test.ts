@@ -85,7 +85,8 @@ describe("apertura sin intención concreta → menú; «¿cuánto me sale?» sin
     "Hola, buenos días.",
     "Buenas tardes, estás conversando con el asistente del laboratorio. Con gusto te ayudo por aquí. ¿Quieres cotizar algún estudio o consultar la ubicación y los horarios?",
     "¿Quieres hablar con la doctora o necesitas ayuda con algún estudio?",
-    "Buenas tardes, ¿en qué puedo ayudarte hoy?"
+    "Buenas tardes, ¿en qué puedo ayudarte hoy?",
+    "¡Hola, buenas noches! ¿En qué más te puedo ayudar?"
   ])("respuesta que no ayuda: «%s»", (text) => {
     expect(isUnhelpfulReply(text)).toBe(true);
   });
