@@ -1,0 +1,12 @@
+{
+  "id": "menu-eleccion-cambio",
+  "descripcion": "Elige por número y palabra, prueba un número inválido, cambia de resultados a ubicación y vuelve a cotizar.",
+  "pasos": [
+    { "paciente": "buen día", "espera": { "contiene": ["1️⃣ Cotizar estudios"], "camino": "MENU" } },
+    { "paciente": "7", "espera": { "contiene": ["Esa opción no está en el menú"], "camino": "MENU" } },
+    { "paciente": "resultados", "espera": { "contiene": ["Para verificar tu resultado"], "camino": "RESULTADOS_PIDE" } },
+    { "paciente": "3", "espera": { "contiene": ["/ubicaci[oó]n|resultados/i"], "no_contiene": ["GLUCOSA"] } },
+    { "paciente": "sí", "espera": { "contiene": ["maps.app.goo.gl"] } },
+    { "paciente": "cotízame glucosa", "espera": { "contiene": ["GLUCOSA", "Bs"], "camino": "COTIZA" } }
+  ]
+}

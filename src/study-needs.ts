@@ -153,3 +153,11 @@ export function asksStudyForNeed(text: string): boolean {
   const key = normalizeStudyKey(text.slice(0, 300));
   return needOf(text) !== undefined && ASKS_STUDY.test(key) && !RED_FLAG.test(key);
 }
+
+export function directQuoteNeed(text: string): StudyNeed | undefined {
+  const need = needOf(text);
+  if (!need) return undefined;
+  const key = normalizeStudyKey(text.slice(0, 300));
+  if (RED_FLAG.test(key)) return undefined;
+  return ASKS_STUDY.test(key) || restOfNeed(text, need) === "" ? need : undefined;
+}

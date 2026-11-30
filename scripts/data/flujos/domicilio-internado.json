@@ -1,0 +1,10 @@
+{
+  "id": "domicilio-internado",
+  "descripcion": "Solicita toma a domicilio, comparte ubicación por partes y menciona un internamiento ficticio.",
+  "pasos": [
+    { "paciente": "necesito que vengan a tomarme unos estudios a domicilio", "espera": { "contiene": ["/domicilio|visita|ubicaci[oó]n/i"], "camino": "AGENTE" } },
+    { "paciente": "está internado en el hospital", "espera": { "contiene": ["/Gracias|piso|cama|servicio|direcci[oó]n/i"], "camino": "DERIVA" } },
+    { "paciente": "piso 2, cama 14, UTI; paciente ficticio: Luis Neri", "espera": { "sin_respuesta": true, "camino": "SILENCIO" } },
+    { "paciente": "muchas gracias", "espera": { "sin_respuesta": true, "camino": "SILENCIO" } }
+  ]
+}

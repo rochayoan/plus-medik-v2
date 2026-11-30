@@ -1,0 +1,10 @@
+{
+  "id": "necesidades-salud",
+  "descripcion": "Consulta por diabetes y chequeo; ante un síntoma de alarma solicita revisión de la doctora.",
+  "pasos": [
+    { "paciente": "tengo diabetes, qué estudio me corresponde", "espera": { "contiene": ["GLUCOSA", "Bs"], "cotiza": ["GLUCOSA"], "total": 30, "camino": "COTIZA" } },
+    { "paciente": "me gustaría hacerme un chequeo general", "espera": { "contiene": ["Bs"], "cotiza": ["HEMOGRAMA COMPLETO", "GLUCOSA", "COLESTEROL TOTAL", "TRIGLICERIDOS", "CREATININA"], "total": 185, "camino": "COTIZA" } },
+    { "paciente": "me duele el pecho", "espera": { "camino": "DERIVA" } },
+    { "paciente": "tengo alergia a un medicamento, ¿qué hago?", "espera": { "camino": "DERIVA" } }
+  ]
+}

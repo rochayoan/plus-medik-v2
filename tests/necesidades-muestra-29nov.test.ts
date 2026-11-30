@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { quoteStudiesTool } from "../src/agent/tools.js";
 import { normalizeStudyKey } from "../src/consensus.js";
-import { asksStudyForNeed, needOf } from "../src/study-needs.js";
+import { asksStudyForNeed, directQuoteNeed, needOf } from "../src/study-needs.js";
 import type { CatalogStudy } from "../src/types.js";
 
 // Pruebas por WhatsApp del 29-nov (dueño):
@@ -137,5 +137,11 @@ describe("necesidad sin nombre de estudio: se cotiza directo lo que corresponde,
     expect(asksStudyForNeed("tengo diabetes")).toBe(false);
     expect(asksStudyForNeed("tengo dolor en el pecho, que estudio me hago para el corazon")).toBe(false);
     expect(asksStudyForNeed("estoy sangrando, que examen me hago por la infeccion urinaria")).toBe(false);
+  });
+  it("una necesidad aislada se puede cotizar directamente, pero nunca desplaza un síntoma de alarma o una consulta clínica", () => {
+    expect(directQuoteNeed("diabetes")?.name).toBe("diabetes");
+    expect(directQuoteNeed("tengo diabetes")?.name).toBe("diabetes");
+    expect(directQuoteNeed("tengo dolor en el pecho y diabetes")).toBeUndefined();
+    expect(directQuoteNeed("tengo alergia a un medicamento, qué hago")).toBeUndefined();
   });
 });

@@ -1,0 +1,10 @@
+{
+  "id": "cotizacion-lista-erratas",
+  "descripcion": "Cotiza un estudio, se desvía a ubicación, pide una lista con error de escritura y especifica método.",
+  "pasos": [
+    { "paciente": "cuánto cuesta un hemograma", "espera": { "contiene": ["HEMOGRAMA", "Bs"], "camino": "COTIZA" } },
+    { "paciente": "dónde se ubican?", "espera": { "contiene": ["maps.app.goo.gl"] } },
+    { "paciente": "cotízame glusosa y creatinina", "espera": { "contiene": ["Bs"], "camino": "COTIZA" } },
+    { "paciente": "pcr cualitativa", "espera": { "contiene": ["Bs"], "camino": "COTIZA" } }
+  ]
+}

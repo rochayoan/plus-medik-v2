@@ -1,0 +1,10 @@
+{
+  "id": "menu-aperturas",
+  "descripcion": "Saludo inicial, saludo al retomar, intención en lote y saludo con errores de escritura.",
+  "pasos": [
+    { "paciente": "hola", "espera": { "contiene": ["1️⃣ Cotizar estudios"], "camino": "MENU" } },
+    { "paciente": "buenas noches cómo están", "espera": { "contiene": ["1️⃣ Cotizar estudios"], "camino": "MENU" } },
+    { "lote": ["hola", "quiero cotizar glucosa"], "espera": { "contiene": ["GLUCOSA", "Bs"], "camino": "COTIZA" } },
+    { "paciente": "ola buenas nocehs", "espera": { "contiene": ["1️⃣ Cotizar estudios"], "camino": "MENU" } }
+  ]
+}
