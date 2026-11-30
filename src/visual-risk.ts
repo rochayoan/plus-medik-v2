@@ -57,8 +57,9 @@ export function classifyStudyRisk(zones: UnknownZone[], input: { key: string; co
       return { class: "UNKNOWN", blocker: "document_impact_unverified", note: "la verificación no respondió sobre este estudio" };
     case "INDEPENDENT": {
       // Un título o instrucción oculto podría calificar al estudio (muestra, 24 h, población). Si la zona no se pudo localizar, no se descarta.
+      // Salvo que ambas lecturas vean a la vista lo que lo califica (el encabezado de su sección o su propia fila): lo oculto en otra parte no lo cambia (29-nov).
       const qualifiersMayBeHidden = impact.qualifierRisk || zones.some((zone) => !zone.located);
-      if (qualifiersMayBeHidden && input.contextSensitive) return { class: "UNKNOWN", blocker: "document_context_unverified", note: "un título oculto podría calificar a este estudio (muestra, tiempo o población)" };
+      if (qualifiersMayBeHidden && input.contextSensitive && !impact.qualifierSettled?.has(input.key)) return { class: "UNKNOWN", blocker: "document_context_unverified", note: "un título oculto podría calificar a este estudio (muestra, tiempo o población)" };
       return { class: "INDEPENDENT" };
     }
   }

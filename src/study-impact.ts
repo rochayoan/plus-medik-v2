@@ -35,6 +35,8 @@ export interface StudyImpactResult {
   findings?: Map<string, ImpactStatus>;
   // true si alguna lectura vio que en lo oculto podría haber un título o instrucción que califique a los estudios (muestra, 24 h, población).
   qualifierRisk: boolean;
+  // Claves de los estudios cuyo calificador AMBAS lecturas ven a la vista (encabezado de su sección o su propia fila): un título oculto en otra parte no los cambia.
+  qualifierSettled?: Set<string>;
   notes: string[];
 }
 
@@ -44,6 +46,7 @@ const impactSchema = z.object({
     rowFullyVisible: z.boolean(),
     selectionFullyVisible: z.boolean(),
     affected: z.enum(["NO", "POSSIBLY", "YES"]),
+    qualifierVisible: z.boolean(),
     note: z.string()
   })),
   qualifiersMayBeHidden: z.boolean(),
@@ -67,8 +70,8 @@ export interface ImpactRequest {
 export function impactInstructions(variant: "A" | "B", studies: ImpactStudy[], problems: string[]): string {
   const local = [
     "- Riesgo LOCAL sobre un estudio = un elemento CONCRETO (corte del borde, sello, dedo, doblez, otra hoja, trazo borrado o ilegible) que se superpone o toca la fila de ESE estudio, su casilla o marca de selección, o la continuación inmediata de su texto o de su línea (la línea siguiente, lo que sigue a la derecha, un 'NO', un tachado, una variante como IgG/IgM, un trazo que lo anule).",
-    "- rowFullyVisible: true solo si el nombre o texto de ese estudio se ve ENTERO (todas las letras y su continuación). Si un objeto o un borde tapa parte de ESE texto, false. Nunca supongas lo que hay debajo de un objeto.",
-    "- selectionFullyVisible: true solo si su marca de selección (X, check, círculo, subrayado, tachado) se ve entera o, en un pedido escrito a mano, la línea completa del estudio es legible. Si la casilla o la marca de ESE estudio está cubierta o cortada, false.",
+    "- rowFullyVisible: true solo si el nombre o texto de ese estudio se ve ENTERO (todas las letras y su continuación). Si un objeto o un borde tapa parte de ESE texto, false. Nunca supongas lo que hay debajo de un objeto. Un logotipo, marca de agua o línea impresa que cruza o queda detrás de la letra NO tapa el texto si todas sus letras se distinguen.",
+    "- selectionFullyVisible: true solo si su marca de selección (X, check, círculo, subrayado, tachado) se ve entera o, en un pedido escrito a mano, la línea completa del estudio es legible. Si la casilla o la marca de ESE estudio está cubierta o cortada, false. En un pedido en lista SIN casillas (a mano o a máquina), el guion, la viñeta o el número con que empieza la línea NO es una marca de selección: si solo eso está cortado y el nombre se lee entero, true.",
     "- affected = YES si ves evidencia concreta de que algo oculto o cortado altera ese estudio. affected = POSSIBLY SOLO si puedes NOMBRAR el elemento concreto y decir dónde está respecto a la fila, la marca o la continuación de ESE estudio (p. ej. «el sello cubre el final de su línea»). affected = NO si ningún elemento concreto toca su fila, su marca ni su continuación.",
     "- Una duda general NO es evidencia: que pudiera haber algo fuera del encuadre, bajo un doblez lejano, en otra columna o en otra parte del documento NO justifica POSSIBLY ni YES para este estudio. Eso solo se informa en qualifiersMayBeHidden.",
     "- note: si affected no es NO, nombra el elemento y dónde está; si es NO, di dónde está el estudio respecto a las zonas problemáticas (p. ej. «lejos del sello»)."
@@ -76,7 +79,9 @@ export function impactInstructions(variant: "A" | "B", studies: ImpactStudy[], p
   const general = [
     "- qualifiersMayBeHidden (una sola respuesta para todo el documento, no por estudio): true SOLO si hay evidencia concreta de que lo que no se ve tapa o corta un título, encabezado de sección o instrucción que califica a los estudios (muestra: sangre, orina, 24 horas; población: pediátrico, neonatal), p. ej. un doblez, sello o recorte sobre la zona donde van los títulos e instrucciones, o una línea de título o instrucción visible pero cortada.",
     "- qualifiersMayBeHidden = false si lo que no se ve está lejos de títulos, encabezados e instrucciones, o si lo que califica a los estudios ya se ve impreso. Que falten filas o columnas de estudios fuera del encuadre no es, por sí solo, un título oculto.",
-    "- qualifiersMayBeHidden NO cambia affected de ningún estudio: la decisión de qué estudios dependen de esa información general no es tuya."
+    "- qualifiersMayBeHidden NO cambia affected de ningún estudio: la decisión de qué estudios dependen de esa información general no es tuya.",
+    "- qualifierVisible (una respuesta POR ESTUDIO): true SOLO si lo que califica a ESE estudio ya se ve: el encabezado de su sección está impreso y se lee entero sobre su fila, en su misma columna o bloque (p. ej. «Química sanguínea», «Hormonas»), o su propia fila dice la muestra, el tiempo o la población («en orina», «24 horas», «neonatal»); y entre ese encabezado y la fila no hay nada cortado ni tapado, ni se ve una instrucción cortada o tapada que pueda aplicarle.",
+    "- qualifierVisible = false si el estudio no tiene un encabezado o indicación a la vista (p. ej. una lista a mano sin título), si ese encabezado está cortado o tapado, o ante cualquier duda."
   ];
   const method = variant === "A"
     ? "Método: recorre los estudios en orden y, para cada uno, busca qué elemento problemático toca su fila, su marca o su continuación."
@@ -94,8 +99,9 @@ En reason explica en una frase qué ves alrededor de las zonas problemáticas.
 }
 
 // Un estudio queda confirmado solo si en ESTA lectura su fila y su marca se ven enteras y NADA lo afecta.
-export function impactCheckPassed(value: ImpactCheck, studies: ImpactStudy[]): { passed: Set<string>; qualifierRisk: boolean; notes: string[]; status: Map<string, ImpactStatus> } {
+export function impactCheckPassed(value: ImpactCheck, studies: ImpactStudy[]): { passed: Set<string>; qualified: Set<string>; qualifierRisk: boolean; notes: string[]; status: Map<string, ImpactStatus> } {
   const passed = new Set<string>();
+  const qualified = new Set(studies.filter((_, index) => value.items.find((candidate) => candidate.index === index)?.qualifierVisible).map((study) => study.key));
   const notes: string[] = [];
   const status = new Map<string, ImpactStatus>();
   studies.forEach((study, index) => {
@@ -106,7 +112,7 @@ export function impactCheckPassed(value: ImpactCheck, studies: ImpactStudy[]): {
     else if (item.affected !== "NO") { notes.push(`«${study.text}»: una zona oculta o cortada ${item.affected === "YES" ? "lo afecta" : "podría afectarlo"}`); status.set(study.key, item.affected === "YES" ? "AFFECTED" : "POSSIBLY_AFFECTED"); }
     else { passed.add(study.key); status.set(study.key, "INDEPENDENT"); }
   });
-  return { passed, qualifierRisk: value.qualifiersMayBeHidden, notes, status };
+  return { passed, qualified, qualifierRisk: value.qualifiersMayBeHidden, notes, status };
 }
 
 // De las dos lecturas manda la más desfavorable (solo es INDEPENDENT si ambas lo son).
@@ -186,6 +192,7 @@ export async function verifyStudyImpact(
       unaffected,
       findings,
       qualifierRisk: resultA.qualifierRisk || resultB.qualifierRisk,
+      qualifierSettled: new Set([...resultA.qualified].filter((key) => resultB.qualified.has(key))),
       notes: [...resultA.notes.map((note) => `lectura A: ${note}`), ...resultB.notes.map((note) => `lectura B: ${note}`)]
     };
   } catch (error) {
