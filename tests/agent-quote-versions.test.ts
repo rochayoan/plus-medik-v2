@@ -30,7 +30,9 @@ const CATALOG = [
   study("TIEMPO DE SANGRIA", 25, "2 horas"), study("HEPATITIS E", 300, "4 días"), study("HEPATITIS A (PRUEBA RAPIDA)", 90, "1 hora"), study("HEPATITIS C (PRUEBA RAPIDA)", 70, "1 hora"),
   study("HEMOGLOBINA", 30, "2 horas"), study("HEMOGLOBINA GLICOSILADA (Hb A1c) (FIA Fluorescencia)", 120, "1 hora"), study("CALCIO SERICO", 30, "2 horas"), study("SODIO", 40, "1 hora"),
   study("IONOGRAMA 2 (sodio, potasio, cloro, calcio ionico)", 220, "1 hora"), study("HIV 1,2 (PRUEBA RAPIDA)", 50, "1 hora", ["VIH", "HIV"]), study("HIV 1,2 AG-AC 4ta GENERACION (Elisa)", 150, "En el día"),
-  study("CORTISOL 08:00 (CLIA)", 120, "En el día"), study("CORTISOL 16:00 (CLIA)", 120, "En el día"), study("TEST ADRENAL am y pm", 450, "3 días")
+  study("CORTISOL 08:00 (CLIA)", 120, "En el día"), study("CORTISOL 16:00 (CLIA)", 120, "En el día"), study("TEST ADRENAL am y pm", 450, "3 días"),
+  // «hepatitis» a secas ya se cotiza directo (dueño, 01-dic): el ejemplo de nombre ambiguo es «parvovirus» (tres pruebas distintas).
+  study("PARVOVIRUS B19 MOLECULAR", 300, "3 días"), study("PARVOVIRUS B19 ANTICUERPOS", 200, "2 días"), study("PARVOVIRUS B19 ANTIGENO", 250, "2 días")
 ];
 const ctx = {} as ToolContext;
 const quote = quoteStudiesTool({ loadCatalog: async () => CATALOG });
@@ -66,7 +68,7 @@ describe("clase de anticuerpo: IgG + IgM juntas, cada una la más barata", () =>
 });
 
 describe("si no es la misma prueba o empatan, se pregunta (no se elige)", () => {
-  it.each(["herpes", "hepatitis"])("«%s»", async (text) => {
+  it.each(["herpes", "parvovirus"])("«%s»", async (text) => {
     const result = await run(text);
     expect(sureOf(result)).toEqual([]);
     expect(asks(result)).toBe(true);
@@ -134,9 +136,9 @@ describe("VIH y siglas con puntos", () => {
 
 describe("las opciones van agrupadas por lo que pidió el paciente, sin el tope de 8", () => {
   it("cada pedido con su título y la numeración seguida", async () => {
-    const block = (await run("herpes", "hepatitis")).blocks?.join("\n") ?? "";
+    const block = (await run("herpes", "parvovirus")).blocks?.join("\n") ?? "";
     expect(block).toMatch(/\*Para «herpes»:\*\n1\. /);
-    expect(block).toMatch(/\*Para «hepatitis»:\*\n5\. /);
+    expect(block).toMatch(/\*Para «parvovirus»:\*\n5\. /);
     expect(block).toMatch(/\n7\. /); // 4 + 3 = 7 opciones, numeradas seguido
     expect(block).not.toMatch(/\n8\. /);
   });

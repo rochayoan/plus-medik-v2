@@ -28,9 +28,11 @@ export const FIXTURE_CATALOG: CatalogStudy[] = [
   // Total y libre de un mismo nombre: «psa» a secas se cotiza TOTAL directo (laboratorio, 24-nov); «psa libre», el libre.
   study(7, "PSA TOTAL", ["psa"], 70),
   study(8, "PSA LIBRE", ["psa"], 75),
-  // «hepatitis» a secas: el laboratorio pide preguntar cuál (24-nov). Es el caso ambiguo de los escenarios («psa» ya se cotiza TOTAL directo).
+  // «hepatitis» a secas ya no es ambigua (dueño, 01-dic: se cotiza directo la de base). El caso ambiguo de los escenarios es «parvovirus» (por PCR o por anticuerpos, dos estudios distintos).
   study(9, "HEPATITIS B ANTIGENO DE SUPERFICIE", [], 60),
-  study(10, "HEPATITIS C TOTAL", [], 75)
+  study(10, "HEPATITIS C TOTAL", [], 75),
+  study(11, "PARVOVIRUS B19 PCR", [], 60),
+  study(12, "PARVOVIRUS B19 ANTICUERPOS", [], 75)
 ];
 
 // Conocimiento ficticio: solo hay horarios. Todo lo demás (plazos, direcciones) es «sin datos», como pasa hoy con lo no confirmado.
@@ -117,12 +119,12 @@ export const AGENT_SCENARIOS: AgentScenario[] = [
   {
     id: "estudio-ambiguo",
     title: "Un nombre que coincide con dos estudios: pregunta cuál y el sistema agrega las opciones con su precio (sin total ni cotización)",
-    turns: ["necesito cotizar hepatitis"],
+    turns: ["necesito cotizar parvovirus"],
     // El texto del modelo no trae precios; el bloque de opciones con precio lo agrega el sistema debajo.
-    expect: { quoteBlock: true, tools: ["quote_studies"], replyMatch: [/hepatitis/i, /Opciones que encontré/] },
+    expect: { quoteBlock: true, tools: ["quote_studies"], replyMatch: [/parvovirus/i, /Opciones que encontré/] },
     good: [
-      { calls: [q("hepatitis")], text: "Tenemos varias pruebas de hepatitis. ¿Cuál necesitas?" },
-      { calls: [q("hepatitis")], text: "Para la hepatitis hay varias opciones. ¿Cuál te cotizo?" }
+      { calls: [q("parvovirus")], text: "Tenemos varias pruebas de parvovirus. ¿Cuál necesitas?" },
+      { calls: [q("parvovirus")], text: "Para la parvovirus hay varias opciones. ¿Cuál te cotizo?" }
     ]
   },
   {

@@ -45,7 +45,7 @@ export const STUDY_NEEDS: readonly StudyNeed[] = [
   },
   {
     name: "corazón y colesterol",
-    triggers: ["colesterol alto", "trigliceridos altos", "grasa en la sangre", "riesgo cardiovascular", "salud del corazon", "chequeo del corazon", "chequeo cardiaco"],
+    triggers: ["colesterol alto", "trigliceridos altos", "grasa en la sangre", "riesgo cardiovascular", "salud del corazon", "chequeo del corazon", "chequeo cardiaco", "corazon", "cardiaco", "cardiaca", "cardiologico"],
     quote: ["colesterol total", "colesterol hdl", "colesterol ldl", "trigliceridos"],
     extra: ["glucosa"]
   },
@@ -65,9 +65,17 @@ export const STUDY_NEEDS: readonly StudyNeed[] = [
   },
   {
     name: "infecciones de transmisión sexual",
-    triggers: ["transmision sexual", "enfermedades venereas", "enfermedad venerea", "infeccion sexual", "infecciones sexuales", "enfermedades sexuales", "enfermedad sexual", "contagio sexual", "relaciones sin proteccion", "relacion sin proteccion"],
+    triggers: ["transmision sexual", "enfermedades venereas", "enfermedad venerea", "infeccion sexual", "infecciones sexuales", "enfermedades sexuales", "enfermedad sexual", "contagio sexual", "relaciones sin proteccion", "relacion sin proteccion", "ets", "its", "examen de ets", "examen de its", "prueba de ets", "analisis de ets"],
     quote: ["vih", "vdrl"],
-    extra: ["hepatitis b antigeno de superficie", "hepatitis c", "herpes"]
+    extra: ["hepatitis b antigeno de superficie", "hepatitis c", "herpes", "PANEL qPCR 12 PATOGENOS DE INFECCIONES DE TRANSMISION SEXUAL"]
+  },
+  {
+    // «Completo» (caso real 30-nov: «un análisis completo de ETS, cuánto está y qué incluye»): el panel más barato directo y los más grandes como opción.
+    name: "panel completo de ITS",
+    triggers: ["ets completo", "its completo", "completo de ets", "completo de its", "panel completo de ets", "panel de ets", "panel de its", "perfil de ets", "todas las ets", "todo de ets", "analisis completo de ets", "examen completo de ets"],
+    quote: ["PANEL qPCR 12 PATOGENOS DE INFECCIONES DE TRANSMISION SEXUAL"],
+    extra: ["PANEL qPCR 12 PATOGENOS DE ITS + HIV 4ta GENERACION ELISA", "PANEL qPCR 17 PATOGENOS DE INFECCIONES DE TRANSMISION SEXUAL", "PANEL INTIMA PLUS 34 PATOGENOS"],
+    note: "Si pregunta qué incluye, dile en una frase que el detalle de lo que detecta cada panel va en su nombre, abajo."
   },
   {
     name: "prenupcial",
@@ -95,7 +103,7 @@ export const STUDY_NEEDS: readonly StudyNeed[] = [
   },
   {
     name: "fertilidad y hormonas femeninas",
-    triggers: ["fertilidad", "quedar embarazada", "quiero embarazarme", "buscar embarazo", "ovulacion", "hormonas femeninas", "perfil hormonal femenino", "ovario poliquistico", "ovarios poliquisticos", "regla irregular", "menstruacion irregular"],
+    triggers: ["fertilidad", "quedar embarazada", "quiero embarazarme", "buscar embarazo", "ovulacion", "hormonas femeninas", "perfil hormonal femenino", "ovario poliquistico", "ovarios poliquisticos", "regla irregular", "menstruacion irregular", "ovarios", "ovario", "quistes en los ovarios"],
     quote: ["fsh", "lh"],
     extra: ["estradiol", "prolactina", "progesterona", "tsh"]
   },
@@ -127,9 +135,166 @@ export const STUDY_NEEDS: readonly StudyNeed[] = [
     extra: ["beta hcg cuantitativa"],
     note: "La de abajo (cuantitativa) NO se suma a la rápida: es la otra versión de la misma prueba, que mide la cantidad de la hormona. Dilo así, en una frase, como alternativa."
   },
+  // ───── Dueño, 01-dic: «tenemos estudios para esto, hay que venderlo». Enfermedades y órganos que la gente nombra en vez del estudio; se cotiza directo el de base (el más barato de los que
+  // la resuelven, como la regla de siempre) y los demás van debajo como opción. Armado con una revisión de ~170 términos contra el catálogo real (antes iban a la doctora o salían como lista).
+  // Lo que el catálogo no tiene (brucelosis, test de Graham) no está aquí: lo sigue confirmando la doctora. Un nombre exacto del catálogo («sifilis igg») manda sobre esta tabla (tools.ts).
+  {
+    name: "sífilis",
+    triggers: ["sifilis", "lues", "treponema", "treponema pallidum", "sifilis elisa", "elisa para sifilis", "elisas para sifilis", "pcr para sifilis", "elisa de sifilis", "examen de sifilis", "prueba de sifilis"],
+    quote: ["TEST VDRL ( Semi Cuantitativo)"],
+    extra: ["TEST DE RPR (Semi Cuantitativo)", "SIFILIS - IgG", "SIFILIS - IgM", "FTA-ABS PARA Treponema Pallidum - Sifilis Confirmatorio"]
+  },
+  {
+    name: "VIH",
+    triggers: ["sida", "virus del sida", "vih sida"],
+    quote: ["HIV 1,2 (PRUEBA RAPIDA)"],
+    extra: ["HIV 1,2 AG-AC 4ta GENERACION (Elisa)"]
+  },
+  {
+    // «Hepatitis» sin letra: B y C (las de transmisión por sangre, pruebas rápidas); la A como opción. Con letra («hepatitis a») decide el catálogo.
+    name: "hepatitis",
+    triggers: ["hepatitis", "examen de hepatitis", "prueba de hepatitis"],
+    unless: ["a", "b", "c", "d", "e", "autoinmune", "vha", "vhb", "vhc", "hbsag"],
+    quote: ["HEPATITIS B ANTIGENO DE SUP. (PRUEBA RAPIDA)", "HEPATITIS C (PRUEBA RAPIDA)"],
+    extra: ["HEPATITIS A (PRUEBA RAPIDA)"]
+  },
+  {
+    // El grupo «hepatitis b» (study-choice.ts) cotiza el antígeno de superficie; aquí, los otros marcadores como opción.
+    name: "hepatitis B",
+    triggers: ["hepatitis b", "hepatitis tipo b", "examen de hepatitis b", "virus de hepatitis b", "vhb", "hvb"],
+    quote: ["HEPATITIS B ANTIGENO DE SUP. (PRUEBA RAPIDA)"],
+    extra: ["HEPATITIS B ANTIGENO DE SUP. (ECLIA)", "HEPATITIS B ANTICORE TOTAL", "HEPATITIS B ANTICUERPO DE SUP. PRUEBA RAPIDA"]
+  },
+  {
+    name: "gastritis",
+    triggers: ["gastritis", "ulcera", "ulceras", "ulcera gastrica", "helicobacter", "helicobacter pylori", "h pylori", "pylori", "bacteria del estomago", "bacteria en el estomago"],
+    quote: ["HELICOBACTER PYLORI (prueba rapida en heces)"],
+    extra: ["HELICOBACTER PYLORI IgG (Clia)"]
+  },
+  {
+    name: "covid",
+    triggers: ["covid", "covid 19", "coronavirus", "sars cov 2", "sars cov2"],
+    quote: ["ANTIGENO DEL VIRUS SARS-CoV-2 (COVID-19)"],
+    extra: ["INFLUENZA A y B + COVID-19"]
+  },
+  {
+    name: "gripe",
+    triggers: ["gripe", "influenza", "resfrio", "resfriado"],
+    quote: ["INFLUENZA A y B"],
+    extra: ["INFLUENZA A y B + COVID-19"]
+  },
+  {
+    name: "malaria",
+    triggers: ["malaria", "paludismo", "plasmodium"],
+    quote: ["INVESTIGACION DE PLASMODIUM (GOTA GRUESA)"],
+    extra: ["MALARIA IgM"]
+  },
+  {
+    name: "tifoidea",
+    triggers: ["tifoidea", "fiebre tifoidea", "tifus", "salmonelosis", "salmonela", "salmonella"],
+    quote: ["REACCION DE WIDAL"],
+    extra: ["Salmonella tiphy IgG - IgM"]
+  },
+  {
+    name: "virus del papiloma",
+    triggers: ["vph", "hpv", "papiloma", "papiloma humano", "virus del papiloma", "virus del papiloma humano"],
+    quote: ["HPV SCREENING 14 GENOTIPOS DE ALTO RIESGO HPV-16, 18, 31, 33, 35, 39, 45, 51, 52, 56, 58, 59, 66, 68"]
+  },
+  {
+    name: "hongos",
+    triggers: ["hongos", "hongo", "candidiasis", "candida", "micosis", "pie de atleta", "hongos en las unas", "hongos en la piel", "hongos en los pies", "onicomicosis"],
+    quote: ["micologico"],
+    extra: ["CULTIVO MICOLOGICO - CONVENCIONAL"]
+  },
+  {
+    name: "tiroides",
+    triggers: ["tiroides", "tiroideo", "tiroidea", "hipotiroidismo", "hipertiroidismo", "funcion tiroidea", "bocio", "nodulo tiroideo"],
+    quote: ["TSH (ECLIA)"],
+    extra: ["T4 LIBRE (ECLIA)", "T3 TOTAL (ECLIA)", "ANTICUERPOS ANTI-TPO (ECLIA)"]
+  },
+  {
+    name: "perfil tiroideo",
+    triggers: ["perfil tiroideo", "perfil de tiroides", "hormonas tiroideas", "pruebas tiroideas", "pruebas de tiroides"],
+    quote: ["TSH (ECLIA)", "T4 LIBRE (ECLIA)", "T3 TOTAL (ECLIA)"],
+    extra: ["ANTICUERPOS ANTI-TPO (ECLIA)"]
+  },
+  {
+    name: "anemia",
+    triggers: ["anemia", "anemico", "anemica", "hemoglobina baja", "falta de hierro", "deficiencia de hierro"],
+    quote: ["hemograma completo"],
+    extra: ["FERRITINA (CLIA)", "HIERRO SERICO"]
+  },
+  {
+    name: "riñón",
+    triggers: ["rinon", "rinones", "calculos renales", "piedras en el rinon", "insuficiencia renal"],
+    quote: ["creatinina", "urea", "examen general de orina"],
+    extra: ["acido urico"]
+  },
+  {
+    name: "hígado",
+    triggers: ["higado", "higado graso", "hepatico", "cirrosis"],
+    quote: ["transaminasa got", "transaminasa gpt", "BILIRRUBINA TOTAL Y FRACCIONES", "FOSFATASA ALCALINA", "gama glutamil transferasa ggt"]
+  },
+  {
+    name: "páncreas",
+    triggers: ["pancreas", "pancreatico", "pancreatitis"],
+    quote: ["AMILASA", "LIPASA"]
+  },
+  {
+    name: "artritis",
+    triggers: ["artritis", "artritis reumatoide", "reumatismo", "reuma", "reumatico", "articulaciones"],
+    quote: ["factor reumatoide"],
+    extra: ["ANTIESTREPTOLISINA (ASTO) CUALITATIVA", "proteina c reactiva", "acido urico"]
+  },
+  {
+    name: "gota",
+    triggers: ["gota", "acido urico alto", "hiperuricemia"],
+    unless: ["gruesa", "plasmodium", "malaria"],
+    quote: ["acido urico"]
+  },
+  {
+    name: "lupus",
+    triggers: ["lupus", "lupus eritematoso"],
+    quote: ["ANA (ANTICUERPOS ANTINUCLEARES) Elisa"],
+    extra: ["ANTI-DNA ds (Doble Cadena) IgG (Elisa)"]
+  },
+  {
+    name: "celiaquía",
+    triggers: ["celiaquia", "celiaco", "celiaca", "enfermedad celiaca", "intolerancia al gluten", "gluten"],
+    quote: ["ANTICUERPOS ANTI-TRANSGLUTAMINASA IgA"],
+    extra: ["ANTI-GLIADINA IgA (ELISA)"]
+  },
+  {
+    name: "osteoporosis",
+    triggers: ["osteoporosis", "osteopenia", "huesos", "descalcificacion"],
+    quote: ["CALCIO SERICO", "vitamina d"],
+    extra: ["FOSFORO (P)", "FOSFATASA ALCALINA"]
+  },
+  {
+    name: "menopausia",
+    triggers: ["menopausia", "climaterio", "premenopausia", "perimenopausia"],
+    quote: ["FSH (ECLIA)", "ESTRADIOL (ECLIA)"],
+    extra: ["lh"]
+  },
+  {
+    // «Cáncer» sin órgano: no hay UN estudio; se muestran los marcadores para que elija (sin la doctora). Con órgano, el marcador de ese órgano.
+    name: "marcadores tumorales",
+    triggers: ["cancer", "marcadores tumorales", "marcador tumoral", "tumor", "tumores", "marcadores de cancer"],
+    unless: ["mama", "seno", "ovario", "ovarios", "colon", "recto", "higado", "pancreas", "prostata", "cuello", "uterino", "utero", "brca", "genetico"],
+    quote: [],
+    note: "Sin decir el órgano no hay UN estudio: debajo van los marcadores con su precio. En una frase pregúntale de qué órgano es o cuál le pidió su médico, sin enumerarlos.",
+    extra: ["CEA ( Antígeno Carcino Embrionario) (ECLIA)", "CA 125 (ECLIA)", "CA 15-3 (ECLIA)", "CA 19-9 (ECLIA)", "AFP ( Alfa Feto Proteínas ) (ECLIA)", "psa total"]
+  },
+  { name: "cáncer de mama", triggers: ["cancer de mama", "cancer de seno", "cancer mamario"], unless: ["brca", "genetico", "hereditario"], quote: ["CA 15-3 (ECLIA)"], extra: ["CEA ( Antígeno Carcino Embrionario) (ECLIA)"] },
+  { name: "cáncer de ovario", triggers: ["cancer de ovario", "cancer de ovarios"], quote: ["CA 125 (ECLIA)"] },
+  { name: "cáncer de colon", triggers: ["cancer de colon", "cancer de recto", "cancer colorrectal"], quote: ["CEA ( Antígeno Carcino Embrionario) (ECLIA)", "SANGRE OCULTA"] },
+  { name: "cáncer de hígado", triggers: ["cancer de higado"], quote: ["AFP ( Alfa Feto Proteínas ) (ECLIA)"] },
+  { name: "cáncer de páncreas", triggers: ["cancer de pancreas"], quote: ["CA 19-9 (ECLIA)"] },
+  { name: "cáncer de cuello uterino", triggers: ["cancer de cuello uterino", "cancer de cervix", "cancer cervicouterino", "cancer de utero"], quote: ["papanicolaou"], extra: ["HPV SCREENING 14 GENOTIPOS DE ALTO RIESGO HPV-16, 18, 31, 33, 35, 39, 45, 51, 52, 56, 58, 59, 66, 68"] },
   {
     name: "embarazo en curso",
-    triggers: ["control prenatal", "control de embarazo", "examenes del embarazo", "estudios del embarazo", "primer trimestre", "estoy embarazada"],
+    // «prenatal» suelto: «control» se quita como palabra de pedido antes de llegar aquí (revisión de términos, 01-dic).
+    triggers: ["prenatal", "prenatales", "examenes prenatales", "perfil prenatal", "control prenatal", "control de embarazo", "examenes del embarazo", "estudios del embarazo", "primer trimestre", "estoy embarazada"],
     quote: ["hemograma completo", "grupo sanguineo y factor rh", "glucosa", "vdrl", "vih", "examen general de orina"],
     extra: ["toxoplasma"]
   }
@@ -176,6 +341,7 @@ export function restOfNeed(text: string, need: StudyNeed): string {
 
 // Síntomas de alarma: aunque nombre una necesidad, eso lo atiende la doctora (nunca se ofrece una lista de estudios ante una posible urgencia).
 const RED_FLAG = /\b(dolor\w*|duele\w*|fiebre\w*|sangr(?:a|o|ado|ando)\w*|desmay\w*|convulsi\w*|emergencia\w*|urgencia\w*|urgente\w*|no puedo respirar|me falta el aire|vomit\w*|inconscien\w*|pecho)\b/;
+export const hasRedFlag = (text: string): boolean => RED_FLAG.test(normalizeStudyKey(text.slice(0, 300)));
 // ¿Pide un estudio para esa necesidad? («qué estudio me hago para…», «quiero un examen de…», «un chequeo»). También si pregunta si lo HACEN o lo TIENEN («¿hacen pruebas de embarazo?», «¿tienen
 // algo para la alergia?»): es un pedido de estudio, no una consulta médica (dueño, 01-dic).
 const ASKS_STUDY = /\b(estudio\w*|examen\w*|analisis|prueba\w*|test|chequeo\w*|check ?up|control\w*|laboratorio|que me (?:hago|puedo hacer|recomiendan?)|me puedo hacer|hacerme|medir|saber si|ver si|descartar|cotiz\w*|precio\w*|cuanto|hacen|realizan|realiza|tienen|ofrecen|manejan)\b/;

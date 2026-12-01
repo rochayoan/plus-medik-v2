@@ -6,6 +6,7 @@ import { describeProviderError } from "../provider-error.js";
 import type { AgentDecision, AgentModel, Capabilities, Fact, HandoffReason, ModelUsage, RecentEntry, Utterance, Violation } from "./contracts.js";
 import { runToolCalls, type ToolRegistry } from "./tools.js";
 import { filterAdministrativeQuoteCalls } from "./intent-guard.js";
+import { applyOptionChoice, keepPreviousQuote } from "./option-choice.js";
 import { verifyReply } from "./verify.js";
 import { directQuoteNeed } from "../study-needs.js";
 
@@ -59,6 +60,7 @@ const modelFailure = (error: unknown): AgentDecision["modelError"] =>
   error instanceof AgentOutputError ? { cause: "INVALID_OUTPUT", ...(error.stage ? { stage: error.stage } : {}), reason: error.reason, ...(error.detail ? { detail: error.detail } : {}) } : describeProviderError(error);
 
 const MAX_ATTEMPTS = 2;
+export const QUOTE_FALLBACK_TEXT = "Claro, te dejo el detalle 👇";
 
 export async function runAgentTurn(deps: AgentDeps, input: AgentTurnInput): Promise<AgentDecision> {
   const now = input.now ?? new Date();
@@ -93,6 +95,14 @@ export async function runAgentTurn(deps: AgentDeps, input: AgentTurnInput): Prom
   if (guarded.suppressed) {
     plan = { ...plan, toolCalls: guarded.calls, fallback: plan.fallback ?? "administrative_quote_suppressed" };
   }
+  // Opciones del último mensaje: solo entra lo que el paciente ELIGIÓ (número, palabra que la distingue, «todas», «sí»), nunca toda la lista (src/agent/option-choice.ts).
+  const choice = applyOptionChoice(plan.toolCalls, input.utterances.map((utterance) => utterance.text).join("\n"), recent);
+  if (choice.changed) plan = { ...plan, toolCalls: choice.calls };
+  // «¿Y cuánto cuesta?» sin nombrar nada tras una cotización: es sobre esa cotización; se vuelve a armar (si no eligió de una lista).
+  if (choice.picked.length === 0) {
+    const again = keepPreviousQuote(plan.toolCalls, input.utterances.map((utterance) => utterance.text).join("\n"), recent, choice.removedUnchosen);
+    if (again.changed) plan = { ...plan, toolCalls: again.calls };
+  }
   const planInfo = plan.fallback ? { planFallback: plan.fallback } : {};
 
   // SILENCIO ante lo CLARAMENTE ajeno al laboratorio. El modelo propone; el sistema exige además que las reglas tampoco vean nada del laboratorio (tema OTHER en todo lo escrito) y que no haya conversación
@@ -113,7 +123,8 @@ export async function runAgentTurn(deps: AgentDeps, input: AgentTurnInput): Prom
   // Orientación general (src/agent/clinical-guidance.ts): preparación o valores de referencia sin dato del laboratorio. Reemplaza el «sin datos» del conocimiento (no se le dice al modelo que no lo invente).
   // Pregunta por la preparación y el plan no la buscó: se busca la del laboratorio (lista de estudios) en lo que escribió y, si no nombra el estudio, en los mensajes recientes (p. ej. la cotización anterior).
   const preparationFacts = asksPreparation(patientText) && !tooled.facts.some((fact) => fact.refs.some((ref) => ref.startsWith("preparation:"))) ? await lookUpPreparation(deps.tools, patientText, recent, now) : [];
-  const toolFacts = [...tooled.facts, ...preparationFacts];
+  const choiceFacts: Fact[] = choice.removedUnchosen ? [{ id: "option_choice:1", source: "QUOTE_ENGINE", text: "Le mostraste opciones y NO eligió ninguna, así que no se agregó ninguna a su cotización. En una frase pregúntale cuál quiere agregar (puede responder con el número o con el nombre, como le salga). No repitas la lista ni los precios.", refs: [] }] : [];
+  const toolFacts = [...tooled.facts, ...preparationFacts, ...choiceFacts];
   const guidance = guidanceFor(patientText, toolFacts);
   const facts = guidance.length > 0 ? [...toolFacts, ...guidanceFacts(guidance)] : toolFacts;
   const preparationFigures = guidance.includes("PREPARATION") || facts.some((fact) => fact.refs.some((ref) => ref.startsWith("preparation:")));
@@ -162,7 +173,14 @@ export async function runAgentTurn(deps: AgentDeps, input: AgentTurnInput): Prom
       const reply = [guidance.includes("PREPARATION") ? withPreparationNote(text) : text, ...blocks].join("\n\n");
       return done({ status: "VERIFIED", ...base, reply, ...(hasQuoteBlock ? { quoted: true, ...(quotePartial ? { quotePartial: true } : {}) } : {}), ...(handoff !== undefined ? { handoffRequested: true, handoffRegistered: true } : {}), ...repairInfo });
     }
-    if (attempt === MAX_ATTEMPTS) return done({ status: "REJECTED", ...base, violations: problems, ...repairInfo });
+    if (attempt === MAX_ATTEMPTS) {
+      // El TEXTO del redactor se rechazó dos veces, pero la cotización del sistema (precios del catálogo) ya estaba armada: se envía con una frase fija en vez de perderla y caer al texto
+      // genérico «escríbeme los nombres de los estudios» (simulación del 01-dic: «¿y cuánto cuesta?» tras cotizar el cultivo micológico). Sin derivación de por medio.
+      if (hasQuoteBlock && handoff === undefined && blocks.some((block) => block.startsWith("👩‍⚕️")) && capabilities.handoff && deps.handoff && !deps.cancelled?.()) await deps.handoff("STUDY_TO_CONFIRM").catch(() => false);
+      // Sigue contando como RECHAZADO (la medición del verificador no cambia); el piloto envía esta respuesta de respaldo en vez del modo esencial.
+      if (hasQuoteBlock && handoff === undefined) return done({ status: "REJECTED", ...base, reply: [QUOTE_FALLBACK_TEXT, ...blocks].join("\n\n"), quoted: true, ...(quotePartial ? { quotePartial: true } : {}), violations: problems, ...repairInfo });
+      return done({ status: "REJECTED", ...base, violations: problems, ...repairInfo });
+    }
     feedback = firstViolations = problems;
   }
   return done({ status: "REJECTED", ...base });

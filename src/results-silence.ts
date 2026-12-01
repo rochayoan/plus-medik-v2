@@ -35,13 +35,16 @@ const HYPOTHETICAL = /\b(entregarian|entregaria|estaria|estarian|saldria|saldria
 const HOW_LONG = /\b(en cuanto( tiempo)?|cuantas horas|cuantos dias|en que tiempo|que tiempo)\b/;
 const ALREADY = /\b(ya|listos?|salio|salieron|ayer|anoche|esta manana|hace \d+ dias|el (lunes|martes|miercoles|jueves|viernes|sabado|domingo))\b/;
 
+// Pedir que SU resultado salga antes («el panel mixto… ¿será que no puede salir lo más antes posible?», caso real 30-nov, sin decir «resultado»): es de resultados (el agente lo cotizaba).
+const EXPEDITE = /\b(?:salir|salga|salgan|este|esten|estar|entregar\w*|tenerlo|tenerla|tenerlos|tener\w* listo\w*|apurar\w*|adelantar\w*) (?:lo |un poco )?(?:mas )?(?:antes|rapido|pronto)(?: posible)?\b|\b(?:apurar|apuren|adelantar|adelanten) (?:el|los|la|mi|mis|su|sus) (?:resultado\w*|examen\w*|analisis|estudio\w*|panel\w*|cultivo\w*)\b/;
+
 // Se analiza el lote completo. Solo las consultas inequívocas se redirigen.
 // La frase de horario es canónica: jamás se traslada la parte privada de
 // resultados a las herramientas, al LLM ni a la respuesta.
 export function routeResultsMessage(text: string): ResultsRouting {
   const message = plain(text.slice(0, 4000));
   if (!message) return "NORMAL";
-  const resultsContext = RESULTS.test(message) || PORTAL.test(message) || (STUDY.test(message) && (RESULTS_STATUS.test(message) || PICKUP.test(message) || DONE_ALREADY.test(message) || PENDING_DELIVERY.test(message)));
+  const resultsContext = RESULTS.test(message) || PORTAL.test(message) || EXPEDITE.test(message) || (STUDY.test(message) &&(RESULTS_STATUS.test(message) || PICKUP.test(message) || DONE_ALREADY.test(message) || PENDING_DELIVERY.test(message)));
   if (!resultsContext) return "NORMAL";
   // «¿Puede recoger otra persona mis resultados?»: es del camino de resultados (no un pedido de hablar con una persona).
   if (asksOtherPersonPickup(message)) return "READY_CHECK";
