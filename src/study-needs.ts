@@ -39,7 +39,7 @@ export const STUDY_NEEDS: readonly StudyNeed[] = [
   },
   {
     name: "diabetes",
-    triggers: ["diabetes", "diabetico", "diabetica", "azucar alta", "glucosa alta", "azucar en la sangre", "nivel de azucar", "prediabetes", "resistencia a la insulina"],
+    triggers: ["diabetes", "diabetico", "diabetica", "diabeticos", "diabeticas", "azucar", "azucar alta", "glucosa alta", "azucar en la sangre", "nivel de azucar", "prediabetes", "resistencia a la insulina"],
     quote: ["glucosa"],
     extra: ["hemoglobina glicosilada hb a1c", "insulina basal"]
   },
@@ -48,6 +48,20 @@ export const STUDY_NEEDS: readonly StudyNeed[] = [
     triggers: ["colesterol alto", "trigliceridos altos", "grasa en la sangre", "riesgo cardiovascular", "salud del corazon", "chequeo del corazon", "chequeo cardiaco"],
     quote: ["colesterol total", "colesterol hdl", "colesterol ldl", "trigliceridos"],
     extra: ["glucosa"]
+  },
+  {
+    // Dueño, 01-dic: «hipertensión» no es para la doctora, tenemos estudios para eso. Los de control habituales (riñón, azúcar y grasas); los electrolitos, la orina y el ácido úrico, como sugerencia.
+    name: "presión alta",
+    triggers: ["hipertension", "hipertension arterial", "hipertenso", "hipertensa", "hipertensos", "presion alta", "presion arterial alta"],
+    quote: ["creatinina", "glucosa", "colesterol total", "trigliceridos"],
+    extra: ["ionograma", "examen general de orina", "acido urico"]
+  },
+  {
+    // Dueño, 01-dic: una infección sin decir dónde → el hemograma (el estudio de base); la PCR y la orina, como sugerencia. Las de orina y las sexuales tienen su propia fila (frase más larga, gana).
+    name: "infección",
+    triggers: ["infeccion", "infecciones", "infeccion en la sangre"],
+    quote: ["hemograma completo"],
+    extra: ["proteina c reactiva", "examen general de orina"]
   },
   {
     name: "infecciones de transmisión sexual",
@@ -105,9 +119,13 @@ export const STUDY_NEEDS: readonly StudyNeed[] = [
   },
   {
     // ¿Está embarazada? Es la PRUEBA de embarazo (hCG), no el control prenatal. Sus frases son más largas que «estoy embarazada», así que ganan.
+    // Dueño, 01-dic (caso real: «¿hacen pruebas de embarazo?» recibió el aviso médico): «embarazo» a secas también es la prueba. Se cotiza la rápida (elección del laboratorio) y la cuantitativa va
+    // debajo como opción, como lo responde recepción («prueba rápida 40 Bs, cuantitativa 130 Bs»).
     name: "prueba de embarazo",
-    triggers: ["si estoy embarazada", "creo que estoy embarazada", "estare embarazada", "posible embarazo", "sospecha de embarazo", "atraso menstrual", "retraso menstrual", "no me baja la regla", "no me viene la regla"],
-    quote: ["hcg"]
+    triggers: ["embarazo", "prueba de embarazo", "pruebas de embarazo", "test de embarazo", "examen de embarazo", "si estoy embarazada", "creo que estoy embarazada", "estare embarazada", "posible embarazo", "sospecha de embarazo", "atraso menstrual", "retraso menstrual", "no me baja la regla", "no me viene la regla"],
+    quote: ["hcg"],
+    extra: ["beta hcg cuantitativa"],
+    note: "La de abajo (cuantitativa) NO se suma a la rápida: es la otra versión de la misma prueba, que mide la cantidad de la hormona. Dilo así, en una frase, como alternativa."
   },
   {
     name: "embarazo en curso",
@@ -158,8 +176,9 @@ export function restOfNeed(text: string, need: StudyNeed): string {
 
 // Síntomas de alarma: aunque nombre una necesidad, eso lo atiende la doctora (nunca se ofrece una lista de estudios ante una posible urgencia).
 const RED_FLAG = /\b(dolor\w*|duele\w*|fiebre\w*|sangr(?:a|o|ado|ando)\w*|desmay\w*|convulsi\w*|emergencia\w*|urgencia\w*|urgente\w*|no puedo respirar|me falta el aire|vomit\w*|inconscien\w*|pecho)\b/;
-// ¿Pide un estudio para esa necesidad? («qué estudio me hago para…», «quiero un examen de…», «un chequeo»).
-const ASKS_STUDY = /\b(estudio\w*|examen\w*|analisis|prueba\w*|test|chequeo\w*|check ?up|control\w*|laboratorio|que me (?:hago|puedo hacer|recomiendan?)|me puedo hacer|hacerme|medir|saber si|ver si|descartar|cotiz\w*|precio\w*|cuanto)\b/;
+// ¿Pide un estudio para esa necesidad? («qué estudio me hago para…», «quiero un examen de…», «un chequeo»). También si pregunta si lo HACEN o lo TIENEN («¿hacen pruebas de embarazo?», «¿tienen
+// algo para la alergia?»): es un pedido de estudio, no una consulta médica (dueño, 01-dic).
+const ASKS_STUDY = /\b(estudio\w*|examen\w*|analisis|prueba\w*|test|chequeo\w*|check ?up|control\w*|laboratorio|que me (?:hago|puedo hacer|recomiendan?)|me puedo hacer|hacerme|medir|saber si|ver si|descartar|cotiz\w*|precio\w*|cuanto|hacen|realizan|realiza|tienen|ofrecen|manejan)\b/;
 
 // Mensaje que habla de salud pero en realidad PIDE estudios para una necesidad conocida, sin síntomas de alarma: lo atiende el agente ofreciendo los estudios (no el modo esencial).
 export function asksStudyForNeed(text: string): boolean {
@@ -168,7 +187,13 @@ export function asksStudyForNeed(text: string): boolean {
 }
 
 // Palabras de «pedir» y de quién es el estudio: no cambian QUÉ se cotiza («qué examen le hago a mi mamá por la diabetes» = diabetes).
-const ASK_WORDS = new Set(["que", "cual", "cuales", "hago", "hace", "hacen", "hacemos", "hacerle", "hacerse", "realizar", "realizarme", "le", "se", "nos", "su", "sus", "puedo", "puede", "debo", "deberia", "recomiendan", "recomienda", "recomiendas", "sirve", "cuanto", "cuesta", "cuestan", "sale", "vale", "precio", "precios", "cotizar", "cotizame", "cotizacion", "laboratorio", "tienen", "tiene", "hay", "ustedes", "estoy", "soy", "es", "esta", "creo", "descartar", "chequear", "revisar", "hola", "buenas", "buenos", "dias", "tardes", "noches", "porfa", "favor", "gracias", "ok", "mama", "papa", "madre", "padre", "hijo", "hija", "esposo", "esposa", "hermano", "hermana", "abuelo", "abuela", "bebe", "nino", "nina"]);
+const ASK_WORDS = new Set(["que", "cual", "cuales", "hago", "hace", "hacen", "hacemos", "hacerle", "hacerse", "realizar", "realizarme", "le", "se", "nos", "su", "sus", "puedo", "puede", "debo", "deberia", "recomiendan", "recomienda", "recomiendas", "sirve", "cuanto", "cuesta", "cuestan", "sale", "vale", "precio", "precios", "cotizar", "cotizame", "cotizacion", "laboratorio", "tienen", "tiene", "hay", "ustedes", "estoy", "soy", "es", "esta", "creo", "descartar", "chequear", "revisar", "hola", "buenas", "buenos", "dias", "tardes", "noches", "porfa", "favor", "gracias", "ok", "disculpe", "disculpa", "disculpen", "consulta", "consultita", "pregunta", "preguntar", "preguntarle", "realizan", "realiza", "ofrecen", "manejan", "atienden", "alguna", "algun", "algo", "mama", "papa", "madre", "padre", "hijo", "hija", "esposo", "esposa", "hermano", "hermana", "abuelo", "abuela", "bebe", "nino", "nina"]);
+
+// Un tramo que solo PREGUNTA, sin nombrar nada («qué estudios me puedo hacer», tras la coma de «soy hipertenso, qué estudios me puedo hacer»): no es un estudio y no se le pasa a la doctora.
+export function isOnlyAsking(text: string): boolean {
+  const tokens = tokensOf(text);
+  return tokens.length > 0 && tokens.every((token) => FILL.has(token) || ASK_WORDS.has(token));
+}
 
 // Cotización DIRECTA sin pasar por el modelo: solo cuando el mensaje es ÚNICAMENTE la necesidad («diabetes», «tengo diabetes», «qué examen me hago para la diabetes», «quiero saber si estoy embarazada»).
 // Si además nombra un estudio («tengo diabetes, cuánto cuesta la glucosa»), hace otra pregunta o trae otro tema, decide el modelo (y la herramienta vuelve a aplicar esta misma tabla a cada pedido).

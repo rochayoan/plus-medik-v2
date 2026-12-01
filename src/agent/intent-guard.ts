@@ -7,10 +7,20 @@ import type { ToolCall, Utterance } from "./contracts.js";
 // o comprobantes, no pide un presupuesto.
 const ADMIN_RESULTS = /\b(resultado\w*|enlace\w*|link\w*|descarg\w*|comprobante\w*|boleta\w*|contrase\w*)\b/;
 const PRICE_REQUEST = /\b(cotiz\w*|cotic\w*|precio\w*|cuesta\w*|costo\w*|presupuesto\w*|tarifa\w*|cuanto (cuesta|cuestan|sale|salen|saldria|seria|es|vale|valen|cobran)|el total|monto total|en total)\b/;
+// Cuánto TARDA un estudio en general («la cuantitativa, ¿cuánto demora en salir los resultados?», caso real 01-dic): es el tiempo de entrega de la cotización, no una consulta de resultados propios.
+// Antes se bloqueaba por la palabra «resultados» y el agente respondía «no manejo tiempos de entrega» teniendo el dato en el catálogo.
+const TURNAROUND_ASK = /\b(cuanto (?:tiempo )?(?:se )?(?:demora\w*|tarda\w*)|en cuanto (?:tiempo )?(?:sale|salen|esta|estan|entregan|lo entregan|los entregan|me (?:lo |los )?entregan)|que tiempo (?:demora\w*|tarda\w*)|cuanto (?:es el )?tiempo de (?:entrega|espera)|tiempo de entrega|cuando (?:sale|salen|entregan))\b/;
+// …salvo que hable de SUS resultados («¿ya salieron mis resultados?», «me hice ayer, ¿cuánto demora?»): eso lo atiende recepción.
+const OWN_RESULTS = /\b(ya|mis?|nuestros?|sus?|me (?:hice|hicieron|saque|sacaron|tome|tomaron)|hice|deje|dejamos|entregue|ayer|todavia|aun|listos?|listas?|salieron|salio)\b/;
+
+export const asksStudyTurnaround = (text: string): boolean => {
+  const current = plain(text);
+  return TURNAROUND_ASK.test(current) && !OWN_RESULTS.test(current);
+};
 
 export function filterAdministrativeQuoteCalls(calls: readonly ToolCall[], utterances: readonly Utterance[]): { calls: ToolCall[]; suppressed: boolean } {
   const current = plain(utterances.map((message) => message.text).join(" "));
-  if (!ADMIN_RESULTS.test(current) || PRICE_REQUEST.test(current)) return { calls: [...calls], suppressed: false };
+  if (!ADMIN_RESULTS.test(current) || PRICE_REQUEST.test(current) || asksStudyTurnaround(current)) return { calls: [...calls], suppressed: false };
   const safe = calls.filter((call) => call.tool !== "quote_studies");
   return { calls: safe, suppressed: safe.length !== calls.length };
 }

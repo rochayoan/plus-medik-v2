@@ -239,6 +239,8 @@ export const STUDY_GROUPS: ReadonlyArray<StudyGroup> = [
   { phrases: ["perfil lipidico", "perfil de lipidos", "lipidograma", "perfil lipidico completo"], components: ["COLESTEROL TOTAL", "COLESTEROL HDL", "COLESTEROL LDL", "TRIGLICERIDOS"] },
   { phrases: ["perfil hepatico", "hepatograma", "pruebas hepaticas", "funcion hepatica", "hepatico", "perfil hepatico completo"], components: ["TRANSAMINASA GOT", "TRANSAMINASA GPT", "BILIRRUBINA TOTAL Y FRACCIONES", "FOSFATASA ALCALINA", "GAMA GLUTAMIL TRANSFERASA GGT"] },
   { phrases: ["perfil renal", "funcion renal", "pruebas renales", "perfil renal completo"], components: ["CREATININA", "UREA", "EXAMEN GENERAL DE ORINA COMPLETA"] },
+  // «TP» / «protrombina» a secas es el tiempo de protrombina (caso real 30-nov: «precio de la TP»; recepción cotizó el TP y el agente ofrecía además el Factor II de Bs 350, otro estudio).
+  { phrases: ["tp", "tp inr", "tp e inr", "tp y inr", "tiempo de protrombina", "tiempo protrombina", "tiempo de protrombina inr", "tiempo de protrombina e inr", "protrombina", "protrombina inr"], components: ["TIEMPO DE PROTROMBINA + INR"], labDefault: true },
   // Composición confirmada por el laboratorio (24-nov): TP + INR, TTPa y fibrinógeno.
   { phrases: ["coagulograma", "pruebas de coagulacion", "perfil de coagulacion", "coagulacion"], components: ["TIEMPO DE PROTROMBINA + INR", "TIEMPO PARCIAL DE TROMBOPLASTINA (APTT)", "FIBRINOGENO"] }
 ];
