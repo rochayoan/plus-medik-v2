@@ -77,7 +77,8 @@ describe.skipIf(!bin)("migración 24 (plusmedik_conversation_events) contra Post
 
   it("guarda eventos con ids y códigos, los lee en orden y devuelve la forma esperada", async () => {
     const contact = newContact();
-    const t0 = Date.parse("2026-11-01T10:00:00Z");
+    // Fecha relativa: la lectura solo devuelve eventos recientes y con una fecha fija la prueba dejó de pasar sola al cambiar de mes (01-dic).
+    const t0 = Math.floor((Date.now() - 3_600_000) / 1000) * 1000;
     const result = await append(contact, [
       ev("batch:b", "PATIENT_BATCH", { items: [{ m: "wamid.2", t: "QUOTE_REQUEST", g: "QUOTE" }] }, new Date(t0 + 1000).toISOString()),
       ev("batch:a", "PATIENT_BATCH", { items: [{ m: "wamid.1", t: "GREETING" }] }, new Date(t0).toISOString()),
