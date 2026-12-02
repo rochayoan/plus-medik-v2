@@ -4,8 +4,9 @@ import type { CatalogStudy } from "./types.js";
 // Clases de palabras que el paciente agrega y que NO deben impedir cotizar (dueño, 01-dic: «tener reglas por clase para no preguntar uno por uno»). Solo se usan cuando lo escrito, tal cual, no
 // resolvió a un estudio seguro: así nunca tapan un nombre que el catálogo sí tiene («vih elisa» → la 4ta generación por ELISA, que existe).
 
-const METHOD = new Set(["elisa", "elisas", "eclia", "clia", "fia", "qpcr", "quimioluminiscencia", "inmunocromatografia", "fluorescencia", "metodo"]);
-const CONNECTORS = new Set(["para", "de", "del", "por", "en", "el", "la", "los", "las", "con", "la", "un", "una"]);
+const METHOD = new Set(["elisa", "elisas", "eliza", "elizas", "eclia", "clia", "fia", "qpcr", "quimioluminiscencia", "inmunocromatografia", "fluorescencia", "metodo"]);
+const CLASS_OR_QUANT = new Set(["igg", "igm", "iga", "ige", "total", "libre", "rapida", "rapido", "cuantitativa", "cuantitativo", "cualitativa", "cualitativo", "semicuantitativa", "semicuantitativo"]);
+const CONNECTORS = new Set(["para", "de", "del", "por", "en", "el", "la", "los", "las", "con", "un", "una", "y", "e", "o", "u"]);
 // «PCR» es también un estudio (proteína C reactiva): solo cuenta como MÉTODO si va pegado a otro estudio («pcr para sífilis», «sífilis por pcr»).
 const PCR_AS_METHOD = /^(?:rt )?q?pcr (?:para|de|del|en) .+|.+ (?:por|metodo) (?:rt )?q?pcr$/;
 
@@ -30,14 +31,15 @@ export function withoutUnavailableMethod(text: string, catalog: readonly Catalog
   return exists ? undefined : base.join(" ");
 }
 
-// Solo un MÉTODO, sin estudio («es la elisa, no la normal», simulación del 01-dic): no es un pedido; mostrar «todo lo que es ELISA» no ayuda. Lo resuelve la conversación.
+// Solo un MÉTODO o CLASE sin estudio («es la elisa, no la normal», «Eliza igg y Igm me dice su costo»): no es un pedido; mostrar todo lo que es ELISA no ayuda.
+const METHOD_FILLER = new Set(["es", "por", "metodo", "no", "normal", "solo", "sino", "me", "dice", "su", "costo", "precio", "cuanto", "cuesta", "sale", "vale", "porfa", "porfavor", "favor", "gracias"]);
 export function isOnlyMethod(text: string): boolean {
   const tokens = normalizeStudyKey(text).split(" ").filter(Boolean);
-  return tokens.length > 0 && tokens.some((token) => METHOD.has(token)) && tokens.every((token) => METHOD.has(token) || CONNECTORS.has(token) || ["es", "por", "metodo", "no", "normal", "solo", "sino"].includes(token));
+  return tokens.length > 0 && tokens.some((token) => METHOD.has(token) || CLASS_OR_QUANT.has(token)) && tokens.every((token) => METHOD.has(token) || CLASS_OR_QUANT.has(token) || CONNECTORS.has(token) || METHOD_FILLER.has(token));
 }
 
-// Dónde se tomó la muestra («de lámina ungueal», «de uñas», «de la piel», «del cabello»): no cambia QUÉ estudio es si el catálogo no lo distingue por esas palabras.
-const SITE = /\b(?:de|del|en)\s+(?:(?:la|las|los|el|mi|mis)\s+)?(?:lamina ungueal|unas? de los pies|unas? del pie|unas? de las manos|unas|una del pie|ungueal|piel|cuero cabelludo|cabello|pelo|pies|pie)\b/g;
+// Dónde se tomó la muestra («de lámina ungueal», «del área ungeal», «de uñas», «de la piel»): no cambia QUÉ estudio es si el catálogo no lo distingue por esas palabras.
+const SITE = /\b(?:de|del|en)\s+(?:(?:la|las|los|el|mi|mis)\s+)?(?:(?:area|zona|region)\s+)?(?:lamina ungueal|unas? de los pies|unas? del pie|unas? de las manos|unas|una del pie|ung[eu]+al|piel|cuero cabelludo|cabello|pelo|pies|pie)\b/g;
 export function withoutSampleSite(text: string, catalog: readonly CatalogStudy[]): string | undefined {
   const key = normalizeStudyKey(text);
   const cleaned = key.replace(SITE, " ").replace(/\s+/g, " ").trim();
@@ -70,4 +72,37 @@ export function truncatedCatalogName(text: string, catalog: readonly CatalogStud
   if (key.length < (cut ? 12 : 30)) return undefined;
   const found = catalog.filter((study) => study.active && normalizeStudyKey(study.name).startsWith(key));
   return found.length === 1 && normalizeStudyKey(found[0]!.name) !== key ? found[0] : undefined;
+}
+
+const COMBINED_FILLER = new Set([
+  "panel", "perfil", "prueba", "pruebas", "test", "examen", "examenes", "analisis", "estudio", "estudios",
+  "respiratorio", "respiratoria", "viral", "virus", "bacteriano", "bacteriana", "completo", "completa",
+  "cotizar", "cotizame", "quiero", "necesito", "hacen", "tienen", "para", "de", "del", "por", "en", "con", "el", "la", "los", "las", "un", "una"
+]);
+
+const COMBINED_QUALIFIERS = new Set(["total", "totales", "libre", "libres", "directa", "directo", "indirecta", "indirecto", "igg", "igm", "iga", "ige", "hdl", "ldl", "vldl"]);
+
+// Varios componentes nombrados en un mismo pedido («panel respiratorio para influenza, covid y sincitial»): si un estudio del catálogo los cubre TODOS, se elige el más barato (evita cotizar cada componente por separado o disparar necesidades sueltas).
+export function combinedStudyFor(text: string, catalog: readonly CatalogStudy[]): CatalogStudy | undefined {
+  if (isExactCatalogName(text, catalog)) return undefined;
+  const key = normalizeStudyKey(text);
+  if (!key || !/(?:,|\/|\+|\by\b|\be\b)/.test(key)) return undefined;
+  const afterClause = /^(?:.+?\s)?(?:para|de)\s+(.+)$/.exec(key)?.[1] ?? key;
+  const rawParts = afterClause.split(/\s*(?:,|\/|\+|\by\b|\be\b)\s*/).map((part) => part.trim()).filter(Boolean);
+  if (rawParts.length < 2) return undefined;
+  const parts = rawParts.map((part) => part.split(" ").filter((word) => word !== "" && !COMBINED_FILLER.has(word)).join(" ").trim());
+  // Si algún segmento quedó vacío o es solo un calificador («testosterona total y libre»), no es un estudio combinado.
+  if (parts.some((part) => part === "" || part.split(" ").every((word) => COMBINED_QUALIFIERS.has(word)))) return undefined;
+  const unique = [...new Set(parts)];
+  if (unique.length < 2) return undefined;
+  const matches = catalog
+    .filter((study) => {
+      if (!study.active || !Number.isFinite(study.priceBs) || study.priceBs < 0) return false;
+      const words = [...wordsOf(study)];
+      return unique.every((part) =>
+        part.split(" ").every((token) => words.some((word) => word === token || (token.length >= 4 && word.startsWith(token))))
+      );
+    })
+    .sort((a, b) => a.priceBs - b.priceBs || a.name.length - b.name.length);
+  return matches[0];
 }

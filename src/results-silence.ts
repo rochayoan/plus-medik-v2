@@ -11,6 +11,7 @@ const STUDY = /\b(hemograma|glucosa|analisis|estudio\w*|examen\w*)\b/;
 const PICKUP = /\b(recoger\w*|recojo|retirar\w*|retiro|buscar\w*)\b/;
 const OTHER_INTENT = /\b(cotiz\w*|cotic\w*|precio\w*|cuesta\w*|costo\w*|presupuesto\w*|tarifa\w*|cuanto (sale|cuesta|cuestan|vale|valen)|ayuno\w*|preparacion\w*|muestra\w*|direccion\w*|ubicacion\w*|sucursal\w*|turno\w*|cita\w*|agendar\w*|reserva\w*|pago\w*|pagar\w*|factura\w*|receta\w*|orden medica|persona|asesor\w*|recepcion|humano|hablar con|llamenme|llamame|dolor\w*|fiebre\w*|sangrad\w*|sangrand\w*|medicamento\w*)\b/;
 const OFFICE_HOURS = /\b(horario\w* (de )?(atencion|apertura|la sucursal|laboratorio)|horario\w* del laboratorio|a que hora (abren|abre|atienden|atiende|cierran|cierra)|hasta que hora (abren|atienden|atiende|estan abiertos)|desde que hora (abren|atienden)|cuando (abren|atienden)|a que hora abre el laboratorio)\b/;
+const PICKUP_HOURS = /\bpuedo pasar\b.*\b(recoger\w*|retirar\w*|buscar\w*)\b|\b(recoger\w*|retirar\w*)\b.*\bpuedo pasar\b/;
 const RESULTS_HOURS = /\b(horario\w* (de )?(entrega|retiro|recogida) (de )?resultado\w*|a que hora (entregan|salen|estan) (los |mis )?resultado\w*)\b/;
 
 // Consultas sobre un resultado YA realizado (¿ya está?, ¿puedo recogerlo?, enviarlo, contraseña, acceso): una persona verifica con el nombre del paciente o el comprobante. Se distinguen de preguntar
@@ -38,19 +39,22 @@ const ALREADY = /\b(ya|listos?|salio|salieron|ayer|anoche|esta manana|hace \d+ d
 // Pedir que SU resultado salga antes («el panel mixto… ¿será que no puede salir lo más antes posible?», caso real 30-nov, sin decir «resultado»): es de resultados (el agente lo cotizaba).
 const EXPEDITE = /\b(?:salir|salga|salgan|este|esten|estar|entregar\w*|tenerlo|tenerla|tenerlos|tener\w* listo\w*|apurar\w*|adelantar\w*) (?:lo |un poco )?(?:mas )?(?:antes|rapido|pronto)(?: posible)?\b|\b(?:apurar|apuren|adelantar|adelanten) (?:el|los|la|mi|mis|su|sus) (?:resultado\w*|examen\w*|analisis|estudio\w*|panel\w*|cultivo\w*)\b/;
 
+// Pedir que le envíen un estudio/lab por este medio («envíamelo», «mándamelo», «me lo envía por este medio»): es consulta de resultado propio aunque nombre el estudio y no diga «resultado».
+const SEND_OWN_RESULT = /\b(?:envia(?:me)?(?:lo|la|los|las)|manda(?:me)?(?:lo|la|los|las)|pasa(?:me)?(?:lo|la|los|las)|(?:me|nos) (?:lo|la|los|las) (?:envia\w*|manda\w*|pasa\w*|entrega\w*))\b|\b(?:el|los|mi|mis) lab(?:oratorio)?s?\b.*\bpor (?:este medio|whatsapp|aqui|aca)\b|\bpor (?:este medio|whatsapp|aqui|aca)\b.*\b(?:envi\w*|mand\w*|pas\w*|entreg\w*|lab(?:oratorio)?)\b/;
+
 // Se analiza el lote completo. Solo las consultas inequívocas se redirigen.
 // La frase de horario es canónica: jamás se traslada la parte privada de
 // resultados a las herramientas, al LLM ni a la respuesta.
 export function routeResultsMessage(text: string): ResultsRouting {
   const message = plain(text.slice(0, 4000));
   if (!message) return "NORMAL";
-  const resultsContext = RESULTS.test(message) || PORTAL.test(message) || EXPEDITE.test(message) || (STUDY.test(message) &&(RESULTS_STATUS.test(message) || PICKUP.test(message) || DONE_ALREADY.test(message) || PENDING_DELIVERY.test(message)));
+  const resultsContext = RESULTS.test(message) || PORTAL.test(message) || EXPEDITE.test(message) || SEND_OWN_RESULT.test(message) || PICKUP_HOURS.test(message) || (STUDY.test(message) &&(RESULTS_STATUS.test(message) || PICKUP.test(message) || DONE_ALREADY.test(message) || PENDING_DELIVERY.test(message)));
   if (!resultsContext) return "NORMAL";
   // «¿Puede recoger otra persona mis resultados?»: es del camino de resultados (no un pedido de hablar con una persona).
   if (asksOtherPersonPickup(message)) return "READY_CHECK";
   // «ya me tomaron la muestra», «dejé una muestra anoche»: la muestra YA se entregó (no es una pregunta sobre cómo tomarla).
   if (OTHER_INTENT.test(message.replace(SAMPLE_DONE, " ")) || mentionsQuoting(message)) return "NORMAL";
-  if (OFFICE_HOURS.test(message) && !RESULTS_HOURS.test(message)) return "OFFICE_HOURS";
+  if ((OFFICE_HOURS.test(message) || (PICKUP_HOURS.test(message) && !/\b(resultado\w*|informe\w*|patologia|a que hora|ya (esta|estan|salio|salieron)|estan? listos?)\b/.test(message))) && !RESULTS_HOURS.test(message)) return "OFFICE_HOURS";
   // Interpretación de un resultado («¿es normal?», «salió alto»): silencio, lo ve la Dra. Una URGENCIA no: se piden los datos como en cualquier consulta de resultados (decisión del dueño, 21-nov).
   if (INTERPRET.test(message)) return "SILENT";
   // Cuánto tarda un resultado, sin hablar de uno propio: información para hacerse el estudio (flujo normal).
@@ -117,7 +121,7 @@ const STAGE_MARKERS: ReadonlyArray<readonly [ResultsStage, string]> = [
   ["ASKED", plain("Para verificar tu resultado, pásame por favor")],
   ["ASKED", plain("Ve pasándome el nombre completo del paciente")] // texto anterior (hasta el 21-nov)
 ];
-const STAFF_ON_RESULTS = /\b(ya esta listo su resultado|ya esta (en sistema|su resultado|el resultado)|verifico|en proceso|resultado previo|se le avisara|le avisare|le aviso|(este|ese|esos|estos) (es|son) sus? resultados?|nombre (completo )?del paciente|comprobante|comprovante)\b/;
+const STAFF_ON_RESULTS = /\b(ya esta listo su resultado|su resultado ya esta listo|sus resultados ya estan listos|ya estan listos sus resultados|puede pasar a recoger|ya esta (en sistema|su resultado|el resultado)|verifico|en proceso|resultado previo|se le avisara|le avisare|le aviso|(este|ese|esos|estos) (es|son) sus? resultados?|nombre (completo )?del paciente|comprobante|comprovante)\b/;
 export function resultsStageOf(recent: ReadonlyArray<{ readonly from: string; readonly text: string }>): ResultsStage | undefined {
   let staffSpoke = false;
   let answeredOther = false;

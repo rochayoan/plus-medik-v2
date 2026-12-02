@@ -2,11 +2,13 @@ import { homeVisitMessage } from "../home-visit.js";
 import { asksPreparation, guidanceFacts, guidanceFor, withPreparationNote } from "./clinical-guidance.js";
 import { isCourtesyOnly } from "./courtesy.js";
 import { stripPaymentTalk } from "../payment-talk.js";
+import { plain } from "../text-normalize.js";
 import { describeProviderError } from "../provider-error.js";
 import type { AgentDecision, AgentModel, Capabilities, Fact, HandoffReason, ModelUsage, RecentEntry, Utterance, Violation } from "./contracts.js";
 import { runToolCalls, type ToolRegistry } from "./tools.js";
 import { filterAdministrativeQuoteCalls } from "./intent-guard.js";
-import { applyOptionChoice, keepPreviousQuote } from "./option-choice.js";
+import { applyOptionChoice, keepPreviousQuote, lastOffer } from "./option-choice.js";
+import { resultsStageOf } from "../results-silence.js";
 import { verifyReply } from "./verify.js";
 import { directQuoteNeed } from "../study-needs.js";
 
@@ -62,6 +64,27 @@ const modelFailure = (error: unknown): AgentDecision["modelError"] =>
 const MAX_ATTEMPTS = 2;
 export const QUOTE_FALLBACK_TEXT = "Claro, te dejo el detalle 👇";
 
+const ALLIED_DERIVATION_FIELDS = [
+  /\bfecha de recepcion\b/,
+  /\bcodigo\b/,
+  /\bprocedencia\b/,
+  /\bderivacion\b/,
+  /\banalisis\b/,
+  /\bpaciente\b/
+];
+const ALLIED_EXPLICIT = /\b(?:convenio|laboratorio aliado|tarifa (?:de )?convenio|precio convenio)\b|\b(?:precio|tarifa|costo)s?\s+(?:de\s+|para\s+)?(?:madrid|aliado)\b/;
+
+// Formatos de derivación de muestras entre laboratorios o tarifas de convenios/aliados (C3): solo una persona lo atiende, el agente calla siempre.
+export function isAlliedLabMessage(text: string): boolean {
+  const normalized = plain(text.slice(0, 2000));
+  if (!normalized) return false;
+  if (ALLIED_EXPLICIT.test(normalized)) return true;
+  const fieldHits = ALLIED_DERIVATION_FIELDS.filter((pattern) => pattern.test(normalized)).length;
+  if (fieldHits >= 3) return true;
+  if (fieldHits >= 2 && /\b(?:enviar|mandar|derivar|remitir)\b.*\bmuestra\b|\bderivacion\b/.test(normalized)) return true;
+  return false;
+}
+
 export async function runAgentTurn(deps: AgentDeps, input: AgentTurnInput): Promise<AgentDecision> {
   const now = input.now ?? new Date();
   const capabilities = input.capabilities ?? { handoff: false, quote: true };
@@ -72,6 +95,12 @@ export async function runAgentTurn(deps: AgentDeps, input: AgentTurnInput): Prom
   if (input.utterances.length === 0) return done({ status: "VERIFIED" });
   // Solo agradecimientos, despedidas o «ya me atendieron»: no se responde (sin llamar al modelo). Un mensaje con algo más sigue el camino de siempre.
   if (input.utterances.every((utterance) => isCourtesyOnly(utterance.text))) return done({ status: "SILENT", planFallback: "courtesy_only" });
+  // Convenio o laboratorio aliado detectado por formato/regla: se registra y el agente calla siempre sin gastar modelo ni cotizar.
+  if (input.utterances.some((utterance) => isAlliedLabMessage(utterance.text))) {
+    const attempt = capabilities.handoff && deps.handoff && !deps.cancelled?.();
+    const registered = attempt ? await deps.handoff!("ALLIED_LAB").catch(() => false) : false;
+    return done({ status: "SILENT", planFallback: "allied_lab_rule", handoffRequested: true, ...(registered ? { handoffRegistered: true } : {}) });
+  }
 
   // 1. El modelo decide qué consultar. Una salida del plan que no se puede leer NO tumba el turno: se responde sin herramientas (y el motivo queda en el registro).
   const availableTools = deps.tools.list();
@@ -105,9 +134,14 @@ export async function runAgentTurn(deps: AgentDeps, input: AgentTurnInput): Prom
   }
   const planInfo = plan.fallback ? { planFallback: plan.fallback } : {};
 
-  // SILENCIO ante lo CLARAMENTE ajeno al laboratorio. El modelo propone; el sistema exige además que las reglas tampoco vean nada del laboratorio (tema OTHER en todo lo escrito) y que no haya conversación
-  // previa (ningún mensaje en las últimas horas). Ante cualquier duda se responde como siempre.
-  if (plan.silent === true && input.utterances.every((utterance) => utterance.topic === "OTHER") && recent.length === 0) return done({ status: "SILENT", ...planInfo });
+  // SILENCIO ante lo CLARAMENTE ajeno al laboratorio. El modelo propone; el sistema exige además que las reglas tampoco vean nada del laboratorio (tema OTHER en todo lo escrito) y que no haya nada pendiente con el contacto (ni pregunta abierta ni mensaje del paciente sin responder).
+  const lastEntry = recent[recent.length - 1];
+  const hasPendingFlow =
+    lastOffer(recent) !== undefined ||
+    ["ASKED", "NAME_ASKED"].includes(resultsStageOf(recent) ?? "") ||
+    lastEntry?.from === "PATIENT" ||
+    (lastEntry?.from === "ASSISTANT" && /\?/.test(lastEntry.text));
+  if (plan.silent === true && input.utterances.every((utterance) => utterance.topic === "OTHER") && !hasPendingFlow) return done({ status: "SILENT", ...planInfo });
 
   // Convenio o laboratorio aliado: solo una persona lo atiende. Se registra el caso (si la derivación existe y está disponible) y el agente CALLA siempre: no se llama al redactor ni se envía nada.
   if (plan.handoff === "ALLIED_LAB") {
@@ -123,7 +157,11 @@ export async function runAgentTurn(deps: AgentDeps, input: AgentTurnInput): Prom
   // Orientación general (src/agent/clinical-guidance.ts): preparación o valores de referencia sin dato del laboratorio. Reemplaza el «sin datos» del conocimiento (no se le dice al modelo que no lo invente).
   // Pregunta por la preparación y el plan no la buscó: se busca la del laboratorio (lista de estudios) en lo que escribió y, si no nombra el estudio, en los mensajes recientes (p. ej. la cotización anterior).
   const preparationFacts = asksPreparation(patientText) && !tooled.facts.some((fact) => fact.refs.some((ref) => ref.startsWith("preparation:"))) ? await lookUpPreparation(deps.tools, patientText, recent, now) : [];
-  const choiceFacts: Fact[] = choice.removedUnchosen ? [{ id: "option_choice:1", source: "QUOTE_ENGINE", text: "Le mostraste opciones y NO eligió ninguna, así que no se agregó ninguna a su cotización. En una frase pregúntale cuál quiere agregar (puede responder con el número o con el nombre, como le salga). No repitas la lista ni los precios.", refs: [] }] : [];
+  const choiceFacts: Fact[] = choice.removedUnchosen
+    ? [{ id: "option_choice:1", source: "QUOTE_ENGINE", text: "Le mostraste opciones y NO eligió ninguna, así que no se agregó ninguna a su cotización. En una frase pregúntale cuál quiere agregar (puede responder con el número o con el nombre, como le salga). No repitas la lista ni los precios.", refs: [] }]
+    : choice.questionOnly
+      ? [{ id: "option_choice:question", source: "QUOTE_ENGINE", text: "El paciente solo preguntó por esa opción (no pidió agregarla todavía). Responde su consulta con el dato de esa opción y pregúntale si quiere agregarla a su cotización.", refs: [] }]
+      : [];
   const toolFacts = [...tooled.facts, ...preparationFacts, ...choiceFacts];
   const guidance = guidanceFor(patientText, toolFacts);
   const facts = guidance.length > 0 ? [...toolFacts, ...guidanceFacts(guidance)] : toolFacts;
