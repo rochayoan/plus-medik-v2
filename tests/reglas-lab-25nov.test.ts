@@ -243,13 +243,14 @@ describe("27-nov: ionograma sérico y hepatitis B a secas", () => {
     const refs = (await run("ionograma serico")).facts?.find((fact) => fact.text.startsWith("Estudios identificados"))?.refs ?? [];
     expect(refs.map((ref) => all.find((item) => `study:${item.id}` === ref)!.name)).toEqual(["IONOGRAMA 1 (sodio, potasio, cloro)"]);
   });
-  it("«hepatitis B» a secas: no se cotiza; se muestran los marcadores (con el antígeno de superficie) y se pregunta cuál", async () => {
+  // Dueño, 01-dic: ya no se pregunta el marcador (antes, 27-nov, se mostraban todos y se preguntaba cuál). Se cotiza el de base y los otros van como opción.
+  it("«hepatitis B» a secas: se cotiza directo el antígeno de superficie (prueba rápida) y los otros marcadores van como opción", async () => {
     const result = await run("hepatitis b");
-    expect(result.facts?.some((fact) => fact.text.startsWith("Estudios identificados"))).toBe(false);
+    const refs = result.facts?.find((fact) => fact.text.startsWith("Estudios identificados"))?.refs ?? [];
+    expect(refs.map((ref) => all.find((item) => `study:${item.id}` === ref)!.name)).toEqual(["HEPATITIS B ANTIGENO DE SUP. (PRUEBA RAPIDA)"]);
     const blocks = result.blocks!.join(" ");
-    expect(blocks).toContain("HEPATITIS B ANTIGENO DE SUP. (PRUEBA RAPIDA)");
     expect(blocks).toContain("HEPATITIS B ANTICORE TOTAL");
-    expect(result.facts?.some((fact) => fact.text.includes("varios marcadores"))).toBe(true);
+    expect(result.facts?.some((fact) => fact.text.includes("varios marcadores"))).toBe(false);
   });
 });
 

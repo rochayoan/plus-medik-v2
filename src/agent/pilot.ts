@@ -213,7 +213,9 @@ export function createAgentPilot(options: AgentPilotOptions): AgentPilot {
           noteOutcome(decision.status !== "MODEL_ERROR");
           // Claramente ajeno al laboratorio y nada pendiente: no se responde (el turno se cierra sin respuesta, sin caer al modo esencial).
           if (decision.status === "SILENT" && !cancelled) return { body: "", result: "conversation", processingStatus: "COMPLETED", stale: "NEWER_TURN", quality: "ANSWER", quotedStudyIds: [], silent: true };
-          if (decision.status !== "VERIFIED" || !decision.reply || cancelled) return undefined;
+          // Un texto rechazado con la cotización del sistema ya armada trae una respuesta de respaldo (frase fija + cotización): se envía esa, no el modo esencial (01-dic).
+          const usable = decision.status === "VERIFIED" || (decision.status === "REJECTED" && decision.quoted === true);
+          if (!usable || !decision.reply || cancelled) return undefined;
           // El redactor solo saludó («Hola, buenos días.») o preguntó en general qué necesita, sin ningún dato: sale el menú, que ofrece todos los caminos (revisión del 21-nov).
           if (decision.toolRuns.length === 0 && !decision.quoted && !decision.handoffRequested && isUnhelpfulReply(decision.reply)) {
             options.log("agent_menu", { event: "SHOWN", reason: "UNHELPFUL_REPLY" });

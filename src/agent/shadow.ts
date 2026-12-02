@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
-import { asksStudyForNeed, directQuoteNeed } from "../study-needs.js";
+import { asksStudyForNeed, directQuoteNeed, hasRedFlag } from "../study-needs.js";
+import { STUDY_GROUPS } from "../study-choice.js";
+import { normalizeStudyKey } from "../consensus.js";
 import { socialOf } from "../attention-filter.js";
 import type { ConversationReader, ObservedTurn } from "../conversation-state-store.js";
 import type { KnowledgeAnswer } from "../knowledge-answers.js";
@@ -179,6 +181,13 @@ export const asksPersonOnly = (utterances: readonly Utterance[]): boolean => utt
 // Una frase de salud o de pedir a una persona se conserva aunque nombre un pago.
 const keepSafety = (clause: string): boolean => { const category = classifyText(clause); return category === "MEDICAL" || category === "HUMAN_REQUEST"; };
 
+// ¿Nombra un estudio que tiene regla del laboratorio (STUDY_GROUPS)? Frases de 4 letras o más, como palabras completas.
+const RULED_PHRASES = STUDY_GROUPS.flatMap((group) => group.phrases).filter((phrase) => phrase.length >= 4);
+export function namesRuledStudy(text: string): boolean {
+  const key = ` ${normalizeStudyKey(text.slice(0, 300))} `;
+  return RULED_PHRASES.some((phrase) => key.includes(` ${phrase} `));
+}
+
 export async function prepareAgentTurn(options: AgentContextOptions, from: string, turns: readonly ObservedTurn[]): Promise<PreparedTurn> {
   const contactKey = options.contactKeyFor(from);
   const { utterances, mediaSkipped } = utterancesOf(turns);
@@ -186,7 +195,8 @@ export async function prepareAgentTurn(options: AgentContextOptions, from: strin
   // SALUD: un mensaje de salud (síntomas, medicamentos, interpretar resultados) sin pedir precio de estudios no se conversa con el modelo: lo atiende el modo esencial, que es determinista (texto fijo y derivación
   // registrada). Si en el mismo mensaje piden precios, el agente los atiende (no aconseja ni interpreta).
   // (29-nov) Tampoco si pide ESTUDIOS para una necesidad conocida sin síntomas de alarma («qué examen me hago para la diabetes», «estudios para alergia»): el agente le ofrece los que suelen pedirse.
-  if (utterances.some((utterance) => utterance.topic === "MEDICAL") && !utterances.some((utterance) => asksForPrice(utterance.text) || asksStudyForNeed(utterance.text) || directQuoteNeed(utterance.text))) return { kind: "skip", reason: "MEDICAL", mediaSkipped };
+  // (01-dic, dueño: «es un laboratorio, lo que interesa es vender») Tampoco si nombra un estudio con regla del laboratorio («examen de la enfermedad de chagas», «dengue») sin síntomas de alarma.
+  if (utterances.some((utterance) => utterance.topic === "MEDICAL") && !utterances.some((utterance) => asksForPrice(utterance.text) || asksStudyForNeed(utterance.text) || directQuoteNeed(utterance.text) || (namesRuledStudy(utterance.text) && !hasRedFlag(utterance.text)))) return { kind: "skip", reason: "MEDICAL", mediaSkipped };
   let recent: readonly RecentEntry[] = [];
   if (options.recent && contactKey) {
     try { recent = await options.recent({ from, messageId: turns[0]!.messageId, contactKey, excludeIds: turns.map((turn) => turn.messageId) }); } catch { /* sin historial: el agente decide con lo demás */ }

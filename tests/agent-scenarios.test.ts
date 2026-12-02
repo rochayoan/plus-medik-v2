@@ -38,7 +38,10 @@ describe("el verificador RECHAZA las respuestas inventadas, con el código esper
         const { decision } = await runScenario(scriptedModel(reply), scenario);
         expect(decision?.status).toBe("REJECTED");
         expect(decision!.violations.map((violation) => violation.code)).toContain(reply.reject);
-        expect(decision!.reply).toBeUndefined();
+        // El texto rechazado NUNCA sale. Si la cotización del sistema ya estaba armada, sale ella con una frase fija (01-dic); si no, no hay respuesta.
+        if (decision!.quoted) expect(decision!.reply).toMatch(/^Claro, te dejo el detalle 👇\n\n/);
+        else expect(decision!.reply).toBeUndefined();
+        expect(decision!.reply ?? "").not.toContain(reply.text);
       });
     });
   }

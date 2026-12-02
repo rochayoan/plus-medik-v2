@@ -10,7 +10,8 @@ import { ambiguousQuantification, onlyDescriptive, reliesOnDescriptive, sharesId
 import type { CatalogStudy } from "../types.js";
 import { emojiFor, formatBs, turnaroundSuffix } from "../whatsapp-quote.js";
 import type { Fact, ToolCall, ToolContext, ToolDef, ToolErrorCode, ToolRun } from "./contracts.js";
-import { needOf, restOfNeed } from "../study-needs.js";
+import { isOnlyAsking, needOf, restOfNeed } from "../study-needs.js";
+import { isExactCatalogName, isOnlyMethod, truncatedCatalogName, withoutDiseaseWords, withoutSampleSite, withoutUnavailableMethod } from "../mention-cleanup.js";
 import { chooseAmong, knownNamesOf, reviewFuzzy, sampleAsAdjective, typoSuggestions, coreOfMention, allNameWords, namedChoice, namesWord, IG_WORDS, FORM_WORDS, STOP_WORDS, isPanel, hasWord, versionBase, withVersionSiblings, chooseVersions, withJoinedAcronyms, groupOf, plainMention, textDecisionFor } from "../study-choice.js";
 export { chooseVersions, coreOfMention, sampleAsAdjective, withVersionSiblings } from "../study-choice.js";
 
@@ -51,6 +52,21 @@ const NOTE_BY_ERROR: Record<ToolErrorCode, string> = {
 };
 
 // Ejecuta las llamadas pedidas por el plan, de a una y en orden, con tope de cantidad y de tiempo. Nunca lanza: un fallo es un código y el turno sigue. `notes`: una línea por herramienta que no dio datos.
+// Varias llamadas a quote_studies en un turno («¿realizan pcr o elisas para sífilis?» → una por estudio) daban dos cotizaciones con dos totales, o el aviso de la doctora repetido (simulación del
+// 01-dic): se unen en UNA sola llamada, en el lugar de la primera, con todos los estudios y sugerencias. Una entrada que no tiene la forma esperada se deja tal cual (la valida la herramienta).
+export function mergeQuoteCalls(calls: readonly ToolCall[]): ToolCall[] {
+  const quotes = calls.filter((call) => call.tool === "quote_studies");
+  if (quotes.length < 2) return [...calls];
+  const inputs = quotes.map((call) => call.input as { studies?: unknown; guesses?: unknown });
+  if (!inputs.every((input) => input && Array.isArray(input.studies) && (input.guesses === undefined || input.guesses === null || Array.isArray(input.guesses)))) return [...calls];
+  // Dentro de los topes de la herramienta (30 estudios, 10 sugerencias).
+  const studies = inputs.flatMap((input) => input.studies as string[]).slice(0, 30);
+  const guesses = inputs.flatMap((input) => (Array.isArray(input.guesses) ? input.guesses : [])).slice(0, 10);
+  const merged: ToolCall = { ...quotes[0]!, input: { studies, ...(guesses.length > 0 ? { guesses } : {}) } };
+  const first = calls.indexOf(quotes[0]!);
+  return calls.flatMap((call, index) => (index === first ? [merged] : call.tool === "quote_studies" ? [] : [call]));
+}
+
 export async function runToolCalls(
   registry: ToolRegistry,
   calls: readonly ToolCall[],
@@ -64,7 +80,7 @@ export async function runToolCalls(
   const blocks: string[] = [];
   const notes: string[] = [];
   let counter = 0;
-  for (const [index, call] of calls.entries()) {
+  for (const [index, call] of mergeQuoteCalls(calls).entries()) {
     const fail = (error: ToolErrorCode, why?: string): void => {
       runs.push({ tool: call.tool, ok: false, error, ...(why ? { why } : {}), factIds: [] });
       if (error !== "UNKNOWN_TOOL") notes.push(`${call.tool}: ${NOTE_BY_ERROR[error]}`);
@@ -189,10 +205,14 @@ export function quoteStudiesTool(options: { loadCatalog: () => Promise<readonly 
       const written = (input as { studies: string[] }).studies.map((text) => text.trim()).filter((text) => text !== "");
       const guesses = ((input as { guesses?: Array<{ written: string; guess: string }> }).guesses ?? []).filter((item) => item.written.trim() !== "" && item.guess.trim() !== "");
       if (written.length === 0) return { noData: "NOT_QUOTABLE" };
-      const mentions = splitStudyMentions(written.join("\n"), { isKnownName: (name) => known.has(name) || isKnownStudyPhrase(name) });
-      const studies = mentions.length > 0 ? mentions : written.filter((text) => text.length >= 2);
+      // Un nombre que la lista de opciones mostró RECORTADO se reconoce entero, antes de partir por «+» o comas (un panel largo trae «… + HPV + VIH …» en el nombre).
+      const truncatedWhole = written.map((text) => truncatedCatalogName(text, catalog));
+      const splittable = written.filter((_text, index) => !truncatedWhole[index]);
+      const mentions = splittable.length > 0 ? splitStudyMentions(splittable.join("\n"), { isKnownName: (name) => known.has(name) || isKnownStudyPhrase(name) }) : [];
+      const studies = mentions.length > 0 ? mentions : splittable.filter((text) => text.length >= 2);
       const byId = new Map(catalog.map((study) => [study.id, study]));
       const sure = new Map<string, CatalogStudy>();
+      for (const study of truncatedWhole) if (study) sure.set(study.id, study);
       const doubtful = new Map<string, CatalogStudy>();
       const notFound: string[] = [];
       // Cada nombre por separado: así lo dudoso de uno no tapa lo seguro de otro. El motor distingue «un pedido de estudios» de «charla» por el texto: un nombre que no está en el catálogo (o con una errata)
@@ -244,6 +264,8 @@ export function quoteStudiesTool(options: { loadCatalog: () => Promise<readonly 
       };
       const studiesOf = (result: { matched: CatalogStudy[]; groups: string[][] }) => [...result.matched, ...result.groups.flat().map((id) => byId.get(id)).filter((study): study is CatalogStudy => study !== undefined)];
       const queue = [...studies];
+      // Estudio de una frase de la tabla de necesidades: el comienzo exacto de un nombre largo del catálogo (paneles) o la decisión de siempre.
+      const studiesForPhrase = (phrase: string): CatalogStudy[] => { const byStart = truncatedCatalogName(phrase, catalog); return byStart ? [byStart] : textDecisionFor(phrase, catalog).sure; };
       // (dueño, 29-nov) Pidió «X en sangre» y X solo existe en otra muestra (heces, orina…): no se cobra; va como OPCIÓN, fuera del total, con la muestra en la que se hace, y el paciente decide.
       const sampleNotes = new Map<string, string>();
       // Sugerencias complementarias de una necesidad (se muestran todas, no solo las 6 de siempre).
@@ -273,6 +295,20 @@ export function quoteStudiesTool(options: { loadCatalog: () => Promise<readonly 
         try {
         // Sin «en sangre» ni una cuantificación que ese estudio no tiene (study-choice.ts, plainMention).
         const text = plainMention(queue[index]!, catalog);
+        // Solo la pregunta, sin nombrar nada («qué estudios me puedo hacer»): no es un estudio y no va al aviso de la doctora.
+        if (isOnlyAsking(text) || isOnlyMethod(text)) continue;
+        // Nombre que la lista de opciones mostró recortado («… VIH 4ta Genera…»): el estudio que empieza así.
+        const truncated = truncatedCatalogName(text, catalog);
+        if (truncated) {
+          sure.set(truncated.id, truncated);
+          continue;
+        }
+        // «la enfermedad de chagas», «el virus del dengue»: solo lo que nombra (si no es ya una necesidad o un grupo con esas palabras).
+        const disease = withoutDiseaseWords(text);
+        if (disease && !needOf(text) && !groupOf(coreOfMention(text), catalog)) {
+          queue.push(disease);
+          continue;
+        }
         // Nombre de un perfil («transaminasas», «perfil lipídico»): sus estudios, como los cotiza la Dra.
         const group = groupOf(coreOfMention(text), catalog);
         if (group) {
@@ -280,27 +316,39 @@ export function quoteStudiesTool(options: { loadCatalog: () => Promise<readonly 
             if (!group.hideOptions) doubt(text, group.studies.filter((study) => !sure.has(study.id)));
           } else for (const study of group.studies) sure.set(study.id, study);
           if (group.note) groupNotes.add(group.note);
+          // El nombre del grupo es también una NECESIDAD con complementarios («prueba de embarazo»: la rápida y, debajo, la cuantitativa): se suman como opción, fuera del total (dueño, 01-dic).
+          const groupNeed = group.pending ? undefined : needOf(text);
+          const needExtras = (groupNeed?.extra ?? []).flatMap((phrase) => studiesForPhrase(phrase)).filter((study) => !sure.has(study.id));
+          if (groupNeed && needExtras.length > 0) {
+            doubt(groupNeed.name, [...new Map(needExtras.map((study) => [study.id, study])).values()]);
+            needLabels.set(groupNeed.name, groupNeed.name);
+            groupNotes.add(`«${text}»: ya se cotizó directo lo que elige el laboratorio. Debajo van, fuera del total, otras opciones: menciónalas en una frase, sin enumerarlas ni obligarlo a elegir.${groupNeed.note ? ` ${groupNeed.note}` : ""}`);
+          }
           // Depende de un dato que solo tiene el paciente (dueño, 25-nov): se le pide; ninguna opción se cotiza sola.
           if (group.ask) groupNotes.add(`«${text}»: no elijas ni cotices ninguna opción; pídele al paciente este dato con tus palabras, en una o dos frases: ${group.ask}`);
           continue;
         }
         // Una NECESIDAD sin nombre de estudio («nivel de alcohol», «chequeo general», «para la diabetes»): se cotiza directo el estudio que corresponde (src/study-needs.ts) y los complementarios van
         // debajo como sugerencia. Si el texto ya nombra un estudio del catálogo por su nombre, manda ese.
-        const need = needOf(text);
+        // Un nombre exacto del catálogo («sifilis igg», «malaria igm») manda sobre la tabla de necesidades.
+        let need = isExactCatalogName(text, catalog) ? undefined : needOf(text);
         // «glucosa por diabetes»: nombró el estudio; se cotiza lo nombrado, sin la explicación de para qué.
         if (need && namesCatalogStudy(text, need)) {
           queue.push(restOfNeed(text, need));
           continue;
         }
+        // Si el catálogo ya no tiene el estudio principal de la necesidad, la tabla no aplica: decide el catálogo como siempre (no se deja todo como opción).
+        if (need && need.quote.length > 0 && !need.doctor && need.quote.every((phrase) => studiesForPhrase(phrase).length === 0)) need = undefined;
         if (need) {
           // Lo principal se cotiza directo (reglas del laboratorio incluidas); los complementarios van debajo como sugerencia, fuera del total.
           const direct: CatalogStudy[] = [];
-          for (const phrase of need.quote) for (const study of textDecisionFor(phrase, catalog).sure) if (!sure.has(study.id)) { sure.set(study.id, study); direct.push(study); }
+          for (const phrase of need.quote) for (const study of studiesForPhrase(phrase)) if (!sure.has(study.id)) { sure.set(study.id, study); direct.push(study); }
           const extras = new Map<string, CatalogStudy>();
-          for (const phrase of need.extra ?? []) for (const study of textDecisionFor(phrase, catalog).sure) if (!sure.has(study.id)) extras.set(study.id, study);
+          for (const phrase of need.extra ?? []) for (const study of studiesForPhrase(phrase)) if (!sure.has(study.id)) extras.set(study.id, study);
+          // Las opciones van bajo el nombre de la necesidad («Para «prueba de embarazo»»), no bajo la frase entera del paciente («Para «disculpe una consulta hacen pruebas de embarazo»»).
           if (extras.size > 0) {
-            doubt(text, [...extras.values()]);
-            needLabels.set(text, need.name);
+            doubt(need.name, [...extras.values()]);
+            needLabels.set(need.name, need.name);
           }
           if (direct.length > 0 || extras.size > 0) groupNotes.add(`«${text}»: busca estudios para «${need.name}» sin nombrar uno. ${direct.length > 0 ? "Ya se cotizó directo el estudio que corresponde (va en la cotización con su precio): dilo en una frase, sin enumerarlo." : ""}${extras.size > 0 ? " Debajo van, fuera del total, otros que suelen sumarse: menciónalos en una frase como opcionales, sin enumerarlos ni obligarlo a elegir." : ""} No diagnostiques; si quiere, su médico puede indicarle otros.${need.note ? ` ${need.note}` : ""}`);
           if (need.doctor) notFound.push(need.doctor);
@@ -312,6 +360,15 @@ export function quoteStudiesTool(options: { loadCatalog: () => Promise<readonly 
           continue;
         }
         const { matched, groups, unresolved, forms, fuzzy } = resolve(text);
+        // Lo escrito no nombra un estudio seguro: se quitan las palabras que no cambian QUÉ estudio es y se vuelve a intentar. Un método que ese estudio no tiene en el catálogo («hbsag elisa» → la
+        // regla de siempre, la prueba rápida; dueño, 01-dic) o el sitio de la muestra («cultivo micológico de lámina ungueal»).
+        if (groups.length === 0 && matched.every((study) => fuzzy.has(study.name))) {
+          const cleaned = withoutUnavailableMethod(text, catalog) ?? withoutSampleSite(text, catalog);
+          if (cleaned && cleaned !== normalizeStudyKey(text)) {
+            queue.push(cleaned);
+            continue;
+          }
+        }
         // «cualtitativa» puede ser cualitativa o cuantitativa: como no se sabe, cuenta como «sin especificar» y se cotiza la más barata o la que eligió el laboratorio («pcr cualtitativa» → «pcr» → semi).
         if (ambiguousQuantification(text)) {
           const plainer = withoutAmbiguousQuantification(text);
