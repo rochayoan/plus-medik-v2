@@ -166,15 +166,16 @@ export async function runAgentTurn(deps: AgentDeps, input: AgentTurnInput): Prom
 
   // SILENCIO ante lo CLARAMENTE ajeno al laboratorio. El modelo propone; el sistema exige además que las reglas tampoco vean nada del laboratorio (tema OTHER en todo lo escrito) y que no haya nada pendiente con el contacto (ni pregunta abierta ni mensaje del paciente sin responder).
   const lastEntry = recent[recent.length - 1];
+  // Un «gracias» / «ok» del paciente después de la cotización la CIERRA (03-dic): las opciones que quedaron debajo ya no cuentan como algo pendiente, y ese «gracias» no es un mensaje sin responder.
+  const closedByCourtesy = lastEntry?.from === "PATIENT" && isCourtesyOnly(lastEntry.text);
   const hasPendingFlow =
-    lastOffer(recent) !== undefined ||
     ["ASKED", "NAME_ASKED"].includes(resultsStageOf(recent) ?? "") ||
-    lastEntry?.from === "PATIENT" ||
-    (lastEntry?.from === "ASSISTANT" && /\?/.test(lastEntry.text));
+    (!closedByCourtesy &&
+      (lastOffer(recent) !== undefined || lastEntry?.from === "PATIENT" || (lastEntry?.from === "ASSISTANT" && /\?/.test(lastEntry.text))));
   if (plan.silent === true && input.utterances.every((utterance) => utterance.topic === "OTHER") && !hasPendingFlow) return done({ status: "SILENT", ...planInfo });
   // Charla con risa o emojis, sin pregunta ni nada del laboratorio, con la conversación cerrada («No me gusta mi cara 😂», 03-dic): no se contesta aunque el modelo no lo marque.
   // El modelo a veces la deriva («una persona te atenderá»): una broma no ocupa a recepción. Pedir una persona sí se respeta (isSocialChitChat no la cuenta como charla).
-  if (!hasPendingFlow && plan.toolCalls.length === 0 && (!plan.handoff || plan.handoff === "OUT_OF_SCOPE" || plan.handoff === "MEDICAL") && input.utterances.every((utterance) => utterance.topic === "OTHER" && isSocialChitChat(utterance.text))) {
+  if (!hasPendingFlow && plan.toolCalls.length === 0 && plan.handoff !== "ALLIED_LAB" && plan.handoff !== "HOME_VISIT" && input.utterances.every((utterance) => utterance.topic === "OTHER" && isSocialChitChat(utterance.text))) {
     return done({ status: "SILENT", planFallback: "social_chit_chat" });
   }
 

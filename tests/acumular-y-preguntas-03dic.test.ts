@@ -121,6 +121,17 @@ describe("C14: charla con risa o emojis y la conversación cerrada no se contest
     expect(isSocialChitChat("jaja me duele mucho")).toBe(false);
   });
 
+  it("un «gracias» después de una cotización con opciones la cierra: el chiste siguiente no se contesta", async () => {
+    const conOpciones = [
+      "Claro, te dejo el detalle.", "", "🩺 *PlusMedik* · Tu cotización", "🍬 GLUCOSA — Bs 30 (entrega: 2 horas)", "💰 *Total de los estudios cotizados: Bs 30*", "",
+      "➕ *También suelen pedirse*:", "1. 🧪 HEMOGLOBINA GLICOSILADA — Bs 90 (entrega: 1 día)", "¿Agrego alguno? Responde con el número o el nombre."
+    ].join("\n");
+    const recent: RecentEntry[] = [{ from: "PATIENT", text: "cotízame la glucosa" }, { from: "ASSISTANT", text: conOpciones }, { from: "PATIENT", text: "gracias" }];
+    expect((await runAgentTurn(deps(modelo({ plan: false })), { utterances: [{ topic: "OTHER", text: "No me gusta mi cara 😂" }], recent })).status).toBe("SILENT");
+    // Sin el «gracias», las opciones siguen pendientes y se responde.
+    expect((await runAgentTurn(deps(modelo({ plan: false })), { utterances: [{ topic: "OTHER", text: "No me gusta mi cara 😂" }], recent: recent.slice(0, 2) })).status).not.toBe("SILENT");
+  });
+
   it("con algo pendiente (el agente acaba de preguntar), responde", async () => {
     const decision = await runAgentTurn(deps(modelo({ plan: false })), {
       utterances: [{ topic: "OTHER", text: "jajaja no sé 😂" }],
