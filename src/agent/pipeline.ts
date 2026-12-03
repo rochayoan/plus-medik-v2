@@ -78,10 +78,13 @@ const ALLIED_EXPLICIT = /\b(?:laboratorio aliado|tarifa (?:de )?convenio|precio 
 
 // Formatos de derivación de muestras entre laboratorios o tarifas de convenios/aliados (C3): solo una persona lo atiende, el agente calla siempre.
 // Las consultas de médicos o pacientes («Doctora, le voy a enviar la muestra de mi paciente para análisis», «¿Tienen convenio con la Caja Nacional?») SÍ reciben respuesta o derivación normal.
+// Preguntar SI el laboratorio ofrece convenio («¿Hacen precio de convenio para empresas?», «¿tienen tarifa de convenio?») es un posible cliente nuevo, no un aliado pidiendo su tarifa:
+// no se calla (03-dic). La ficha de derivación sigue callando aunque traiga una pregunta.
+const ASKS_IF_OFFERED = /\b(?:hacen|tienen|ofrecen|manejan|dan|hay|existe|existen|trabajan con|se puede|podemos|podria|quisiera saber|como (?:funciona|es|seria))\b/;
 export function isAlliedLabMessage(text: string): boolean {
   const normalized = plain(text.slice(0, 2000));
   if (!normalized) return false;
-  if (ALLIED_EXPLICIT.test(normalized)) return true;
+  if (ALLIED_EXPLICIT.test(normalized) && !ASKS_IF_OFFERED.test(normalized)) return true;
   const structuredHits = ALLIED_STRUCTURED_FIELDS.filter((pattern) => pattern.test(normalized)).length;
   const secondaryHits = ALLIED_SECONDARY_FIELDS.filter((pattern) => pattern.test(normalized)).length;
   if (structuredHits >= 2 && structuredHits + secondaryHits >= 3) return true;

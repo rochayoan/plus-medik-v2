@@ -50,7 +50,11 @@ const EXPANSIONS: ReadonlyArray<readonly [RegExp, string]> = [
   [/\bvih\b/g, "hiv"],
   // «(P. Rápida)» de las recetas y listas de los médicos
   [/\bp rapid(a|o)s?\b/g, "prueba rapid$1"],
-  [/\btbc?\b/g, "tuberculosis"],
+  // «tbc» es siempre tuberculosis. «tb» lo es solo sola o con su clase o método («tb», «la tb IgG», «tb elisa»); delante de otro estudio o palabra es «también» en WhatsApp
+  // («hemograma y tb glucosa», «tb el perfil lipídico», 03-dic) y se quita.
+  [/\btbc\b/g, "tuberculosis"],
+  [/\btb\b(?=\s*$|\s+(?:ig ?[gmae]|elisa|eliza|clia|eclia|pcr|cultivo|quantiferon|rapida|rapido)\b)/g, "tuberculosis"],
+  [/\btb\s+(?:(?:el|la|los|las|un|una|unos|unas)\s+)?(?=\S)/g, ""],
   [/\b(?:vhb|hbv)\b/g, "hepatitis b"],
   [/\b(?:vhc|hcv)\b/g, "hepatitis c"],
   [/\b(?:vha|hav)\b/g, "hepatitis a"]
@@ -166,9 +170,38 @@ export function splitStudyMentions(raw: string, options: MentionOptions = {}): s
     if (classes.length > 0) return classes.map((c) => `${study} ${c}${suffix}`);
     return [`${study}${suffix}`];
   };
+  // Lo último que se agregó y en qué línea: una clase o método en la línea SIGUIENTE completa ese estudio («beta hcg» ⏎ «cuantitativa», «Toxoplasma» ⏎ «IgG»; 03-dic).
+  let lastPushed: string[] = [];
+  let lastStudyLine = -2;
+  let currentLine = -1;
   const pushWithPending = (study: string): void => {
-    for (const item of applyPending(study)) push(item);
+    lastPushed = [];
+    for (const item of applyPending(study)) {
+      const before = out.length;
+      push(item);
+      if (out.length > before) lastPushed.push(item);
+    }
     previous = study;
+    lastStudyLine = currentLine;
+  };
+  // Completa el estudio de la línea anterior con la clase o el método sueltos. Si ya traía una clase («Toxoplasma IgG» ⏎ «IgM»), se agrega la otra sin quitar la primera.
+  const completePrevious = (methods: readonly string[], classes: readonly string[]): boolean => {
+    if (previous === "" || lastStudyLine !== currentLine - 1 || lastPushed.length === 0) return false;
+    const existing = new Set(tokens(previous));
+    const newMethods = methods.filter((method) => !existing.has(method));
+    // IgE suele pedirse sola (IgE total, «zetaina - IgE»): no se pega al estudio anterior.
+    const newClasses = classes.filter((cls) => cls !== "ige" && !existing.has(cls));
+    if (newMethods.length === 0 && newClasses.length === 0) return false;
+    const hadClass = tokens(previous).some((token) => PENDING_CLASS.has(token));
+    const base = hadClass ? headOf(previous) || previous : previous;
+    const suffix = newMethods.length > 0 ? ` ${newMethods.join(" ")}` : "";
+    const items = newClasses.length > 0 ? newClasses.map((cls) => `${base} ${cls}${suffix}`) : [`${previous}${suffix}`];
+    if (!hadClass || newClasses.length === 0) for (const item of lastPushed) { const at = out.indexOf(item); if (at >= 0) out.splice(at, 1); }
+    lastPushed = [];
+    for (const item of items) { const before = out.length; push(item); if (out.length > before) lastPushed.push(item); }
+    previous = items[0]!;
+    lastStudyLine = currentLine;
+    return true;
   };
   // Una línea que es ENTERA un nombre del catálogo no se corta por sus comas («HIV 1,2 AG-AC 4ta GENERACION (Elisa)», los paneles con su lista de patógenos): así llegan los nombres que el
   // paciente eligió de una lista de opciones.
@@ -183,14 +216,17 @@ export function splitStudyMentions(raw: string, options: MentionOptions = {}): s
         idx++;
       }
     }
+    currentLine = idx;
     const whole = nameIn(clean(outer), known);
     if (whole === "" || isGeneric(whole)) continue;
     if (isOnlyMethod(whole)) {
-      for (const token of tokens(whole)) {
-        const norm = token.replace(/^elizas?$/, "elisa");
-        if (PENDING_METHOD.has(norm) && !pendingMethods.includes(norm)) pendingMethods.push(norm);
-        if (PENDING_CLASS.has(norm) && !pendingClasses.includes(norm)) pendingClasses.push(norm);
-      }
+      const words = tokens(whole).map((token) => token.replace(/^elizas?$/, "elisa"));
+      const methods = words.filter((word) => PENDING_METHOD.has(word));
+      const classes = words.filter((word) => PENDING_CLASS.has(word));
+      // Con un estudio justo en la línea anterior, la clase o el método son de ESE estudio. Sin estudio antes, quedan pendientes para el siguiente.
+      if (completePrevious(methods, classes)) continue;
+      for (const norm of methods) if (!pendingMethods.includes(norm)) pendingMethods.push(norm);
+      for (const norm of classes) if (!pendingClasses.includes(norm)) pendingClasses.push(norm);
       continue;
     }
     if (known(whole)) {

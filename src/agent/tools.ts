@@ -415,16 +415,18 @@ export function quoteStudiesTool(options: { loadCatalog: () => Promise<readonly 
         const nothing = matched.length === 0 && groups.length === 0;
         const asksPanel = /\bpanel\b/.test(normalizeStudyKey(text));
         const isPanelStudy = (study: CatalogStudy) => /\bpanel\b/.test(normalizeStudyKey(study.name));
-        // Un panel nunca por parecido si el paciente no pidió un panel (C11).
+        // Un panel nunca por parecido si el paciente no pidió un panel y hay un estudio suelto entre lo parecido (C11). Si lo ÚNICO que existe son paneles («leishmaniasis», «tricomonas»),
+        // se ofrecen como opción: es la forma de venderlo y no dejarlo a la doctora (03-dic: «nunca» a secas los mandaba a la doctora).
+        const withoutPanels = (list: readonly CatalogStudy[]): CatalogStudy[] => (!asksPanel && list.some((study) => !isPanelStudy(study)) ? list.filter((study) => !isPanelStudy(study)) : [...list]);
         const rawHits = forms.flatMap((form) => searchCatalog(form, catalog, { limit: nothing ? SUGGESTION_LIMIT : 3, minScore: nothing ? 0.5 : 0.6 })).sort((a, b) => b.score - a.score).map((hit) => hit.study).filter((study) => !sure.has(study.id) && sharesIdentity(text, study));
-        const hits = !asksPanel ? rawHits.filter((study) => !isPanelStudy(study)) : rawHits;
+        const hits = withoutPanels(rawHits);
         if (hits.length > 0) doubt(text, [...new Map(hits.map((study) => [study.id, study])).values()].slice(0, nothing ? SUGGESTION_LIMIT : 3));
         else if (nothing) {
           // Antes de dejárselo a la doctora: ¿es una errata de algo del catálogo («hgc» → HCG, «lipsaa» → LIPASA)? Y si no, ¿qué cree el modelo que quiso escribir? Las dos son solo SUGERENCIAS.
           // Errata de un nombre con elección del laboratorio («hgc» → «hcg» → la HCG cualitativa): se sugiere esa.
           const typos = typoSuggestions(forms, catalog, sure);
           const rawSuggested = typos.length > 0 ? typos : guessedStudies(text);
-          const suggested = !asksPanel ? rawSuggested.filter((study) => !isPanelStudy(study)) : rawSuggested;
+          const suggested = withoutPanels(rawSuggested);
           if (suggested.length > 0) {
             doubt(text, [...new Map(suggested.map((study) => [study.id, study])).values()].slice(0, SUGGESTION_LIMIT));
             typoLabels.add(text);

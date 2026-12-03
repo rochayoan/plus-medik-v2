@@ -41,9 +41,16 @@ const EXPEDITE = /\b(?:salir|salga|salgan|este|esten|estar|entregar\w*|tenerlo|t
 
 // Pedir que le envíen su resultado/estudio por este medio («envíamelo», «mándamelo», «me lo envía por este medio»): es consulta de resultado propio aunque nombre el estudio y no diga «resultado».
 // No se activa si el paciente está enviando algo («por aquí te paso la orden») o pide datos no clínicos («pásamelo el número de cuenta», «mándame la ubicación»).
-const NON_RESULT_SEND_TARGET = /\b(?:numero de cuenta|cuenta(?: bancaria)?|qr|orden(?: medica)?|receta|ubicacion|direccion|sucursal|horario\w*|precio\w*|costo\w*|cotizacion|catalogo|tarifa\w*)\b/;
+// Pagos (03-dic): «me lo pasas por aquí el número para depositar», «pásame el QR para transferir» piden un dato para pagar, no un resultado.
+const NON_RESULT_SEND_TARGET = /\b(?:numero de cuenta|numero para (?:depositar|transferir|pagar|el deposito|la transferencia)|cuenta(?: bancaria)?|qr|deposit\w*|transferen\w*|transferir|orden(?: medica)?|receta|ubicacion|direccion|sucursal|horario\w*|precio\w*|costo\w*|cotizacion|catalogo|tarifa\w*)\b/;
 const PATIENT_SENDING_TO_LAB = /\b(?:por (?:este medio|whatsapp|aqui|aca)\s+(?:te|le|les)\s+(?:paso|envio|mando)|(?:te|le|les)\s+(?:paso|envio|mando)\s+(?:por (?:este medio|whatsapp|aqui|aca)|la orden|mi orden|el comprobante|la foto))\b/;
-const SEND_OWN_RESULT = /\b(?:envia(?:me)?(?:lo|la|los|las)|manda(?:me)?(?:lo|la|los|las)|(?:me|nos) (?:lo|la|los|las) (?:envia\w*|manda\w*|pasa\w*|entrega\w*))\b|\b(?:el|los|mi|mis) lab(?:oratorio)?s?\b.*\bpor (?:este medio|whatsapp|aqui|aca)\b|\bpor (?:este medio|whatsapp|aqui|aca)\b.*\b(?:envi\w*|mand\w*|entreg\w*|lab(?:oratorio)?)\b/;
+// «el laboratorio» a secas no es SU resultado («¿el laboratorio atiende por aquí?», 03-dic): cuenta «mi/mis lab» o «el lab DE <estudio>» («el lab de helicobacter… por este medio»).
+const OWN_LAB = String.raw`(?:(?:mi|mis) lab(?:oratorio)?s?|(?:el|los) lab(?:oratorio)?s? de \w+)`;
+const SEND_OWN_RESULT = new RegExp(
+  String.raw`\b(?:envia(?:me)?(?:lo|la|los|las)|manda(?:me)?(?:lo|la|los|las)|(?:me|nos) (?:lo|la|los|las) (?:envia\w*|manda\w*|pasa\w*|entrega\w*))\b` +
+    String.raw`|\b${OWN_LAB}\b.*\bpor (?:este medio|whatsapp|aqui|aca)\b` +
+    String.raw`|\bpor (?:este medio|whatsapp|aqui|aca)\b.*\b(?:envi\w*|mand\w*|entreg\w*|${OWN_LAB})\b`
+);
 
 // Se analiza el lote completo. Solo las consultas inequívocas se redirigen.
 // La frase de horario es canónica: jamás se traslada la parte privada de
