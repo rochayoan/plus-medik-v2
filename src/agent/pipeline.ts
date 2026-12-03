@@ -7,7 +7,7 @@ import { describeProviderError } from "../provider-error.js";
 import type { AgentDecision, AgentModel, Capabilities, Fact, HandoffReason, ModelUsage, RecentEntry, Utterance, Violation } from "./contracts.js";
 import { runToolCalls, type ToolRegistry } from "./tools.js";
 import { filterAdministrativeQuoteCalls } from "./intent-guard.js";
-import { applyOptionChoice, keepPreviousQuote, lastOffer } from "./option-choice.js";
+import { addToPreviousQuote, applyOptionChoice, keepPreviousQuote, lastOffer } from "./option-choice.js";
 import { resultsStageOf } from "../results-silence.js";
 import { verifyReply } from "./verify.js";
 import { directQuoteNeed } from "../study-needs.js";
@@ -78,6 +78,19 @@ const ALLIED_EXPLICIT = /\b(?:laboratorio aliado|tarifa (?:de )?convenio|precio 
 
 // Formatos de derivación de muestras entre laboratorios o tarifas de convenios/aliados (C3): solo una persona lo atiende, el agente calla siempre.
 // Las consultas de médicos o pacientes («Doctora, le voy a enviar la muestra de mi paciente para análisis», «¿Tienen convenio con la Caja Nacional?») SÍ reciben respuesta o derivación normal.
+// Charla social: risa o emojis de risa, corta y sin pregunta. Se usa solo con tema OTHER (las reglas no vieron nada del laboratorio) y sin nada pendiente.
+const LAUGH = /\b(?:j[aeiou]){2,}j?\w*|\b(?:k){3,}\b|\bxd+\b|\blol\b/i;
+const LAUGH_EMOJI = /[\u{1F602}\u{1F923}\u{1F605}\u{1F606}\u{1F601}\u{1F60A}\u{1F60B}\u{1F61C}\u{1F61D}\u{1F648}\u{1F92D}\u{1F92A}]/u;
+export function isSocialChitChat(text: string): boolean {
+  const raw = text.trim();
+  if (!raw || raw.includes("?") || raw.includes("¿")) return false;
+  // Pedir una persona, una urgencia o un dolor nunca es charla aunque venga con risa.
+  if (/\b(?:persona|humano|asesor\w*|alguien|hablar|llam\w*|urgen\w*|dolor\w*|duele|sangr\w*|ayuda)\b/.test(plain(raw))) return false;
+  const words = plain(raw).split(/\s+/).filter(Boolean);
+  if (words.length > 10) return false;
+  return LAUGH.test(plain(raw)) || LAUGH_EMOJI.test(raw);
+}
+
 // Preguntar SI el laboratorio ofrece convenio («¿Hacen precio de convenio para empresas?», «¿tienen tarifa de convenio?») es un posible cliente nuevo, no un aliado pidiendo su tarifa:
 // no se calla (03-dic). La ficha de derivación sigue callando aunque traiga una pregunta.
 const ASKS_IF_OFFERED = /\b(?:hacen|tienen|ofrecen|manejan|dan|hay|existe|existen|trabajan con|se puede|podemos|podria|quisiera saber|como (?:funciona|es|seria))\b/;
@@ -143,6 +156,11 @@ export async function runAgentTurn(deps: AgentDeps, input: AgentTurnInput): Prom
   if (choice.picked.length === 0) {
     const again = keepPreviousQuote(plan.toolCalls, input.utterances.map((utterance) => utterance.text).join("\n"), recent, choice.removedUnchosen);
     if (again.changed) plan = { ...plan, toolCalls: again.calls };
+    // «y el de glucosa también», «agrégame la urea»: lo nuevo se suma a la cotización vigente (no depende de que el modelo repita lo anterior).
+    else {
+      const added = addToPreviousQuote(plan.toolCalls, input.utterances.map((utterance) => utterance.text).join("\n"), recent);
+      if (added.changed) plan = { ...plan, toolCalls: added.calls };
+    }
   }
   const planInfo = plan.fallback ? { planFallback: plan.fallback } : {};
 
@@ -154,6 +172,11 @@ export async function runAgentTurn(deps: AgentDeps, input: AgentTurnInput): Prom
     lastEntry?.from === "PATIENT" ||
     (lastEntry?.from === "ASSISTANT" && /\?/.test(lastEntry.text));
   if (plan.silent === true && input.utterances.every((utterance) => utterance.topic === "OTHER") && !hasPendingFlow) return done({ status: "SILENT", ...planInfo });
+  // Charla con risa o emojis, sin pregunta ni nada del laboratorio, con la conversación cerrada («No me gusta mi cara 😂», 03-dic): no se contesta aunque el modelo no lo marque.
+  // El modelo a veces la deriva («una persona te atenderá»): una broma no ocupa a recepción. Pedir una persona sí se respeta (isSocialChitChat no la cuenta como charla).
+  if (!hasPendingFlow && plan.toolCalls.length === 0 && (!plan.handoff || plan.handoff === "OUT_OF_SCOPE" || plan.handoff === "MEDICAL") && input.utterances.every((utterance) => utterance.topic === "OTHER" && isSocialChitChat(utterance.text))) {
+    return done({ status: "SILENT", planFallback: "social_chit_chat" });
+  }
 
   // Convenio o laboratorio aliado: solo una persona lo atiende. Se registra el caso (si la derivación existe y está disponible) y el agente CALLA siempre: no se llama al redactor ni se envía nada.
   if (plan.handoff === "ALLIED_LAB") {
