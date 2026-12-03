@@ -46,3 +46,9 @@ Si cambias algo que afecte a `main` o quieres un «antes» nuevo, créalo así: 
 - Nada de WhatsApp real ni escritura en Supabase (el simulador usa un envío falso y el catálogo solo se lee).
 - No subir `.env`, `analisis-local/` ni conversaciones o datos de pacientes.
 - Al agregar o ajustar una regla, agregar también una prueba de lo que **sí** debe activarla y de lo que **no**, con nombres reales del catálogo.
+
+## Escenarios extra (03-dic)
+
+`scripts/data/flujos/pr96-extra-*.json` son 15 conversaciones más con variantes (errores de tipeo, mayúsculas, audio transcrito, varios mensajes seguidos, médicos, pagos). Su «antes» está en `baseline-main-7bdc148/simulador-extra-antes.json`; se comparan igual con `scripts/comparar-simulador.mjs`. Los resultados del 03-dic están en `resultado-03dic-*.md`.
+
+Fallos que ya existían en `main` y siguen (no son de este PR, son tareas aparte): agregar un estudio a la cotización con «y el de glucosa también» depende de que el modelo repita lo anterior; «y la cuantitativa, ¿sale el mismo día?» muestra el total de las dos; «tengo diabetes, qué estudio me corresponde» no cotiza directo; un mensaje fuera de tema se contesta en lugar de callar.

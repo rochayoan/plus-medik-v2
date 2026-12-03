@@ -1,0 +1,26 @@
+{
+  "id": "pr96-c3-extra-convenio-paciente",
+  "descripcion": "Una pregunta de un paciente sobre convenios debe recibir respuesta y no quedar en silencio",
+  "pasos": [
+    {
+      "paciente": "Buenas, soy paciente. ¿Trabajan con convenio de la Caja Nacional?",
+      "espera": {
+        "contiene": ["convenio"],
+        "no_contiene": ["Para verificar tu resultado"]
+      }
+    },
+    {
+      "paciente": "¿Qué documento tendría que presentar?",
+      "espera": {
+        "contiene": ["/convenio|persona|recepción|información/i"]
+      }
+    },
+    {
+      "paciente": "muchas gracias",
+      "espera": {
+        "camino": "SILENCIO",
+        "sin_respuesta": true
+      }
+    }
+  ]
+}

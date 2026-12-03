@@ -1,0 +1,27 @@
+{
+  "id": "pr96-c4-extra-lote-varios-estudios",
+  "descripcion": "Procesa varios mensajes seguidos como una lista de estudios y agrega otro estudio después",
+  "pasos": [
+    {
+      "lote": ["buenas", "quiero cotizar", "urea y creatinina"],
+      "espera": {
+        "camino": "COTIZA",
+        "cotiza": ["UREA", "CREATININA"]
+      }
+    },
+    {
+      "paciente": "y glucosa también",
+      "espera": {
+        "camino": "COTIZA",
+        "cotiza": ["GLUCOSA"]
+      }
+    },
+    {
+      "paciente": "listo, gracias",
+      "espera": {
+        "camino": "SILENCIO",
+        "sin_respuesta": true
+      }
+    }
+  ]
+}

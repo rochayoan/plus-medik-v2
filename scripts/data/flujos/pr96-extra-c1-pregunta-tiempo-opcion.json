@@ -1,0 +1,29 @@
+{
+  "id": "pr96-c1-extra-pregunta-tiempo-opcion",
+  "descripcion": "Pregunta el tiempo de una opción de embarazo sin agregarla hasta pedirlo explícitamente",
+  "pasos": [
+    {
+      "paciente": "prueba de embarazo",
+      "espera": {
+        "camino": "COTIZA",
+        "cotiza": ["HCG SUB UNIDAD BETA-CUALITATIVA"],
+        "total": 40
+      }
+    },
+    {
+      "paciente": "y la cuantitativa, ¿sale el mismo día?",
+      "espera": {
+        "contiene": ["CUANTITATIVA"],
+        "no_contiene": ["/Total de los estudios cotizados:\\s*Bs\\s*170\\b/"]
+      }
+    },
+    {
+      "paciente": "sí, agrégala también a la prueba rápida",
+      "espera": {
+        "camino": "COTIZA",
+        "cotiza": ["CUANTITATIVA"],
+        "total": 170
+      }
+    }
+  ]
+}

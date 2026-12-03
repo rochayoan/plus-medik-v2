@@ -1,0 +1,30 @@
+{
+  "id": "pr96-c6-extra-tb-tambien",
+  "descripcion": "Interpreta tb como también en una lista y no agrega tuberculosis",
+  "pasos": [
+    {
+      "paciente": "cotízame hemograma",
+      "espera": {
+        "camino": "COTIZA",
+        "cotiza": ["HEMOGRAMA"],
+        "total": 45
+      }
+    },
+    {
+      "paciente": "hemograma y tb glucosa",
+      "espera": {
+        "camino": "COTIZA",
+        "cotiza": ["HEMOGRAMA", "GLUCOSA"],
+        "no_contiene": ["TUBERCULOSIS"],
+        "total": 75
+      }
+    },
+    {
+      "paciente": "tb quería preguntar el horario",
+      "espera": {
+        "contiene": ["24 horas"],
+        "no_contiene": ["TUBERCULOSIS"]
+      }
+    }
+  ]
+}

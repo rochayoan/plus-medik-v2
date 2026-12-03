@@ -1,0 +1,29 @@
+{
+  "id": "pr96-c2-extra-precio-por-medio",
+  "descripcion": "Pedir que envíen un precio por este medio debe cotizar, no abrir resultados",
+  "pasos": [
+    {
+      "paciente": "¿Me puede enviar por aquí el precio del hemograma, porfa?",
+      "espera": {
+        "camino": "COTIZA",
+        "cotiza": ["HEMOGRAMA"],
+        "total": 45
+      }
+    },
+    {
+      "paciente": "y el de glucosa también",
+      "espera": {
+        "camino": "COTIZA",
+        "cotiza": ["GLUCOSA"],
+        "total": 75
+      }
+    },
+    {
+      "paciente": "ok gracias",
+      "espera": {
+        "camino": "SILENCIO",
+        "sin_respuesta": true
+      }
+    }
+  ]
+}

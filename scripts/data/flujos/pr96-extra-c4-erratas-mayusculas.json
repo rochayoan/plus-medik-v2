@@ -1,0 +1,29 @@
+{
+  "id": "pr96-c4-extra-erratas-mayusculas",
+  "descripcion": "Reconoce errores de tipeo en varios estudios escritos en minúsculas",
+  "pasos": [
+    {
+      "paciente": "hemogrma y glucoza xfavor",
+      "espera": {
+        "camino": "COTIZA",
+        "cotiza": ["HEMOGRAMA", "GLUCOSA"],
+        "total": 75
+      }
+    },
+    {
+      "paciente": "y creatinina tambien",
+      "espera": {
+        "camino": "COTIZA",
+        "cotiza": ["CREATININA"],
+        "total": 105
+      }
+    },
+    {
+      "paciente": "GRACIAS",
+      "espera": {
+        "camino": "SILENCIO",
+        "sin_respuesta": true
+      }
+    }
+  ]
+}

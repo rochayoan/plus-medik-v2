@@ -1,0 +1,4796 @@
+{
+  "fecha": "2026-12-03",
+  "modelo": "gpt-4.1-mini",
+  "catalogoEstudios": 545,
+  "seguridad": {
+    "envioWhatsApp": false,
+    "escrituraSupabase": false,
+    "auditoria": "en memoria",
+    "crm": "simulado"
+  },
+  "resumen": [
+    {
+      "id": "pr96-c1-extra-eleccion-con-total",
+      "attempts": 1,
+      "passed": true,
+      "intermittent": false,
+      "stableFailure": false,
+      "calls": 4,
+      "inputTokens": 11080,
+      "outputTokens": 261
+    },
+    {
+      "id": "pr96-c1-extra-pregunta-tiempo-opcion",
+      "attempts": 3,
+      "passed": false,
+      "intermittent": false,
+      "stableFailure": true,
+      "calls": 15,
+      "inputTokens": 39222,
+      "outputTokens": 725
+    },
+    {
+      "id": "pr96-c2-extra-orden-no-resultado",
+      "attempts": 1,
+      "passed": true,
+      "intermittent": false,
+      "stableFailure": false,
+      "calls": 4,
+      "inputTokens": 8891,
+      "outputTokens": 134
+    },
+    {
+      "id": "pr96-c2-extra-pago-no-resultado",
+      "attempts": 1,
+      "passed": true,
+      "intermittent": false,
+      "stableFailure": false,
+      "calls": 6,
+      "inputTokens": 13205,
+      "outputTokens": 155
+    },
+    {
+      "id": "pr96-c2-extra-precio-por-medio",
+      "attempts": 3,
+      "passed": false,
+      "intermittent": false,
+      "stableFailure": true,
+      "calls": 12,
+      "inputTokens": 27331,
+      "outputTokens": 408
+    },
+    {
+      "id": "pr96-c3-extra-convenio-paciente",
+      "attempts": 1,
+      "passed": true,
+      "intermittent": false,
+      "stableFailure": false,
+      "calls": 4,
+      "inputTokens": 8824,
+      "outputTokens": 125
+    },
+    {
+      "id": "pr96-c3-extra-medico-cotiza",
+      "attempts": 1,
+      "passed": true,
+      "intermittent": false,
+      "stableFailure": false,
+      "calls": 4,
+      "inputTokens": 9260,
+      "outputTokens": 128
+    },
+    {
+      "id": "pr96-c4-extra-clase-linea-siguiente",
+      "attempts": 1,
+      "passed": true,
+      "intermittent": false,
+      "stableFailure": false,
+      "calls": 4,
+      "inputTokens": 9446,
+      "outputTokens": 148
+    },
+    {
+      "id": "pr96-c4-extra-erratas-mayusculas",
+      "attempts": 1,
+      "passed": true,
+      "intermittent": false,
+      "stableFailure": false,
+      "calls": 4,
+      "inputTokens": 9140,
+      "outputTokens": 175
+    },
+    {
+      "id": "pr96-c4-extra-lote-varios-estudios",
+      "attempts": 1,
+      "passed": true,
+      "intermittent": false,
+      "stableFailure": false,
+      "calls": 4,
+      "inputTokens": 9217,
+      "outputTokens": 140
+    },
+    {
+      "id": "pr96-c4-extra-todo-mayusculas",
+      "attempts": 1,
+      "passed": true,
+      "intermittent": false,
+      "stableFailure": false,
+      "calls": 4,
+      "inputTokens": 9320,
+      "outputTokens": 140
+    },
+    {
+      "id": "pr96-c4-extra-toxo-igg-linea-siguiente",
+      "attempts": 3,
+      "passed": false,
+      "intermittent": false,
+      "stableFailure": true,
+      "calls": 13,
+      "inputTokens": 30785,
+      "outputTokens": 404
+    },
+    {
+      "id": "pr96-c6-extra-tb-tambien",
+      "attempts": 1,
+      "passed": true,
+      "intermittent": false,
+      "stableFailure": false,
+      "calls": 6,
+      "inputTokens": 13883,
+      "outputTokens": 245
+    },
+    {
+      "id": "pr96-c9-extra-audio-preparacion",
+      "attempts": 1,
+      "passed": true,
+      "intermittent": false,
+      "stableFailure": false,
+      "calls": 4,
+      "inputTokens": 9132,
+      "outputTokens": 182
+    },
+    {
+      "id": "pr96-c9-extra-preparacion-curva",
+      "attempts": 1,
+      "passed": true,
+      "intermittent": false,
+      "stableFailure": false,
+      "calls": 4,
+      "inputTokens": 9448,
+      "outputTokens": 211
+    }
+  ],
+  "corridas": [
+    {
+      "id": "pr96-c1-extra-eleccion-con-total",
+      "descripcion": "Elige explícitamente la opción cuantitativa y pide el total con la rápida",
+      "intento": 1,
+      "modelUsed": true,
+      "apiUsage": {
+        "inputTokens": 11080,
+        "outputTokens": 261,
+        "calls": 4
+      },
+      "steps": [
+        {
+          "indice": 1,
+          "entrada": "prueba de embarazo, por favor",
+          "respuesta": "Claro, te dejo el precio de la prueba rápida de embarazo, que demora media hora. Como alternativa, hay la cuantitativa que mide la cantidad de hormona. Abajo está toda la info con precios. ¿Quieres que te cotice la otra también?\n\n🤰 HCG SUB UNIDAD BETA-CUALITATIVA (HCG) — Bs 40 (entrega: 30 minutos)\n💰 *Total de los estudios cotizados: Bs 40*\n\n➕ *También suelen pedirse* (opcionales, no están sumados en el total):\n*Para «prueba de embarazo»:*\n1. 🤰 BETA HCG-CUANTITATIVA (FIA Fluorescencia) — Bs 130 (entrega: 1 hora)\nSi quieres agregar alguno, dime el número o el nombre.",
+          "camino": "COTIZA",
+          "herramientas": [
+            "quote_studies"
+          ],
+          "latenciaMs": 1913,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "camino": "COTIZA",
+            "total": 40
+          }
+        },
+        {
+          "indice": 2,
+          "entrada": "La cuantitativa también, ¿cuánto sale todo?",
+          "respuesta": "Claro, te cotizo los dos juntos: la prueba rápida y la cuantitativa. Abajo tienes el detalle con los tiempos de entrega. ¿Quieres que te reserve ya?\n\n🤰 HCG SUB UNIDAD BETA-CUALITATIVA (HCG) — Bs 40 (entrega: 30 minutos)\n🤰 BETA HCG-CUANTITATIVA (FIA Fluorescencia) — Bs 130 (entrega: 1 hora)\n💰 *Total de los estudios cotizados: Bs 170*",
+          "camino": "COTIZA",
+          "herramientas": [
+            "quote_studies"
+          ],
+          "latenciaMs": 7135,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "camino": "COTIZA",
+            "cotiza": [
+              "CUANTITATIVA"
+            ],
+            "total": 170
+          }
+        },
+        {
+          "indice": 3,
+          "entrada": "gracias",
+          "respuesta": "(sin respuesta)",
+          "camino": "SILENCIO",
+          "herramientas": [],
+          "latenciaMs": 15,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "camino": "SILENCIO",
+            "sin_respuesta": true
+          }
+        }
+      ],
+      "crm": [],
+      "logs": [
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "VERIFIED",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [
+              {
+                "tool": "quote_studies",
+                "ok": true
+              }
+            ],
+            "violations": [],
+            "replyChars": 656,
+            "replyHash": "7bcfb9c6",
+            "withQuote": true,
+            "usage": {
+              "inputTokens": 2982,
+              "outputTokens": 53,
+              "reasoningTokens": 0,
+              "calls": 1
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c1-extra-eleccion-con-total-1-1",
+            "phone": "591****0001",
+            "result": "quoted"
+          }
+        },
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "VERIFIED",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [
+              {
+                "tool": "quote_studies",
+                "ok": true
+              }
+            ],
+            "violations": [],
+            "repairs": 1,
+            "firstViolations": [
+              "PRICE_OUTSIDE_QUOTE",
+              "UNGROUNDED_FIGURE"
+            ],
+            "replyChars": 416,
+            "replyHash": "7fb88537",
+            "withQuote": true,
+            "usage": {
+              "inputTokens": 8098,
+              "outputTokens": 208,
+              "reasoningTokens": 0,
+              "calls": 3
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c1-extra-eleccion-con-total-1-2",
+            "phone": "591****0001",
+            "result": "quoted"
+          }
+        },
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "SILENT",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [],
+            "violations": [],
+            "planFallback": "courtesy_only",
+            "usage": {
+              "inputTokens": 0,
+              "outputTokens": 0,
+              "reasoningTokens": 0,
+              "calls": 0
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        }
+      ],
+      "history": [
+        {
+          "from": "PATIENT",
+          "text": "prueba de embarazo, por favor",
+          "at": "2026-12-03T21:41:53.614Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "Claro, te dejo el precio de la prueba rápida de embarazo, que demora media hora. Como alternativa, hay la cuantitativa que mide la cantidad de hormona. Abajo está toda la info con precios. ¿Quieres que te cotice la otra también?\n\n🤰 HCG SUB UNIDAD BETA-CUALITATIVA (HCG) — Bs 40 (entrega: 30 minutos)\n💰 *Total de los estudios cotizados: Bs 40*\n\n➕ *También suelen pedirse* (opcionales, no están sumados en el total):\n*Para «prueba de embarazo»:*\n1. 🤰 BETA HCG-CUANTITATIVA (FIA Fluorescencia) — Bs 130 (entrega: 1 hora)\nSi quieres agregar alguno, dime el número o el nombre.",
+          "at": "2026-12-03T21:41:53.614Z"
+        },
+        {
+          "from": "PATIENT",
+          "text": "La cuantitativa también, ¿cuánto sale todo?",
+          "at": "2026-12-03T21:41:54.614Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "Claro, te cotizo los dos juntos: la prueba rápida y la cuantitativa. Abajo tienes el detalle con los tiempos de entrega. ¿Quieres que te reserve ya?\n\n🤰 HCG SUB UNIDAD BETA-CUALITATIVA (HCG) — Bs 40 (entrega: 30 minutos)\n🤰 BETA HCG-CUANTITATIVA (FIA Fluorescencia) — Bs 130 (entrega: 1 hora)\n💰 *Total de los estudios cotizados: Bs 170*",
+          "at": "2026-12-03T21:41:54.614Z"
+        },
+        {
+          "from": "PATIENT",
+          "text": "gracias",
+          "at": "2026-12-03T21:41:55.614Z"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "pr96-c1-extra-pregunta-tiempo-opcion",
+      "descripcion": "Pregunta el tiempo de una opción de embarazo sin agregarla hasta pedirlo explícitamente",
+      "intento": 1,
+      "modelUsed": true,
+      "apiUsage": {
+        "inputTokens": 13015,
+        "outputTokens": 233,
+        "calls": 5
+      },
+      "steps": [
+        {
+          "indice": 1,
+          "entrada": "prueba de embarazo",
+          "respuesta": "Claro, te dejo el precio de la prueba rápida de embarazo HCG sub unidad beta-cuantiativa, que está lista en 30 minutos. Como opción diferente tienes la beta HCG cuantitativa que mide la cantidad de la hormona. Aquí abajo está el detalle.\n\n🤰 HCG SUB UNIDAD BETA-CUALITATIVA (HCG) — Bs 40 (entrega: 30 minutos)\n💰 *Total de los estudios cotizados: Bs 40*\n\n➕ *También suelen pedirse* (opcionales, no están sumados en el total):\n*Para «prueba de embarazo»:*\n1. 🤰 BETA HCG-CUANTITATIVA (FIA Fluorescencia) — Bs 130 (entrega: 1 hora)\nSi quieres agregar alguno, dime el número o el nombre.",
+          "camino": "COTIZA",
+          "herramientas": [
+            "quote_studies"
+          ],
+          "latenciaMs": 1816,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "camino": "COTIZA",
+            "cotiza": [
+              "HCG SUB UNIDAD BETA-CUALITATIVA"
+            ],
+            "total": 40
+          }
+        },
+        {
+          "indice": 2,
+          "entrada": "y la cuantitativa, ¿sale el mismo día?",
+          "respuesta": "La cuantitativa está lista en una hora el mismo día, como ves abajo.\n\n🤰 HCG SUB UNIDAD BETA-CUALITATIVA (HCG) — Bs 40 (entrega: 30 minutos)\n🤰 BETA HCG-CUANTITATIVA (FIA Fluorescencia) — Bs 130 (entrega: 1 hora)\n💰 *Total de los estudios cotizados: Bs 170*",
+          "camino": "COTIZA",
+          "herramientas": [
+            "quote_studies"
+          ],
+          "latenciaMs": 2558,
+          "estado": "FALLÓ",
+          "errores": [
+            "Contiene texto prohibido \"/Total de los estudios cotizados:\\s*Bs\\s*170\\b/\"."
+          ],
+          "espera": {
+            "contiene": [
+              "CUANTITATIVA"
+            ],
+            "no_contiene": [
+              "/Total de los estudios cotizados:\\s*Bs\\s*170\\b/"
+            ]
+          }
+        },
+        {
+          "indice": 3,
+          "entrada": "sí, agrégala también a la prueba rápida",
+          "respuesta": "Perfecto, ya agregué la cuantitativa a la prueba rápida, ambas te quedan listas el mismo día. Abajo tienes la cotización con detalle y precios.\n\n🤰 HCG SUB UNIDAD BETA-CUALITATIVA (HCG) — Bs 40 (entrega: 30 minutos)\n🤰 BETA HCG-CUANTITATIVA (FIA Fluorescencia) — Bs 130 (entrega: 1 hora)\n💰 *Total de los estudios cotizados: Bs 170*",
+          "camino": "COTIZA",
+          "herramientas": [
+            "quote_studies"
+          ],
+          "latenciaMs": 3012,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "camino": "COTIZA",
+            "cotiza": [
+              "CUANTITATIVA"
+            ],
+            "total": 170
+          }
+        }
+      ],
+      "crm": [],
+      "logs": [
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "VERIFIED",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [
+              {
+                "tool": "quote_studies",
+                "ok": true
+              }
+            ],
+            "violations": [],
+            "replyChars": 665,
+            "replyHash": "75574a9a",
+            "withQuote": true,
+            "usage": {
+              "inputTokens": 2979,
+              "outputTokens": 55,
+              "reasoningTokens": 0,
+              "calls": 1
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c1-extra-pregunta-tiempo-opcion-1-1",
+            "phone": "591****0001",
+            "result": "quoted"
+          }
+        },
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "VERIFIED",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [
+              {
+                "tool": "quote_studies",
+                "ok": true
+              }
+            ],
+            "violations": [],
+            "replyChars": 336,
+            "replyHash": "26bc55b7",
+            "withQuote": true,
+            "usage": {
+              "inputTokens": 4900,
+              "outputTokens": 72,
+              "reasoningTokens": 0,
+              "calls": 2
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c1-extra-pregunta-tiempo-opcion-1-2",
+            "phone": "591****0001",
+            "result": "quoted"
+          }
+        },
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "VERIFIED",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [
+              {
+                "tool": "quote_studies",
+                "ok": true
+              }
+            ],
+            "violations": [],
+            "replyChars": 411,
+            "replyHash": "c5b85d88",
+            "withQuote": true,
+            "usage": {
+              "inputTokens": 5136,
+              "outputTokens": 106,
+              "reasoningTokens": 0,
+              "calls": 2
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c1-extra-pregunta-tiempo-opcion-1-3",
+            "phone": "591****0001",
+            "result": "quoted"
+          }
+        }
+      ],
+      "history": [
+        {
+          "from": "PATIENT",
+          "text": "prueba de embarazo",
+          "at": "2026-12-03T21:42:02.685Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "Claro, te dejo el precio de la prueba rápida de embarazo HCG sub unidad beta-cuantiativa, que está lista en 30 minutos. Como opción diferente tienes la beta HCG cuantitativa que mide la cantidad de la hormona. Aquí abajo está el detalle.\n\n🤰 HCG SUB UNIDAD BETA-CUALITATIVA (HCG) — Bs 40 (entrega: 30 minutos)\n💰 *Total de los estudios cotizados: Bs 40*\n\n➕ *También suelen pedirse* (opcionales, no están sumados en el total):\n*Para «prueba de embarazo»:*\n1. 🤰 BETA HCG-CUANTITATIVA (FIA Fluorescencia) — Bs 130 (entrega: 1 hora)\nSi quieres agregar alguno, dime el número o el nombre.",
+          "at": "2026-12-03T21:42:02.685Z"
+        },
+        {
+          "from": "PATIENT",
+          "text": "y la cuantitativa, ¿sale el mismo día?",
+          "at": "2026-12-03T21:42:03.685Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "La cuantitativa está lista en una hora el mismo día, como ves abajo.\n\n🤰 HCG SUB UNIDAD BETA-CUALITATIVA (HCG) — Bs 40 (entrega: 30 minutos)\n🤰 BETA HCG-CUANTITATIVA (FIA Fluorescencia) — Bs 130 (entrega: 1 hora)\n💰 *Total de los estudios cotizados: Bs 170*",
+          "at": "2026-12-03T21:42:03.685Z"
+        },
+        {
+          "from": "PATIENT",
+          "text": "sí, agrégala también a la prueba rápida",
+          "at": "2026-12-03T21:42:04.685Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "Perfecto, ya agregué la cuantitativa a la prueba rápida, ambas te quedan listas el mismo día. Abajo tienes la cotización con detalle y precios.\n\n🤰 HCG SUB UNIDAD BETA-CUALITATIVA (HCG) — Bs 40 (entrega: 30 minutos)\n🤰 BETA HCG-CUANTITATIVA (FIA Fluorescencia) — Bs 130 (entrega: 1 hora)\n💰 *Total de los estudios cotizados: Bs 170*",
+          "at": "2026-12-03T21:42:04.685Z"
+        }
+      ],
+      "passed": false
+    },
+    {
+      "id": "pr96-c1-extra-pregunta-tiempo-opcion",
+      "descripcion": "Pregunta el tiempo de una opción de embarazo sin agregarla hasta pedirlo explícitamente",
+      "intento": 2,
+      "modelUsed": true,
+      "apiUsage": {
+        "inputTokens": 13051,
+        "outputTokens": 250,
+        "calls": 5
+      },
+      "steps": [
+        {
+          "indice": 1,
+          "entrada": "prueba de embarazo",
+          "respuesta": "Claro, te dejo el precio de la prueba rápida de embarazo: HCG Sub Unidad Beta-Cualitativa. También está la opción de la Beta HCG Cuantitativa, que mide la cantidad de la hormona, como alternativa. El resultado de la prueba rápida demora unos 30 minutos, está abajo.\n\n🤰 HCG SUB UNIDAD BETA-CUALITATIVA (HCG) — Bs 40 (entrega: 30 minutos)\n💰 *Total de los estudios cotizados: Bs 40*\n\n➕ *También suelen pedirse* (opcionales, no están sumados en el total):\n*Para «prueba de embarazo»:*\n1. 🤰 BETA HCG-CUANTITATIVA (FIA Fluorescencia) — Bs 130 (entrega: 1 hora)\nSi quieres agregar alguno, dime el número o el nombre.",
+          "camino": "COTIZA",
+          "herramientas": [
+            "quote_studies"
+          ],
+          "latenciaMs": 1700,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "camino": "COTIZA",
+            "cotiza": [
+              "HCG SUB UNIDAD BETA-CUALITATIVA"
+            ],
+            "total": 40
+          }
+        },
+        {
+          "indice": 2,
+          "entrada": "y la cuantitativa, ¿sale el mismo día?",
+          "respuesta": "Sí, la cuantitativa sale el mismo día, en aproximadamente 1 hora.\n\n🤰 HCG SUB UNIDAD BETA-CUALITATIVA (HCG) — Bs 40 (entrega: 30 minutos)\n🤰 BETA HCG-CUANTITATIVA (FIA Fluorescencia) — Bs 130 (entrega: 1 hora)\n💰 *Total de los estudios cotizados: Bs 170*",
+          "camino": "COTIZA",
+          "herramientas": [
+            "quote_studies"
+          ],
+          "latenciaMs": 2862,
+          "estado": "FALLÓ",
+          "errores": [
+            "Contiene texto prohibido \"/Total de los estudios cotizados:\\s*Bs\\s*170\\b/\"."
+          ],
+          "espera": {
+            "contiene": [
+              "CUANTITATIVA"
+            ],
+            "no_contiene": [
+              "/Total de los estudios cotizados:\\s*Bs\\s*170\\b/"
+            ]
+          }
+        },
+        {
+          "indice": 3,
+          "entrada": "sí, agrégala también a la prueba rápida",
+          "respuesta": "Listo, quedó agregada la Beta HCG Cuantitativa junto con la prueba rápida de embarazo. Ten en cuenta los tiempos de entrega que te di antes. Aquí tienes la cotización completa abajo.\n\n🤰 HCG SUB UNIDAD BETA-CUALITATIVA (HCG) — Bs 40 (entrega: 30 minutos)\n🤰 BETA HCG-CUANTITATIVA (FIA Fluorescencia) — Bs 130 (entrega: 1 hora)\n💰 *Total de los estudios cotizados: Bs 170*",
+          "camino": "COTIZA",
+          "herramientas": [
+            "quote_studies"
+          ],
+          "latenciaMs": 3586,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "camino": "COTIZA",
+            "cotiza": [
+              "CUANTITATIVA"
+            ],
+            "total": 170
+          }
+        }
+      ],
+      "crm": [],
+      "logs": [
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "VERIFIED",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [
+              {
+                "tool": "quote_studies",
+                "ok": true
+              }
+            ],
+            "violations": [],
+            "replyChars": 693,
+            "replyHash": "1fc9f53d",
+            "withQuote": true,
+            "usage": {
+              "inputTokens": 2979,
+              "outputTokens": 64,
+              "reasoningTokens": 0,
+              "calls": 1
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c1-extra-pregunta-tiempo-opcion-2-1",
+            "phone": "591****0001",
+            "result": "quoted"
+          }
+        },
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "VERIFIED",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [
+              {
+                "tool": "quote_studies",
+                "ok": true
+              }
+            ],
+            "violations": [],
+            "replyChars": 333,
+            "replyHash": "a64fc409",
+            "withQuote": true,
+            "usage": {
+              "inputTokens": 4918,
+              "outputTokens": 72,
+              "reasoningTokens": 0,
+              "calls": 2
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c1-extra-pregunta-tiempo-opcion-2-2",
+            "phone": "591****0001",
+            "result": "quoted"
+          }
+        },
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "VERIFIED",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [
+              {
+                "tool": "quote_studies",
+                "ok": true
+              }
+            ],
+            "violations": [],
+            "replyChars": 450,
+            "replyHash": "2a86c87a",
+            "withQuote": true,
+            "usage": {
+              "inputTokens": 5154,
+              "outputTokens": 114,
+              "reasoningTokens": 0,
+              "calls": 2
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c1-extra-pregunta-tiempo-opcion-2-3",
+            "phone": "591****0001",
+            "result": "quoted"
+          }
+        }
+      ],
+      "history": [
+        {
+          "from": "PATIENT",
+          "text": "prueba de embarazo",
+          "at": "2026-12-03T21:42:10.073Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "Claro, te dejo el precio de la prueba rápida de embarazo: HCG Sub Unidad Beta-Cualitativa. También está la opción de la Beta HCG Cuantitativa, que mide la cantidad de la hormona, como alternativa. El resultado de la prueba rápida demora unos 30 minutos, está abajo.\n\n🤰 HCG SUB UNIDAD BETA-CUALITATIVA (HCG) — Bs 40 (entrega: 30 minutos)\n💰 *Total de los estudios cotizados: Bs 40*\n\n➕ *También suelen pedirse* (opcionales, no están sumados en el total):\n*Para «prueba de embarazo»:*\n1. 🤰 BETA HCG-CUANTITATIVA (FIA Fluorescencia) — Bs 130 (entrega: 1 hora)\nSi quieres agregar alguno, dime el número o el nombre.",
+          "at": "2026-12-03T21:42:10.073Z"
+        },
+        {
+          "from": "PATIENT",
+          "text": "y la cuantitativa, ¿sale el mismo día?",
+          "at": "2026-12-03T21:42:11.073Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "Sí, la cuantitativa sale el mismo día, en aproximadamente 1 hora.\n\n🤰 HCG SUB UNIDAD BETA-CUALITATIVA (HCG) — Bs 40 (entrega: 30 minutos)\n🤰 BETA HCG-CUANTITATIVA (FIA Fluorescencia) — Bs 130 (entrega: 1 hora)\n💰 *Total de los estudios cotizados: Bs 170*",
+          "at": "2026-12-03T21:42:11.073Z"
+        },
+        {
+          "from": "PATIENT",
+          "text": "sí, agrégala también a la prueba rápida",
+          "at": "2026-12-03T21:42:12.073Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "Listo, quedó agregada la Beta HCG Cuantitativa junto con la prueba rápida de embarazo. Ten en cuenta los tiempos de entrega que te di antes. Aquí tienes la cotización completa abajo.\n\n🤰 HCG SUB UNIDAD BETA-CUALITATIVA (HCG) — Bs 40 (entrega: 30 minutos)\n🤰 BETA HCG-CUANTITATIVA (FIA Fluorescencia) — Bs 130 (entrega: 1 hora)\n💰 *Total de los estudios cotizados: Bs 170*",
+          "at": "2026-12-03T21:42:12.073Z"
+        }
+      ],
+      "passed": false
+    },
+    {
+      "id": "pr96-c1-extra-pregunta-tiempo-opcion",
+      "descripcion": "Pregunta el tiempo de una opción de embarazo sin agregarla hasta pedirlo explícitamente",
+      "intento": 3,
+      "modelUsed": true,
+      "apiUsage": {
+        "inputTokens": 13156,
+        "outputTokens": 242,
+        "calls": 5
+      },
+      "steps": [
+        {
+          "indice": 1,
+          "entrada": "prueba de embarazo",
+          "respuesta": "Claro, te dejo el precio de la prueba rápida de embarazo HCG cualitativa, que demora alrededor de 30 minutos; también está la versión cuantitativa que mide la cantidad de hormona, como alternativa. El detalle está abajo. ¿Quieres cotizar alguna?\n\n🤰 HCG SUB UNIDAD BETA-CUALITATIVA (HCG) — Bs 40 (entrega: 30 minutos)\n💰 *Total de los estudios cotizados: Bs 40*\n\n➕ *También suelen pedirse* (opcionales, no están sumados en el total):\n*Para «prueba de embarazo»:*\n1. 🤰 BETA HCG-CUANTITATIVA (FIA Fluorescencia) — Bs 130 (entrega: 1 hora)\nSi quieres agregar alguno, dime el número o el nombre.",
+          "camino": "COTIZA",
+          "herramientas": [
+            "quote_studies"
+          ],
+          "latenciaMs": 1848,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "camino": "COTIZA",
+            "cotiza": [
+              "HCG SUB UNIDAD BETA-CUALITATIVA"
+            ],
+            "total": 40
+          }
+        },
+        {
+          "indice": 2,
+          "entrada": "y la cuantitativa, ¿sale el mismo día?",
+          "respuesta": "La cuantitativa sale el mismo día, en aproximadamente una hora. Aquí tienes el detalle y precios abajo.\n\n🤰 HCG SUB UNIDAD BETA-CUALITATIVA (HCG) — Bs 40 (entrega: 30 minutos)\n🤰 BETA HCG-CUANTITATIVA (FIA Fluorescencia) — Bs 130 (entrega: 1 hora)\n💰 *Total de los estudios cotizados: Bs 170*",
+          "camino": "COTIZA",
+          "herramientas": [
+            "quote_studies"
+          ],
+          "latenciaMs": 4708,
+          "estado": "FALLÓ",
+          "errores": [
+            "Contiene texto prohibido \"/Total de los estudios cotizados:\\s*Bs\\s*170\\b/\"."
+          ],
+          "espera": {
+            "contiene": [
+              "CUANTITATIVA"
+            ],
+            "no_contiene": [
+              "/Total de los estudios cotizados:\\s*Bs\\s*170\\b/"
+            ]
+          }
+        },
+        {
+          "indice": 3,
+          "entrada": "sí, agrégala también a la prueba rápida",
+          "respuesta": "Perfecto, ya agregué la cuantitativa junto con la prueba rápida. El detalle y precios están abajo para que los veas. ¿Quieres que te ayude con otra cosa?\n\n🤰 HCG SUB UNIDAD BETA-CUALITATIVA (HCG) — Bs 40 (entrega: 30 minutos)\n🤰 BETA HCG-CUANTITATIVA (FIA Fluorescencia) — Bs 130 (entrega: 1 hora)\n💰 *Total de los estudios cotizados: Bs 170*",
+          "camino": "COTIZA",
+          "herramientas": [
+            "quote_studies"
+          ],
+          "latenciaMs": 4711,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "camino": "COTIZA",
+            "cotiza": [
+              "CUANTITATIVA"
+            ],
+            "total": 170
+          }
+        }
+      ],
+      "crm": [],
+      "logs": [
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "VERIFIED",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [
+              {
+                "tool": "quote_studies",
+                "ok": true
+              }
+            ],
+            "violations": [],
+            "replyChars": 673,
+            "replyHash": "d2fa6f89",
+            "withQuote": true,
+            "usage": {
+              "inputTokens": 2979,
+              "outputTokens": 55,
+              "reasoningTokens": 0,
+              "calls": 1
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c1-extra-pregunta-tiempo-opcion-3-1",
+            "phone": "591****0001",
+            "result": "quoted"
+          }
+        },
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "VERIFIED",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [
+              {
+                "tool": "quote_studies",
+                "ok": true
+              }
+            ],
+            "violations": [],
+            "replyChars": 371,
+            "replyHash": "c6725bd8",
+            "withQuote": true,
+            "usage": {
+              "inputTokens": 4957,
+              "outputTokens": 77,
+              "reasoningTokens": 0,
+              "calls": 2
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c1-extra-pregunta-tiempo-opcion-3-2",
+            "phone": "591****0001",
+            "result": "quoted"
+          }
+        },
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "VERIFIED",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [
+              {
+                "tool": "quote_studies",
+                "ok": true
+              }
+            ],
+            "violations": [],
+            "replyChars": 421,
+            "replyHash": "c706eeb5",
+            "withQuote": true,
+            "usage": {
+              "inputTokens": 5220,
+              "outputTokens": 110,
+              "reasoningTokens": 0,
+              "calls": 2
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c1-extra-pregunta-tiempo-opcion-3-3",
+            "phone": "591****0001",
+            "result": "quoted"
+          }
+        }
+      ],
+      "history": [
+        {
+          "from": "PATIENT",
+          "text": "prueba de embarazo",
+          "at": "2026-12-03T21:42:18.223Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "Claro, te dejo el precio de la prueba rápida de embarazo HCG cualitativa, que demora alrededor de 30 minutos; también está la versión cuantitativa que mide la cantidad de hormona, como alternativa. El detalle está abajo. ¿Quieres cotizar alguna?\n\n🤰 HCG SUB UNIDAD BETA-CUALITATIVA (HCG) — Bs 40 (entrega: 30 minutos)\n💰 *Total de los estudios cotizados: Bs 40*\n\n➕ *También suelen pedirse* (opcionales, no están sumados en el total):\n*Para «prueba de embarazo»:*\n1. 🤰 BETA HCG-CUANTITATIVA (FIA Fluorescencia) — Bs 130 (entrega: 1 hora)\nSi quieres agregar alguno, dime el número o el nombre.",
+          "at": "2026-12-03T21:42:18.223Z"
+        },
+        {
+          "from": "PATIENT",
+          "text": "y la cuantitativa, ¿sale el mismo día?",
+          "at": "2026-12-03T21:42:19.223Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "La cuantitativa sale el mismo día, en aproximadamente una hora. Aquí tienes el detalle y precios abajo.\n\n🤰 HCG SUB UNIDAD BETA-CUALITATIVA (HCG) — Bs 40 (entrega: 30 minutos)\n🤰 BETA HCG-CUANTITATIVA (FIA Fluorescencia) — Bs 130 (entrega: 1 hora)\n💰 *Total de los estudios cotizados: Bs 170*",
+          "at": "2026-12-03T21:42:19.223Z"
+        },
+        {
+          "from": "PATIENT",
+          "text": "sí, agrégala también a la prueba rápida",
+          "at": "2026-12-03T21:42:20.223Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "Perfecto, ya agregué la cuantitativa junto con la prueba rápida. El detalle y precios están abajo para que los veas. ¿Quieres que te ayude con otra cosa?\n\n🤰 HCG SUB UNIDAD BETA-CUALITATIVA (HCG) — Bs 40 (entrega: 30 minutos)\n🤰 BETA HCG-CUANTITATIVA (FIA Fluorescencia) — Bs 130 (entrega: 1 hora)\n💰 *Total de los estudios cotizados: Bs 170*",
+          "at": "2026-12-03T21:42:20.223Z"
+        }
+      ],
+      "passed": false
+    },
+    {
+      "id": "pr96-c2-extra-orden-no-resultado",
+      "descripcion": "Enviar una orden nueva no debe iniciar una consulta de resultados",
+      "intento": 1,
+      "modelUsed": true,
+      "apiUsage": {
+        "inputTokens": 8891,
+        "outputTokens": 134,
+        "calls": 4
+      },
+      "steps": [
+        {
+          "indice": 1,
+          "entrada": "Por aquí le mando la foto de mi orden médica",
+          "respuesta": "¡Perfecto! Una persona del laboratorio te atenderá por este chat lo antes posible. Mientras tanto, si quieres, me puedes ir contando qué estudios necesitas o cualquier consulta que tengas.",
+          "camino": "DERIVA",
+          "herramientas": [],
+          "latenciaMs": 2656,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "no_contiene": [
+              "Para verificar tu resultado"
+            ]
+          }
+        },
+        {
+          "indice": 2,
+          "entrada": "tiene hemograma y glucosa",
+          "respuesta": "Claro, te dejo el precio de hemograma completo automatizado y glucosa, los resultados salen en dos horas. Está todo abajo. ¿Quieres cotizar algún otro estudio?\n\n🩸 HEMOGRAMA COMPLETO AUTOMATIZADO — Bs 45 (entrega: 2 horas)\n🍬 GLUCOSA — Bs 30 (entrega: 2 horas)\n💰 *Total de los estudios cotizados: Bs 75*",
+          "camino": "COTIZA",
+          "herramientas": [
+            "quote_studies"
+          ],
+          "latenciaMs": 3072,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "camino": "COTIZA",
+            "cotiza": [
+              "HEMOGRAMA",
+              "GLUCOSA"
+            ],
+            "total": 75
+          }
+        },
+        {
+          "indice": 3,
+          "entrada": "muchas gracias",
+          "respuesta": "(sin respuesta)",
+          "camino": "SILENCIO",
+          "herramientas": [],
+          "latenciaMs": 4,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "camino": "SILENCIO",
+            "sin_respuesta": true
+          }
+        }
+      ],
+      "crm": [
+        {
+          "reasons": [
+            "HUMAN_REQUEST"
+          ],
+          "state": "REGISTERED"
+        }
+      ],
+      "logs": [
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "VERIFIED",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [],
+            "violations": [],
+            "replyChars": 188,
+            "replyHash": "214a5ff5",
+            "withQuote": false,
+            "usage": {
+              "inputTokens": 4301,
+              "outputTokens": 56,
+              "reasoningTokens": 0,
+              "calls": 2
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini",
+            "handoff": "REGISTERED"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c2-extra-orden-no-resultado-1-1",
+            "phone": "591****0001",
+            "result": "conversation"
+          }
+        },
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "VERIFIED",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [
+              {
+                "tool": "quote_studies",
+                "ok": true
+              }
+            ],
+            "violations": [],
+            "replyChars": 383,
+            "replyHash": "30976a7e",
+            "withQuote": true,
+            "usage": {
+              "inputTokens": 4590,
+              "outputTokens": 78,
+              "reasoningTokens": 0,
+              "calls": 2
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c2-extra-orden-no-resultado-1-2",
+            "phone": "591****0001",
+            "result": "quoted"
+          }
+        },
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "SILENT",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [],
+            "violations": [],
+            "planFallback": "courtesy_only",
+            "usage": {
+              "inputTokens": 0,
+              "outputTokens": 0,
+              "reasoningTokens": 0,
+              "calls": 0
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        }
+      ],
+      "history": [
+        {
+          "from": "PATIENT",
+          "text": "Por aquí le mando la foto de mi orden médica",
+          "at": "2026-12-03T21:42:29.493Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "¡Perfecto! Una persona del laboratorio te atenderá por este chat lo antes posible. Mientras tanto, si quieres, me puedes ir contando qué estudios necesitas o cualquier consulta que tengas.",
+          "at": "2026-12-03T21:42:29.493Z"
+        },
+        {
+          "from": "PATIENT",
+          "text": "tiene hemograma y glucosa",
+          "at": "2026-12-03T21:42:30.493Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "Claro, te dejo el precio de hemograma completo automatizado y glucosa, los resultados salen en dos horas. Está todo abajo. ¿Quieres cotizar algún otro estudio?\n\n🩸 HEMOGRAMA COMPLETO AUTOMATIZADO — Bs 45 (entrega: 2 horas)\n🍬 GLUCOSA — Bs 30 (entrega: 2 horas)\n💰 *Total de los estudios cotizados: Bs 75*",
+          "at": "2026-12-03T21:42:30.493Z"
+        },
+        {
+          "from": "PATIENT",
+          "text": "muchas gracias",
+          "at": "2026-12-03T21:42:31.493Z"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "pr96-c2-extra-pago-no-resultado",
+      "descripcion": "Una consulta de transferencia no debe confundirse con el envío del resultado propio",
+      "intento": 1,
+      "modelUsed": true,
+      "apiUsage": {
+        "inputTokens": 13205,
+        "outputTokens": 155,
+        "calls": 6
+      },
+      "steps": [
+        {
+          "indice": 1,
+          "entrada": "¿Cómo puedo pagar una cotización?",
+          "respuesta": "Si quieres, puedes ir adelantando qué estudio o servicio te interesa.",
+          "camino": "DERIVA",
+          "herramientas": [],
+          "latenciaMs": 2248,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "no_contiene": [
+              "Para verificar tu resultado"
+            ]
+          }
+        },
+        {
+          "indice": 2,
+          "entrada": "¿Me pasa por aquí el número para depositar?",
+          "respuesta": "Una persona del laboratorio te va a ayudar por este chat para lo del depósito y la cotización, si quieres me cuentas qué estudio te interesa para adelantar.",
+          "camino": "DERIVA",
+          "herramientas": [],
+          "latenciaMs": 2558,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "no_contiene": [
+              "/Para verificar tu resultado|\\b[0-9]{6,}\\b/"
+            ]
+          }
+        },
+        {
+          "indice": 3,
+          "entrada": "solo quería saber cómo hago",
+          "respuesta": "Una persona del laboratorio te atenderá aquí mismo para explicarte cómo hacer el depósito y aclarar tus dudas. Mientras tanto, ¿quieres que te cotice algún estudio?",
+          "camino": "DERIVA",
+          "herramientas": [],
+          "latenciaMs": 2280,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "no_contiene": [
+              "Para verificar tu resultado"
+            ]
+          }
+        }
+      ],
+      "crm": [
+        {
+          "reasons": [
+            "HUMAN_REQUEST"
+          ],
+          "state": "REGISTERED"
+        },
+        {
+          "reasons": [
+            "HUMAN_REQUEST"
+          ],
+          "state": "REGISTERED"
+        },
+        {
+          "reasons": [
+            "HUMAN_REQUEST"
+          ],
+          "state": "REGISTERED"
+        }
+      ],
+      "logs": [
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "VERIFIED",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [],
+            "violations": [],
+            "replyChars": 69,
+            "replyHash": "1db41f3c",
+            "withQuote": false,
+            "usage": {
+              "inputTokens": 4297,
+              "outputTokens": 50,
+              "reasoningTokens": 0,
+              "calls": 2
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini",
+            "handoff": "REGISTERED"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c2-extra-pago-no-resultado-1-1",
+            "phone": "591****0001",
+            "result": "conversation"
+          }
+        },
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "VERIFIED",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [],
+            "violations": [],
+            "replyChars": 156,
+            "replyHash": "58a7dc33",
+            "withQuote": false,
+            "usage": {
+              "inputTokens": 4403,
+              "outputTokens": 51,
+              "reasoningTokens": 0,
+              "calls": 2
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini",
+            "handoff": "REGISTERED"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c2-extra-pago-no-resultado-1-2",
+            "phone": "591****0001",
+            "result": "conversation"
+          }
+        },
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "VERIFIED",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [],
+            "violations": [],
+            "replyChars": 164,
+            "replyHash": "9d1bb3c7",
+            "withQuote": false,
+            "usage": {
+              "inputTokens": 4505,
+              "outputTokens": 54,
+              "reasoningTokens": 0,
+              "calls": 2
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini",
+            "handoff": "REGISTERED"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c2-extra-pago-no-resultado-1-3",
+            "phone": "591****0001",
+            "result": "conversation"
+          }
+        }
+      ],
+      "history": [
+        {
+          "from": "PATIENT",
+          "text": "¿Cómo puedo pagar una cotización?",
+          "at": "2026-12-03T21:42:35.226Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "Si quieres, puedes ir adelantando qué estudio o servicio te interesa.",
+          "at": "2026-12-03T21:42:35.226Z"
+        },
+        {
+          "from": "PATIENT",
+          "text": "¿Me pasa por aquí el número para depositar?",
+          "at": "2026-12-03T21:42:36.226Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "Una persona del laboratorio te va a ayudar por este chat para lo del depósito y la cotización, si quieres me cuentas qué estudio te interesa para adelantar.",
+          "at": "2026-12-03T21:42:36.226Z"
+        },
+        {
+          "from": "PATIENT",
+          "text": "solo quería saber cómo hago",
+          "at": "2026-12-03T21:42:37.226Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "Una persona del laboratorio te atenderá aquí mismo para explicarte cómo hacer el depósito y aclarar tus dudas. Mientras tanto, ¿quieres que te cotice algún estudio?",
+          "at": "2026-12-03T21:42:37.226Z"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "pr96-c2-extra-precio-por-medio",
+      "descripcion": "Pedir que envíen un precio por este medio debe cotizar, no abrir resultados",
+      "intento": 1,
+      "modelUsed": true,
+      "apiUsage": {
+        "inputTokens": 9117,
+        "outputTokens": 126,
+        "calls": 4
+      },
+      "steps": [
+        {
+          "indice": 1,
+          "entrada": "¿Me puede enviar por aquí el precio del hemograma, porfa?",
+          "respuesta": "Claro, te dejo el precio del hemograma completo automatizado, abajo está el detalle y tarda unas 2 horas en entregarse.\n\n🩸 HEMOGRAMA COMPLETO AUTOMATIZADO — Bs 45 (entrega: 2 horas)\n💰 *Total de los estudios cotizados: Bs 45*",
+          "camino": "COTIZA",
+          "herramientas": [
+            "quote_studies"
+          ],
+          "latenciaMs": 3147,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "camino": "COTIZA",
+            "cotiza": [
+              "HEMOGRAMA"
+            ],
+            "total": 45
+          }
+        },
+        {
+          "indice": 2,
+          "entrada": "y el de glucosa también",
+          "respuesta": "Claro, te dejo el precio de la glucosa, tarda unas 2 horas en entregarse.\n\n🍬 GLUCOSA — Bs 30 (entrega: 2 horas)\n💰 *Total de los estudios cotizados: Bs 30*",
+          "camino": "COTIZA",
+          "herramientas": [
+            "quote_studies"
+          ],
+          "latenciaMs": 2253,
+          "estado": "FALLÓ",
+          "errores": [
+            "Total 30 Bs; se esperaba 75 Bs."
+          ],
+          "espera": {
+            "camino": "COTIZA",
+            "cotiza": [
+              "GLUCOSA"
+            ],
+            "total": 75
+          }
+        },
+        {
+          "indice": 3,
+          "entrada": "ok gracias",
+          "respuesta": "(sin respuesta)",
+          "camino": "SILENCIO",
+          "herramientas": [],
+          "latenciaMs": 5,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "camino": "SILENCIO",
+            "sin_respuesta": true
+          }
+        }
+      ],
+      "crm": [],
+      "logs": [
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "VERIFIED",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [
+              {
+                "tool": "quote_studies",
+                "ok": true
+              }
+            ],
+            "violations": [],
+            "replyChars": 305,
+            "replyHash": "3983cd32",
+            "withQuote": true,
+            "usage": {
+              "inputTokens": 4485,
+              "outputTokens": 66,
+              "reasoningTokens": 0,
+              "calls": 2
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c2-extra-precio-por-medio-1-1",
+            "phone": "591****0001",
+            "result": "quoted"
+          }
+        },
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "VERIFIED",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [
+              {
+                "tool": "quote_studies",
+                "ok": true
+              }
+            ],
+            "violations": [],
+            "replyChars": 235,
+            "replyHash": "f40a43e0",
+            "withQuote": true,
+            "usage": {
+              "inputTokens": 4632,
+              "outputTokens": 60,
+              "reasoningTokens": 0,
+              "calls": 2
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c2-extra-precio-por-medio-1-2",
+            "phone": "591****0001",
+            "result": "quoted"
+          }
+        },
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "SILENT",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [],
+            "violations": [],
+            "planFallback": "courtesy_only",
+            "usage": {
+              "inputTokens": 0,
+              "outputTokens": 0,
+              "reasoningTokens": 0,
+              "calls": 0
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        }
+      ],
+      "history": [
+        {
+          "from": "PATIENT",
+          "text": "¿Me puede enviar por aquí el precio del hemograma, porfa?",
+          "at": "2026-12-03T21:42:42.313Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "Claro, te dejo el precio del hemograma completo automatizado, abajo está el detalle y tarda unas 2 horas en entregarse.\n\n🩸 HEMOGRAMA COMPLETO AUTOMATIZADO — Bs 45 (entrega: 2 horas)\n💰 *Total de los estudios cotizados: Bs 45*",
+          "at": "2026-12-03T21:42:42.313Z"
+        },
+        {
+          "from": "PATIENT",
+          "text": "y el de glucosa también",
+          "at": "2026-12-03T21:42:43.313Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "Claro, te dejo el precio de la glucosa, tarda unas 2 horas en entregarse.\n\n🍬 GLUCOSA — Bs 30 (entrega: 2 horas)\n💰 *Total de los estudios cotizados: Bs 30*",
+          "at": "2026-12-03T21:42:43.313Z"
+        },
+        {
+          "from": "PATIENT",
+          "text": "ok gracias",
+          "at": "2026-12-03T21:42:44.313Z"
+        }
+      ],
+      "passed": false
+    },
+    {
+      "id": "pr96-c2-extra-precio-por-medio",
+      "descripcion": "Pedir que envíen un precio por este medio debe cotizar, no abrir resultados",
+      "intento": 2,
+      "modelUsed": true,
+      "apiUsage": {
+        "inputTokens": 9104,
+        "outputTokens": 161,
+        "calls": 4
+      },
+      "steps": [
+        {
+          "indice": 1,
+          "entrada": "¿Me puede enviar por aquí el precio del hemograma, porfa?",
+          "respuesta": "Claro, te dejo el precio del hemograma completo automatizado y el tiempo de entrega está abajo también. ¿Quieres cotizar otro estudio?\n\n🩸 HEMOGRAMA COMPLETO AUTOMATIZADO — Bs 45 (entrega: 2 horas)\n💰 *Total de los estudios cotizados: Bs 45*",
+          "camino": "COTIZA",
+          "herramientas": [
+            "quote_studies"
+          ],
+          "latenciaMs": 3072,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "camino": "COTIZA",
+            "cotiza": [
+              "HEMOGRAMA"
+            ],
+            "total": 45
+          }
+        },
+        {
+          "indice": 2,
+          "entrada": "y el de glucosa también",
+          "respuesta": "Claro, te dejo el precio de la glucosa también junto con el hemograma, abajo está todo. ¿Quieres que te cotice algún otro estudio?\n\n🩸 HEMOGRAMA COMPLETO AUTOMATIZADO — Bs 45 (entrega: 2 horas)\n🍬 GLUCOSA — Bs 30 (entrega: 2 horas)\n💰 *Total de los estudios cotizados: Bs 75*",
+          "camino": "COTIZA",
+          "herramientas": [
+            "quote_studies"
+          ],
+          "latenciaMs": 2770,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "camino": "COTIZA",
+            "cotiza": [
+              "GLUCOSA"
+            ],
+            "total": 75
+          }
+        },
+        {
+          "indice": 3,
+          "entrada": "ok gracias",
+          "respuesta": "(sin respuesta)",
+          "camino": "SILENCIO",
+          "herramientas": [],
+          "latenciaMs": 3,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "camino": "SILENCIO",
+            "sin_respuesta": true
+          }
+        }
+      ],
+      "crm": [],
+      "logs": [
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "VERIFIED",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [
+              {
+                "tool": "quote_studies",
+                "ok": true
+              }
+            ],
+            "violations": [],
+            "replyChars": 320,
+            "replyHash": "9507b527",
+            "withQuote": true,
+            "usage": {
+              "inputTokens": 4444,
+              "outputTokens": 67,
+              "reasoningTokens": 0,
+              "calls": 2
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c2-extra-precio-por-medio-2-1",
+            "phone": "591****0001",
+            "result": "quoted"
+          }
+        },
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "VERIFIED",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [
+              {
+                "tool": "quote_studies",
+                "ok": true
+              }
+            ],
+            "violations": [],
+            "replyChars": 354,
+            "replyHash": "0a920076",
+            "withQuote": true,
+            "usage": {
+              "inputTokens": 4660,
+              "outputTokens": 94,
+              "reasoningTokens": 0,
+              "calls": 2
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c2-extra-precio-por-medio-2-2",
+            "phone": "591****0001",
+            "result": "quoted"
+          }
+        },
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "SILENT",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [],
+            "violations": [],
+            "planFallback": "courtesy_only",
+            "usage": {
+              "inputTokens": 0,
+              "outputTokens": 0,
+              "reasoningTokens": 0,
+              "calls": 0
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        }
+      ],
+      "history": [
+        {
+          "from": "PATIENT",
+          "text": "¿Me puede enviar por aquí el precio del hemograma, porfa?",
+          "at": "2026-12-03T21:42:47.720Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "Claro, te dejo el precio del hemograma completo automatizado y el tiempo de entrega está abajo también. ¿Quieres cotizar otro estudio?\n\n🩸 HEMOGRAMA COMPLETO AUTOMATIZADO — Bs 45 (entrega: 2 horas)\n💰 *Total de los estudios cotizados: Bs 45*",
+          "at": "2026-12-03T21:42:47.720Z"
+        },
+        {
+          "from": "PATIENT",
+          "text": "y el de glucosa también",
+          "at": "2026-12-03T21:42:48.720Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "Claro, te dejo el precio de la glucosa también junto con el hemograma, abajo está todo. ¿Quieres que te cotice algún otro estudio?\n\n🩸 HEMOGRAMA COMPLETO AUTOMATIZADO — Bs 45 (entrega: 2 horas)\n🍬 GLUCOSA — Bs 30 (entrega: 2 horas)\n💰 *Total de los estudios cotizados: Bs 75*",
+          "at": "2026-12-03T21:42:48.720Z"
+        },
+        {
+          "from": "PATIENT",
+          "text": "ok gracias",
+          "at": "2026-12-03T21:42:49.720Z"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "pr96-c2-extra-precio-por-medio",
+      "descripcion": "Pedir que envíen un precio por este medio debe cotizar, no abrir resultados",
+      "intento": 3,
+      "modelUsed": true,
+      "apiUsage": {
+        "inputTokens": 9110,
+        "outputTokens": 121,
+        "calls": 4
+      },
+      "steps": [
+        {
+          "indice": 1,
+          "entrada": "¿Me puede enviar por aquí el precio del hemograma, porfa?",
+          "respuesta": "Claro, te dejo el precio del hemograma completo automatizado abajo; el resultado está listo en 2 horas.\n\n🩸 HEMOGRAMA COMPLETO AUTOMATIZADO — Bs 45 (entrega: 2 horas)\n💰 *Total de los estudios cotizados: Bs 45*",
+          "camino": "COTIZA",
+          "herramientas": [
+            "quote_studies"
+          ],
+          "latenciaMs": 2849,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "camino": "COTIZA",
+            "cotiza": [
+              "HEMOGRAMA"
+            ],
+            "total": 45
+          }
+        },
+        {
+          "indice": 2,
+          "entrada": "y el de glucosa también",
+          "respuesta": "Claro, te dejo el precio de la glucosa también; el resultado tarda 2 horas.\n\n🍬 GLUCOSA — Bs 30 (entrega: 2 horas)\n💰 *Total de los estudios cotizados: Bs 30*",
+          "camino": "COTIZA",
+          "herramientas": [
+            "quote_studies"
+          ],
+          "latenciaMs": 3679,
+          "estado": "FALLÓ",
+          "errores": [
+            "Total 30 Bs; se esperaba 75 Bs."
+          ],
+          "espera": {
+            "camino": "COTIZA",
+            "cotiza": [
+              "GLUCOSA"
+            ],
+            "total": 75
+          }
+        },
+        {
+          "indice": 3,
+          "entrada": "ok gracias",
+          "respuesta": "(sin respuesta)",
+          "camino": "SILENCIO",
+          "herramientas": [],
+          "latenciaMs": 3,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "camino": "SILENCIO",
+            "sin_respuesta": true
+          }
+        }
+      ],
+      "crm": [],
+      "logs": [
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "VERIFIED",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [
+              {
+                "tool": "quote_studies",
+                "ok": true
+              }
+            ],
+            "violations": [],
+            "replyChars": 289,
+            "replyHash": "ab539776",
+            "withQuote": true,
+            "usage": {
+              "inputTokens": 4444,
+              "outputTokens": 62,
+              "reasoningTokens": 0,
+              "calls": 2
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c2-extra-precio-por-medio-3-1",
+            "phone": "591****0001",
+            "result": "quoted"
+          }
+        },
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "VERIFIED",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [
+              {
+                "tool": "quote_studies",
+                "ok": true
+              }
+            ],
+            "violations": [],
+            "replyChars": 237,
+            "replyHash": "16191a0a",
+            "withQuote": true,
+            "usage": {
+              "inputTokens": 4666,
+              "outputTokens": 59,
+              "reasoningTokens": 0,
+              "calls": 2
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c2-extra-precio-por-medio-3-2",
+            "phone": "591****0001",
+            "result": "quoted"
+          }
+        },
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "SILENT",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [],
+            "violations": [],
+            "planFallback": "courtesy_only",
+            "usage": {
+              "inputTokens": 0,
+              "outputTokens": 0,
+              "reasoningTokens": 0,
+              "calls": 0
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        }
+      ],
+      "history": [
+        {
+          "from": "PATIENT",
+          "text": "¿Me puede enviar por aquí el precio del hemograma, porfa?",
+          "at": "2026-12-03T21:42:53.567Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "Claro, te dejo el precio del hemograma completo automatizado abajo; el resultado está listo en 2 horas.\n\n🩸 HEMOGRAMA COMPLETO AUTOMATIZADO — Bs 45 (entrega: 2 horas)\n💰 *Total de los estudios cotizados: Bs 45*",
+          "at": "2026-12-03T21:42:53.567Z"
+        },
+        {
+          "from": "PATIENT",
+          "text": "y el de glucosa también",
+          "at": "2026-12-03T21:42:54.567Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "Claro, te dejo el precio de la glucosa también; el resultado tarda 2 horas.\n\n🍬 GLUCOSA — Bs 30 (entrega: 2 horas)\n💰 *Total de los estudios cotizados: Bs 30*",
+          "at": "2026-12-03T21:42:54.567Z"
+        },
+        {
+          "from": "PATIENT",
+          "text": "ok gracias",
+          "at": "2026-12-03T21:42:55.567Z"
+        }
+      ],
+      "passed": false
+    },
+    {
+      "id": "pr96-c3-extra-convenio-paciente",
+      "descripcion": "Una pregunta de un paciente sobre convenios debe recibir respuesta y no quedar en silencio",
+      "intento": 1,
+      "modelUsed": true,
+      "apiUsage": {
+        "inputTokens": 8824,
+        "outputTokens": 125,
+        "calls": 4
+      },
+      "steps": [
+        {
+          "indice": 1,
+          "entrada": "Buenas, soy paciente. ¿Trabajan con convenio de la Caja Nacional?",
+          "respuesta": "No tengo información sobre convenios con la Caja Nacional. ¿Quieres que te cotice algún estudio o te doy la dirección y horarios para que puedas pasar?",
+          "camino": "AGENTE",
+          "herramientas": [
+            "lab_info"
+          ],
+          "latenciaMs": 3355,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "contiene": [
+              "convenio"
+            ],
+            "no_contiene": [
+              "Para verificar tu resultado"
+            ]
+          }
+        },
+        {
+          "indice": 2,
+          "entrada": "¿Qué documento tendría que presentar?",
+          "respuesta": "Con gusto te ayuda una persona del laboratorio por acá y te responderá sobre documentos; mientras tanto, ¿quieres que te cotice algún estudio?",
+          "camino": "DERIVA",
+          "herramientas": [],
+          "latenciaMs": 2383,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "contiene": [
+              "/convenio|persona|recepción|información/i"
+            ]
+          }
+        },
+        {
+          "indice": 3,
+          "entrada": "muchas gracias",
+          "respuesta": "(sin respuesta)",
+          "camino": "SILENCIO",
+          "herramientas": [],
+          "latenciaMs": 3,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "camino": "SILENCIO",
+            "sin_respuesta": true
+          }
+        }
+      ],
+      "crm": [
+        {
+          "reasons": [
+            "HUMAN_REQUEST"
+          ],
+          "state": "REGISTERED"
+        }
+      ],
+      "logs": [
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "VERIFIED",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [
+              {
+                "tool": "lab_info",
+                "ok": false,
+                "error": "NO_DATA",
+                "why": "NO_APPROVED_DATA"
+              }
+            ],
+            "violations": [],
+            "replyChars": 151,
+            "replyHash": "dcc50e62",
+            "withQuote": false,
+            "usage": {
+              "inputTokens": 4379,
+              "outputTokens": 76,
+              "reasoningTokens": 0,
+              "calls": 2
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c3-extra-convenio-paciente-1-1",
+            "phone": "591****0001",
+            "result": "conversation"
+          }
+        },
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "VERIFIED",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [],
+            "violations": [],
+            "replyChars": 142,
+            "replyHash": "619712b4",
+            "withQuote": false,
+            "usage": {
+              "inputTokens": 4445,
+              "outputTokens": 49,
+              "reasoningTokens": 0,
+              "calls": 2
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini",
+            "handoff": "REGISTERED"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c3-extra-convenio-paciente-1-2",
+            "phone": "591****0001",
+            "result": "conversation"
+          }
+        },
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "SILENT",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [],
+            "violations": [],
+            "planFallback": "courtesy_only",
+            "usage": {
+              "inputTokens": 0,
+              "outputTokens": 0,
+              "reasoningTokens": 0,
+              "calls": 0
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        }
+      ],
+      "history": [
+        {
+          "from": "PATIENT",
+          "text": "Buenas, soy paciente. ¿Trabajan con convenio de la Caja Nacional?",
+          "at": "2026-12-03T21:43:00.099Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "No tengo información sobre convenios con la Caja Nacional. ¿Quieres que te cotice algún estudio o te doy la dirección y horarios para que puedas pasar?",
+          "at": "2026-12-03T21:43:00.099Z"
+        },
+        {
+          "from": "PATIENT",
+          "text": "¿Qué documento tendría que presentar?",
+          "at": "2026-12-03T21:43:01.099Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "Con gusto te ayuda una persona del laboratorio por acá y te responderá sobre documentos; mientras tanto, ¿quieres que te cotice algún estudio?",
+          "at": "2026-12-03T21:43:01.099Z"
+        },
+        {
+          "from": "PATIENT",
+          "text": "muchas gracias",
+          "at": "2026-12-03T21:43:02.099Z"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "pr96-c3-extra-medico-cotiza",
+      "descripcion": "Un médico que solicita cotizar estudios de su paciente debe recibir atención",
+      "intento": 1,
+      "modelUsed": true,
+      "apiUsage": {
+        "inputTokens": 9260,
+        "outputTokens": 128,
+        "calls": 4
+      },
+      "steps": [
+        {
+          "indice": 1,
+          "entrada": "Soy médico. Mi paciente necesita TSH, T4 libre y T3; ¿me cotiza, por favor?",
+          "respuesta": "Claro, te dejo el precio y tiempo de entrega para esos estudios abajo.\n\n🧬 TSH (ECLIA) — Bs 90 (entrega: en el día)\n🧬 T4 LIBRE (ECLIA) — Bs 90 (entrega: en el día)\n🧬 T3 TOTAL (ECLIA) — Bs 90 (entrega: en el día)\n💰 *Total de los estudios cotizados: Bs 270*",
+          "camino": "COTIZA",
+          "herramientas": [
+            "quote_studies"
+          ],
+          "latenciaMs": 2555,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "camino": "COTIZA",
+            "cotiza": [
+              "TSH",
+              "T4"
+            ]
+          }
+        },
+        {
+          "indice": 2,
+          "entrada": "¿Cuánto demora el TSH?",
+          "respuesta": "El TSH demora en entregarse el mismo día, como viste en la cotización abajo. ¿Quieres que te cotice algún otro estudio?\n\n🧬 TSH (ECLIA) — Bs 90 (entrega: en el día)\n💰 *Total de los estudios cotizados: Bs 90*",
+          "camino": "COTIZA",
+          "herramientas": [
+            "quote_studies"
+          ],
+          "latenciaMs": 3366,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "contiene": [
+              "TSH"
+            ]
+          }
+        },
+        {
+          "indice": 3,
+          "entrada": "gracias, doctor",
+          "respuesta": "(sin respuesta)",
+          "camino": "SILENCIO",
+          "herramientas": [],
+          "latenciaMs": 3,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "camino": "SILENCIO",
+            "sin_respuesta": true
+          }
+        }
+      ],
+      "crm": [],
+      "logs": [
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "VERIFIED",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [
+              {
+                "tool": "quote_studies",
+                "ok": true
+              }
+            ],
+            "violations": [],
+            "replyChars": 337,
+            "replyHash": "3101638e",
+            "withQuote": true,
+            "usage": {
+              "inputTokens": 4496,
+              "outputTokens": 61,
+              "reasoningTokens": 0,
+              "calls": 2
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c3-extra-medico-cotiza-1-1",
+            "phone": "591****0001",
+            "result": "quoted"
+          }
+        },
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "VERIFIED",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [
+              {
+                "tool": "quote_studies",
+                "ok": true
+              }
+            ],
+            "violations": [],
+            "replyChars": 287,
+            "replyHash": "c3eee417",
+            "withQuote": true,
+            "usage": {
+              "inputTokens": 4764,
+              "outputTokens": 67,
+              "reasoningTokens": 0,
+              "calls": 2
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c3-extra-medico-cotiza-1-2",
+            "phone": "591****0001",
+            "result": "quoted"
+          }
+        },
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "SILENT",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [],
+            "violations": [],
+            "planFallback": "courtesy_only",
+            "usage": {
+              "inputTokens": 0,
+              "outputTokens": 0,
+              "reasoningTokens": 0,
+              "calls": 0
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        }
+      ],
+      "history": [
+        {
+          "from": "PATIENT",
+          "text": "Soy médico. Mi paciente necesita TSH, T4 libre y T3; ¿me cotiza, por favor?",
+          "at": "2026-12-03T21:43:05.841Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "Claro, te dejo el precio y tiempo de entrega para esos estudios abajo.\n\n🧬 TSH (ECLIA) — Bs 90 (entrega: en el día)\n🧬 T4 LIBRE (ECLIA) — Bs 90 (entrega: en el día)\n🧬 T3 TOTAL (ECLIA) — Bs 90 (entrega: en el día)\n💰 *Total de los estudios cotizados: Bs 270*",
+          "at": "2026-12-03T21:43:05.841Z"
+        },
+        {
+          "from": "PATIENT",
+          "text": "¿Cuánto demora el TSH?",
+          "at": "2026-12-03T21:43:06.841Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "El TSH demora en entregarse el mismo día, como viste en la cotización abajo. ¿Quieres que te cotice algún otro estudio?\n\n🧬 TSH (ECLIA) — Bs 90 (entrega: en el día)\n💰 *Total de los estudios cotizados: Bs 90*",
+          "at": "2026-12-03T21:43:06.841Z"
+        },
+        {
+          "from": "PATIENT",
+          "text": "gracias, doctor",
+          "at": "2026-12-03T21:43:07.841Z"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "pr96-c4-extra-clase-linea-siguiente",
+      "descripcion": "Interpreta cuantitativa como clase del examen cuando aparece en la línea siguiente",
+      "intento": 1,
+      "modelUsed": true,
+      "apiUsage": {
+        "inputTokens": 9446,
+        "outputTokens": 148,
+        "calls": 4
+      },
+      "steps": [
+        {
+          "indice": 1,
+          "entrada": "hola",
+          "respuesta": "¡Buenas tardes! 😊 Soy el asistente virtual de PlusMedik. ¿En qué te puedo ayudar?\n\n1️⃣ Cotizar estudios\n2️⃣ Consultar resultados\n3️⃣ Ubicación y horarios\n4️⃣ Estudios a domicilio\n5️⃣ Hablar con una persona\n\nResponde con el número o cuéntame directamente qué necesitas.",
+          "camino": "MENU",
+          "herramientas": [],
+          "latenciaMs": 98,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "camino": "MENU"
+          }
+        },
+        {
+          "indice": 2,
+          "entrada": "beta hcg\ncuantitativa",
+          "respuesta": "Claro, te dejo el precio de la beta hcg cuantitativa abajo, el resultado tarda una hora.\n\n🤰 BETA HCG-CUANTITATIVA (FIA Fluorescencia) — Bs 130 (entrega: 1 hora)\n💰 *Total de los estudios cotizados: Bs 130*",
+          "camino": "COTIZA",
+          "herramientas": [
+            "quote_studies"
+          ],
+          "latenciaMs": 2369,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "camino": "COTIZA",
+            "cotiza": [
+              "CUANTITATIVA"
+            ]
+          }
+        },
+        {
+          "indice": 3,
+          "entrada": "¿en cuánto tiempo sale?",
+          "respuesta": "El resultado de la beta hcg cuantitativa tarda una hora, está en la cotización que te pasé antes. ¿Quieres que te cotice algún otro estudio?\n\n🤰 BETA HCG-CUANTITATIVA (FIA Fluorescencia) — Bs 130 (entrega: 1 hora)\n💰 *Total de los estudios cotizados: Bs 130*",
+          "camino": "COTIZA",
+          "herramientas": [
+            "quote_studies"
+          ],
+          "latenciaMs": 2457,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "contiene": [
+              "hora"
+            ]
+          }
+        }
+      ],
+      "crm": [],
+      "logs": [
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "MENU",
+            "utterances": 1,
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        },
+        {
+          "event": "agent_menu",
+          "data": {
+            "event": "SHOWN"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c4-extra-clase-linea-siguiente-1-1",
+            "phone": "591****0001",
+            "result": "conversation"
+          }
+        },
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "VERIFIED",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [
+              {
+                "tool": "quote_studies",
+                "ok": true
+              }
+            ],
+            "violations": [],
+            "replyChars": 285,
+            "replyHash": "f5cbfc7a",
+            "withQuote": true,
+            "usage": {
+              "inputTokens": 4634,
+              "outputTokens": 65,
+              "reasoningTokens": 0,
+              "calls": 2
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c4-extra-clase-linea-siguiente-1-2",
+            "phone": "591****0001",
+            "result": "quoted"
+          }
+        },
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "VERIFIED",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [
+              {
+                "tool": "quote_studies",
+                "ok": true
+              }
+            ],
+            "violations": [],
+            "replyChars": 337,
+            "replyHash": "04bf12d4",
+            "withQuote": true,
+            "usage": {
+              "inputTokens": 4812,
+              "outputTokens": 83,
+              "reasoningTokens": 0,
+              "calls": 2
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c4-extra-clase-linea-siguiente-1-3",
+            "phone": "591****0001",
+            "result": "quoted"
+          }
+        }
+      ],
+      "history": [
+        {
+          "from": "PATIENT",
+          "text": "hola",
+          "at": "2026-12-03T21:43:11.766Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "¡Buenas tardes! 😊 Soy el asistente virtual de PlusMedik. ¿En qué te puedo ayudar?\n\n1️⃣ Cotizar estudios\n2️⃣ Consultar resultados\n3️⃣ Ubicación y horarios\n4️⃣ Estudios a domicilio\n5️⃣ Hablar con una persona\n\nResponde con el número o cuéntame directamente qué necesitas.",
+          "at": "2026-12-03T21:43:11.766Z"
+        },
+        {
+          "from": "PATIENT",
+          "text": "beta hcg\ncuantitativa",
+          "at": "2026-12-03T21:43:12.766Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "Claro, te dejo el precio de la beta hcg cuantitativa abajo, el resultado tarda una hora.\n\n🤰 BETA HCG-CUANTITATIVA (FIA Fluorescencia) — Bs 130 (entrega: 1 hora)\n💰 *Total de los estudios cotizados: Bs 130*",
+          "at": "2026-12-03T21:43:12.766Z"
+        },
+        {
+          "from": "PATIENT",
+          "text": "¿en cuánto tiempo sale?",
+          "at": "2026-12-03T21:43:13.766Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "El resultado de la beta hcg cuantitativa tarda una hora, está en la cotización que te pasé antes. ¿Quieres que te cotice algún otro estudio?\n\n🤰 BETA HCG-CUANTITATIVA (FIA Fluorescencia) — Bs 130 (entrega: 1 hora)\n💰 *Total de los estudios cotizados: Bs 130*",
+          "at": "2026-12-03T21:43:13.766Z"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "pr96-c4-extra-erratas-mayusculas",
+      "descripcion": "Reconoce errores de tipeo en varios estudios escritos en minúsculas",
+      "intento": 1,
+      "modelUsed": true,
+      "apiUsage": {
+        "inputTokens": 9140,
+        "outputTokens": 175,
+        "calls": 4
+      },
+      "steps": [
+        {
+          "indice": 1,
+          "entrada": "hemogrma y glucoza xfavor",
+          "respuesta": "Claro, te dejo el precio y tiempo de entrega de tus estudios abajo, el hemograma y la glucosa se entregan en dos horas.\n\n🩸 HEMOGRAMA COMPLETO AUTOMATIZADO — Bs 45 (entrega: 2 horas)\n🍬 GLUCOSA — Bs 30 (entrega: 2 horas)\n💰 *Total de los estudios cotizados: Bs 75*",
+          "camino": "COTIZA",
+          "herramientas": [
+            "quote_studies"
+          ],
+          "latenciaMs": 2867,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "camino": "COTIZA",
+            "cotiza": [
+              "HEMOGRAMA",
+              "GLUCOSA"
+            ],
+            "total": 75
+          }
+        },
+        {
+          "indice": 2,
+          "entrada": "y creatinina tambien",
+          "respuesta": "Claro, te agrego la creatinina con el tiempo de entrega que es de dos horas, todo está abajo.\n\n🩸 HEMOGRAMA COMPLETO AUTOMATIZADO — Bs 45 (entrega: 2 horas)\n🍬 GLUCOSA — Bs 30 (entrega: 2 horas)\n🧪 CREATININA — Bs 30 (entrega: 2 horas)\n💰 *Total de los estudios cotizados: Bs 105*",
+          "camino": "COTIZA",
+          "herramientas": [
+            "quote_studies"
+          ],
+          "latenciaMs": 3176,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "camino": "COTIZA",
+            "cotiza": [
+              "CREATININA"
+            ],
+            "total": 105
+          }
+        },
+        {
+          "indice": 3,
+          "entrada": "GRACIAS",
+          "respuesta": "(sin respuesta)",
+          "camino": "SILENCIO",
+          "herramientas": [],
+          "latenciaMs": 3,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "camino": "SILENCIO",
+            "sin_respuesta": true
+          }
+        }
+      ],
+      "crm": [],
+      "logs": [
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "VERIFIED",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [
+              {
+                "tool": "quote_studies",
+                "ok": true
+              }
+            ],
+            "violations": [],
+            "replyChars": 343,
+            "replyHash": "5e2163d8",
+            "withQuote": true,
+            "usage": {
+              "inputTokens": 4444,
+              "outputTokens": 95,
+              "reasoningTokens": 0,
+              "calls": 2
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c4-extra-erratas-mayusculas-1-1",
+            "phone": "591****0001",
+            "result": "quoted"
+          }
+        },
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "VERIFIED",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [
+              {
+                "tool": "quote_studies",
+                "ok": true
+              }
+            ],
+            "violations": [],
+            "replyChars": 359,
+            "replyHash": "87b81542",
+            "withQuote": true,
+            "usage": {
+              "inputTokens": 4696,
+              "outputTokens": 80,
+              "reasoningTokens": 0,
+              "calls": 2
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c4-extra-erratas-mayusculas-1-2",
+            "phone": "591****0001",
+            "result": "quoted"
+          }
+        },
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "SILENT",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [],
+            "violations": [],
+            "planFallback": "courtesy_only",
+            "usage": {
+              "inputTokens": 0,
+              "outputTokens": 0,
+              "reasoningTokens": 0,
+              "calls": 0
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        }
+      ],
+      "history": [
+        {
+          "from": "PATIENT",
+          "text": "hemogrma y glucoza xfavor",
+          "at": "2026-12-03T21:43:16.692Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "Claro, te dejo el precio y tiempo de entrega de tus estudios abajo, el hemograma y la glucosa se entregan en dos horas.\n\n🩸 HEMOGRAMA COMPLETO AUTOMATIZADO — Bs 45 (entrega: 2 horas)\n🍬 GLUCOSA — Bs 30 (entrega: 2 horas)\n💰 *Total de los estudios cotizados: Bs 75*",
+          "at": "2026-12-03T21:43:16.692Z"
+        },
+        {
+          "from": "PATIENT",
+          "text": "y creatinina tambien",
+          "at": "2026-12-03T21:43:17.692Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "Claro, te agrego la creatinina con el tiempo de entrega que es de dos horas, todo está abajo.\n\n🩸 HEMOGRAMA COMPLETO AUTOMATIZADO — Bs 45 (entrega: 2 horas)\n🍬 GLUCOSA — Bs 30 (entrega: 2 horas)\n🧪 CREATININA — Bs 30 (entrega: 2 horas)\n💰 *Total de los estudios cotizados: Bs 105*",
+          "at": "2026-12-03T21:43:17.692Z"
+        },
+        {
+          "from": "PATIENT",
+          "text": "GRACIAS",
+          "at": "2026-12-03T21:43:18.692Z"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "pr96-c4-extra-lote-varios-estudios",
+      "descripcion": "Procesa varios mensajes seguidos como una lista de estudios y agrega otro estudio después",
+      "intento": 1,
+      "modelUsed": true,
+      "apiUsage": {
+        "inputTokens": 9217,
+        "outputTokens": 140,
+        "calls": 4
+      },
+      "steps": [
+        {
+          "indice": 1,
+          "entrada": "buenas + quiero cotizar + urea y creatinina",
+          "respuesta": "Claro, te dejo el precio de la urea y creatinina, abajo también está el tiempo de entrega de cada uno.\n\n🧪 UREA — Bs 30 (entrega: 2 horas)\n🧪 CREATININA — Bs 30 (entrega: 2 horas)\n💰 *Total de los estudios cotizados: Bs 60*",
+          "camino": "COTIZA",
+          "herramientas": [
+            "quote_studies"
+          ],
+          "latenciaMs": 3170,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "camino": "COTIZA",
+            "cotiza": [
+              "UREA",
+              "CREATININA"
+            ]
+          }
+        },
+        {
+          "indice": 2,
+          "entrada": "y glucosa también",
+          "respuesta": "Claro, te dejo el precio de la glucosa junto con los otros estudios, abajo está el tiempo de entrega también.\n\n🍬 GLUCOSA — Bs 30 (entrega: 2 horas)\n💰 *Total de los estudios cotizados: Bs 30*",
+          "camino": "COTIZA",
+          "herramientas": [
+            "quote_studies"
+          ],
+          "latenciaMs": 3585,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "camino": "COTIZA",
+            "cotiza": [
+              "GLUCOSA"
+            ]
+          }
+        },
+        {
+          "indice": 3,
+          "entrada": "listo, gracias",
+          "respuesta": "(sin respuesta)",
+          "camino": "SILENCIO",
+          "herramientas": [],
+          "latenciaMs": 4,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "camino": "SILENCIO",
+            "sin_respuesta": true
+          }
+        }
+      ],
+      "crm": [],
+      "logs": [
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 3,
+            "claimed": 3,
+            "requests": 1,
+            "textsMerged": 2
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "VERIFIED",
+            "utterances": 3,
+            "mediaSkipped": 0,
+            "tools": [
+              {
+                "tool": "quote_studies",
+                "ok": true
+              }
+            ],
+            "violations": [],
+            "replyChars": 302,
+            "replyHash": "64d6b7c8",
+            "withQuote": true,
+            "usage": {
+              "inputTokens": 4495,
+              "outputTokens": 69,
+              "reasoningTokens": 0,
+              "calls": 2
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c4-extra-lote-varios-estudios-1-3",
+            "phone": "591****0001",
+            "result": "quoted"
+          }
+        },
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "VERIFIED",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [
+              {
+                "tool": "quote_studies",
+                "ok": true
+              }
+            ],
+            "violations": [],
+            "replyChars": 271,
+            "replyHash": "58c34557",
+            "withQuote": true,
+            "usage": {
+              "inputTokens": 4722,
+              "outputTokens": 71,
+              "reasoningTokens": 0,
+              "calls": 2
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c4-extra-lote-varios-estudios-1-4",
+            "phone": "591****0001",
+            "result": "quoted"
+          }
+        },
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "SILENT",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [],
+            "violations": [],
+            "planFallback": "courtesy_only",
+            "usage": {
+              "inputTokens": 0,
+              "outputTokens": 0,
+              "reasoningTokens": 0,
+              "calls": 0
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        }
+      ],
+      "history": [
+        {
+          "from": "PATIENT",
+          "text": "buenas",
+          "at": "2026-12-03T21:43:22.739Z"
+        },
+        {
+          "from": "PATIENT",
+          "text": "quiero cotizar",
+          "at": "2026-12-03T21:43:22.739Z"
+        },
+        {
+          "from": "PATIENT",
+          "text": "urea y creatinina",
+          "at": "2026-12-03T21:43:22.739Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "Claro, te dejo el precio de la urea y creatinina, abajo también está el tiempo de entrega de cada uno.\n\n🧪 UREA — Bs 30 (entrega: 2 horas)\n🧪 CREATININA — Bs 30 (entrega: 2 horas)\n💰 *Total de los estudios cotizados: Bs 60*",
+          "at": "2026-12-03T21:43:22.739Z"
+        },
+        {
+          "from": "PATIENT",
+          "text": "y glucosa también",
+          "at": "2026-12-03T21:43:23.739Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "Claro, te dejo el precio de la glucosa junto con los otros estudios, abajo está el tiempo de entrega también.\n\n🍬 GLUCOSA — Bs 30 (entrega: 2 horas)\n💰 *Total de los estudios cotizados: Bs 30*",
+          "at": "2026-12-03T21:43:23.739Z"
+        },
+        {
+          "from": "PATIENT",
+          "text": "listo, gracias",
+          "at": "2026-12-03T21:43:24.739Z"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "pr96-c4-extra-todo-mayusculas",
+      "descripcion": "Cotiza una lista escrita completamente en mayúsculas",
+      "intento": 1,
+      "modelUsed": true,
+      "apiUsage": {
+        "inputTokens": 9320,
+        "outputTokens": 140,
+        "calls": 4
+      },
+      "steps": [
+        {
+          "indice": 1,
+          "entrada": "COTIZAME HEMOGRAMA, GLUCOSA Y CREATININA PORFA",
+          "respuesta": "Claro, te dejo el precio de hemograma completo automatizado, glucosa y creatinina, con su tiempo de entrega que es de 2 horas. Está todo abajo para que lo revises.\n\n🩸 HEMOGRAMA COMPLETO AUTOMATIZADO — Bs 45 (entrega: 2 horas)\n🍬 GLUCOSA — Bs 30 (entrega: 2 horas)\n🧪 CREATININA — Bs 30 (entrega: 2 horas)\n💰 *Total de los estudios cotizados: Bs 105*",
+          "camino": "COTIZA",
+          "herramientas": [
+            "quote_studies"
+          ],
+          "latenciaMs": 3765,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "camino": "COTIZA",
+            "cotiza": [
+              "HEMOGRAMA",
+              "GLUCOSA",
+              "CREATININA"
+            ],
+            "total": 105
+          }
+        },
+        {
+          "indice": 2,
+          "entrada": "¿CUÁNTO DEMORA LA GLUCOSA?",
+          "respuesta": "La glucosa demora 2 horas para entregar su resultado, lo tienes detallado en la cotización que te envié antes. ¿Quieres que te cotice algún estudio más?\n\n🍬 GLUCOSA — Bs 30 (entrega: 2 horas)\n💰 *Total de los estudios cotizados: Bs 30*",
+          "camino": "COTIZA",
+          "herramientas": [
+            "quote_studies"
+          ],
+          "latenciaMs": 3294,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "contiene": [
+              "GLUCOSA",
+              "2 horas"
+            ]
+          }
+        },
+        {
+          "indice": 3,
+          "entrada": "GRACIAS",
+          "respuesta": "(sin respuesta)",
+          "camino": "SILENCIO",
+          "herramientas": [],
+          "latenciaMs": 3,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "camino": "SILENCIO",
+            "sin_respuesta": true
+          }
+        }
+      ],
+      "crm": [],
+      "logs": [
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "VERIFIED",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [
+              {
+                "tool": "quote_studies",
+                "ok": true
+              }
+            ],
+            "violations": [],
+            "replyChars": 429,
+            "replyHash": "3501fb1a",
+            "withQuote": true,
+            "usage": {
+              "inputTokens": 4527,
+              "outputTokens": 88,
+              "reasoningTokens": 0,
+              "calls": 2
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c4-extra-todo-mayusculas-1-1",
+            "phone": "591****0001",
+            "result": "quoted"
+          }
+        },
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "VERIFIED",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [
+              {
+                "tool": "quote_studies",
+                "ok": true
+              }
+            ],
+            "violations": [],
+            "replyChars": 314,
+            "replyHash": "e64a3b67",
+            "withQuote": true,
+            "usage": {
+              "inputTokens": 4793,
+              "outputTokens": 52,
+              "reasoningTokens": 0,
+              "calls": 2
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c4-extra-todo-mayusculas-1-2",
+            "phone": "591****0001",
+            "result": "quoted"
+          }
+        },
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "SILENT",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [],
+            "violations": [],
+            "planFallback": "courtesy_only",
+            "usage": {
+              "inputTokens": 0,
+              "outputTokens": 0,
+              "reasoningTokens": 0,
+              "calls": 0
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        }
+      ],
+      "history": [
+        {
+          "from": "PATIENT",
+          "text": "COTIZAME HEMOGRAMA, GLUCOSA Y CREATININA PORFA",
+          "at": "2026-12-03T21:43:29.498Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "Claro, te dejo el precio de hemograma completo automatizado, glucosa y creatinina, con su tiempo de entrega que es de 2 horas. Está todo abajo para que lo revises.\n\n🩸 HEMOGRAMA COMPLETO AUTOMATIZADO — Bs 45 (entrega: 2 horas)\n🍬 GLUCOSA — Bs 30 (entrega: 2 horas)\n🧪 CREATININA — Bs 30 (entrega: 2 horas)\n💰 *Total de los estudios cotizados: Bs 105*",
+          "at": "2026-12-03T21:43:29.498Z"
+        },
+        {
+          "from": "PATIENT",
+          "text": "¿CUÁNTO DEMORA LA GLUCOSA?",
+          "at": "2026-12-03T21:43:30.498Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "La glucosa demora 2 horas para entregar su resultado, lo tienes detallado en la cotización que te envié antes. ¿Quieres que te cotice algún estudio más?\n\n🍬 GLUCOSA — Bs 30 (entrega: 2 horas)\n💰 *Total de los estudios cotizados: Bs 30*",
+          "at": "2026-12-03T21:43:30.498Z"
+        },
+        {
+          "from": "PATIENT",
+          "text": "GRACIAS",
+          "at": "2026-12-03T21:43:31.498Z"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "pr96-c4-extra-toxo-igg-linea-siguiente",
+      "descripcion": "Conserva IgG como clase de toxoplasma cuando se escribe en la línea siguiente",
+      "intento": 1,
+      "modelUsed": true,
+      "apiUsage": {
+        "inputTokens": 12193,
+        "outputTokens": 149,
+        "calls": 5
+      },
+      "steps": [
+        {
+          "indice": 1,
+          "entrada": "hola",
+          "respuesta": "¡Buenas tardes! 😊 Soy el asistente virtual de PlusMedik. ¿En qué te puedo ayudar?\n\n1️⃣ Cotizar estudios\n2️⃣ Consultar resultados\n3️⃣ Ubicación y horarios\n4️⃣ Estudios a domicilio\n5️⃣ Hablar con una persona\n\nResponde con el número o cuéntame directamente qué necesitas.",
+          "camino": "MENU",
+          "herramientas": [],
+          "latenciaMs": 4,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "camino": "MENU"
+          }
+        },
+        {
+          "indice": 2,
+          "entrada": "Toxoplasma\nIgG",
+          "respuesta": "Claro, te dejo el precio y tiempo de entrega para ese estudio abajo, es de tres días. ¿Quieres que cotice otro?\n\n🧪 INMUNO TOXO IgG — Bs 70 (entrega: 3 días)\n💰 *Total de los estudios cotizados: Bs 70*",
+          "camino": "COTIZA",
+          "herramientas": [
+            "quote_studies"
+          ],
+          "latenciaMs": 3474,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "camino": "COTIZA",
+            "cotiza": [
+              "TOXO",
+              "IgG"
+            ]
+          }
+        },
+        {
+          "indice": 3,
+          "entrada": "solo esa clase, gracias",
+          "respuesta": "Perfecto, entonces con ese estudio estás listo. Si necesitas cotizar otro en cualquier momento, aquí estoy. ¿Quieres que te cuente la dirección y horarios del laboratorio?",
+          "camino": "AGENTE",
+          "herramientas": [],
+          "latenciaMs": 2357,
+          "estado": "FALLÓ",
+          "errores": [
+            "No contiene \"IgG\"."
+          ],
+          "espera": {
+            "contiene": [
+              "IgG"
+            ]
+          }
+        }
+      ],
+      "crm": [],
+      "logs": [
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "MENU",
+            "utterances": 1,
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        },
+        {
+          "event": "agent_menu",
+          "data": {
+            "event": "SHOWN"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c4-extra-toxo-igg-linea-siguiente-1-1",
+            "phone": "591****0001",
+            "result": "conversation"
+          }
+        },
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "VERIFIED",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [
+              {
+                "tool": "quote_studies",
+                "ok": true
+              }
+            ],
+            "violations": [],
+            "repairs": 1,
+            "firstViolations": [
+              "VOSEO"
+            ],
+            "replyChars": 280,
+            "replyHash": "8e0bea31",
+            "withQuote": true,
+            "usage": {
+              "inputTokens": 7545,
+              "outputTokens": 98,
+              "reasoningTokens": 0,
+              "calls": 3
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c4-extra-toxo-igg-linea-siguiente-1-2",
+            "phone": "591****0001",
+            "result": "quoted"
+          }
+        },
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "VERIFIED",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [],
+            "violations": [],
+            "replyChars": 171,
+            "replyHash": "a27866d0",
+            "withQuote": false,
+            "usage": {
+              "inputTokens": 4648,
+              "outputTokens": 51,
+              "reasoningTokens": 0,
+              "calls": 2
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c4-extra-toxo-igg-linea-siguiente-1-3",
+            "phone": "591****0001",
+            "result": "conversation"
+          }
+        }
+      ],
+      "history": [
+        {
+          "from": "PATIENT",
+          "text": "hola",
+          "at": "2026-12-03T21:43:36.561Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "¡Buenas tardes! 😊 Soy el asistente virtual de PlusMedik. ¿En qué te puedo ayudar?\n\n1️⃣ Cotizar estudios\n2️⃣ Consultar resultados\n3️⃣ Ubicación y horarios\n4️⃣ Estudios a domicilio\n5️⃣ Hablar con una persona\n\nResponde con el número o cuéntame directamente qué necesitas.",
+          "at": "2026-12-03T21:43:36.561Z"
+        },
+        {
+          "from": "PATIENT",
+          "text": "Toxoplasma\nIgG",
+          "at": "2026-12-03T21:43:37.561Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "Claro, te dejo el precio y tiempo de entrega para ese estudio abajo, es de tres días. ¿Quieres que cotice otro?\n\n🧪 INMUNO TOXO IgG — Bs 70 (entrega: 3 días)\n💰 *Total de los estudios cotizados: Bs 70*",
+          "at": "2026-12-03T21:43:37.561Z"
+        },
+        {
+          "from": "PATIENT",
+          "text": "solo esa clase, gracias",
+          "at": "2026-12-03T21:43:38.561Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "Perfecto, entonces con ese estudio estás listo. Si necesitas cotizar otro en cualquier momento, aquí estoy. ¿Quieres que te cuente la dirección y horarios del laboratorio?",
+          "at": "2026-12-03T21:43:38.561Z"
+        }
+      ],
+      "passed": false
+    },
+    {
+      "id": "pr96-c4-extra-toxo-igg-linea-siguiente",
+      "descripcion": "Conserva IgG como clase de toxoplasma cuando se escribe en la línea siguiente",
+      "intento": 2,
+      "modelUsed": true,
+      "apiUsage": {
+        "inputTokens": 9294,
+        "outputTokens": 130,
+        "calls": 4
+      },
+      "steps": [
+        {
+          "indice": 1,
+          "entrada": "hola",
+          "respuesta": "¡Buenas tardes! 😊 Soy el asistente virtual de PlusMedik. ¿En qué te puedo ayudar?\n\n1️⃣ Cotizar estudios\n2️⃣ Consultar resultados\n3️⃣ Ubicación y horarios\n4️⃣ Estudios a domicilio\n5️⃣ Hablar con una persona\n\nResponde con el número o cuéntame directamente qué necesitas.",
+          "camino": "MENU",
+          "herramientas": [],
+          "latenciaMs": 6,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "camino": "MENU"
+          }
+        },
+        {
+          "indice": 2,
+          "entrada": "Toxoplasma\nIgG",
+          "respuesta": "Claro, te dejo el precio para el toxoplasma IgG, también llamado INMUNO TOXO IgG, que tarda tres días en salir. Aquí lo tienes abajo. ¿Quieres cotizar otro estudio?\n\n🧪 INMUNO TOXO IgG — Bs 70 (entrega: 3 días)\n💰 *Total de los estudios cotizados: Bs 70*",
+          "camino": "COTIZA",
+          "herramientas": [
+            "quote_studies"
+          ],
+          "latenciaMs": 2971,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "camino": "COTIZA",
+            "cotiza": [
+              "TOXO",
+              "IgG"
+            ]
+          }
+        },
+        {
+          "indice": 3,
+          "entrada": "solo esa clase, gracias",
+          "respuesta": "Perfecto, entonces solo ese estudio. Si necesitas algo más adelante, aquí estoy para ayudarte. ¿Quieres saber dónde estamos o el horario?",
+          "camino": "AGENTE",
+          "herramientas": [],
+          "latenciaMs": 2076,
+          "estado": "FALLÓ",
+          "errores": [
+            "No contiene \"IgG\"."
+          ],
+          "espera": {
+            "contiene": [
+              "IgG"
+            ]
+          }
+        }
+      ],
+      "crm": [],
+      "logs": [
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "MENU",
+            "utterances": 1,
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        },
+        {
+          "event": "agent_menu",
+          "data": {
+            "event": "SHOWN"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c4-extra-toxo-igg-linea-siguiente-2-1",
+            "phone": "591****0001",
+            "result": "conversation"
+          }
+        },
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "VERIFIED",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [
+              {
+                "tool": "quote_studies",
+                "ok": true
+              }
+            ],
+            "violations": [],
+            "replyChars": 333,
+            "replyHash": "7589b7b3",
+            "withQuote": true,
+            "usage": {
+              "inputTokens": 4614,
+              "outputTokens": 86,
+              "reasoningTokens": 0,
+              "calls": 2
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c4-extra-toxo-igg-linea-siguiente-2-2",
+            "phone": "591****0001",
+            "result": "quoted"
+          }
+        },
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "VERIFIED",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [],
+            "violations": [],
+            "replyChars": 137,
+            "replyHash": "096ccd0a",
+            "withQuote": false,
+            "usage": {
+              "inputTokens": 4680,
+              "outputTokens": 44,
+              "reasoningTokens": 0,
+              "calls": 2
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c4-extra-toxo-igg-linea-siguiente-2-3",
+            "phone": "591****0001",
+            "result": "conversation"
+          }
+        }
+      ],
+      "history": [
+        {
+          "from": "PATIENT",
+          "text": "hola",
+          "at": "2026-12-03T21:43:42.397Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "¡Buenas tardes! 😊 Soy el asistente virtual de PlusMedik. ¿En qué te puedo ayudar?\n\n1️⃣ Cotizar estudios\n2️⃣ Consultar resultados\n3️⃣ Ubicación y horarios\n4️⃣ Estudios a domicilio\n5️⃣ Hablar con una persona\n\nResponde con el número o cuéntame directamente qué necesitas.",
+          "at": "2026-12-03T21:43:42.397Z"
+        },
+        {
+          "from": "PATIENT",
+          "text": "Toxoplasma\nIgG",
+          "at": "2026-12-03T21:43:43.397Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "Claro, te dejo el precio para el toxoplasma IgG, también llamado INMUNO TOXO IgG, que tarda tres días en salir. Aquí lo tienes abajo. ¿Quieres cotizar otro estudio?\n\n🧪 INMUNO TOXO IgG — Bs 70 (entrega: 3 días)\n💰 *Total de los estudios cotizados: Bs 70*",
+          "at": "2026-12-03T21:43:43.397Z"
+        },
+        {
+          "from": "PATIENT",
+          "text": "solo esa clase, gracias",
+          "at": "2026-12-03T21:43:44.397Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "Perfecto, entonces solo ese estudio. Si necesitas algo más adelante, aquí estoy para ayudarte. ¿Quieres saber dónde estamos o el horario?",
+          "at": "2026-12-03T21:43:44.397Z"
+        }
+      ],
+      "passed": false
+    },
+    {
+      "id": "pr96-c4-extra-toxo-igg-linea-siguiente",
+      "descripcion": "Conserva IgG como clase de toxoplasma cuando se escribe en la línea siguiente",
+      "intento": 3,
+      "modelUsed": true,
+      "apiUsage": {
+        "inputTokens": 9298,
+        "outputTokens": 125,
+        "calls": 4
+      },
+      "steps": [
+        {
+          "indice": 1,
+          "entrada": "hola",
+          "respuesta": "¡Buenas tardes! 😊 Soy el asistente virtual de PlusMedik. ¿En qué te puedo ayudar?\n\n1️⃣ Cotizar estudios\n2️⃣ Consultar resultados\n3️⃣ Ubicación y horarios\n4️⃣ Estudios a domicilio\n5️⃣ Hablar con una persona\n\nResponde con el número o cuéntame directamente qué necesitas.",
+          "camino": "MENU",
+          "herramientas": [],
+          "latenciaMs": 5,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "camino": "MENU"
+          }
+        },
+        {
+          "indice": 2,
+          "entrada": "Toxoplasma\nIgG",
+          "respuesta": "Claro, te dejo el precio del INMUNO TOXO IgG, que es el estudio para toxoplasma IgG. El resultado demora tres días. Abajo está el detalle. ¿Quieres cotizar otro estudio?\n\n🧪 INMUNO TOXO IgG — Bs 70 (entrega: 3 días)\n💰 *Total de los estudios cotizados: Bs 70*",
+          "camino": "COTIZA",
+          "herramientas": [
+            "quote_studies"
+          ],
+          "latenciaMs": 3237,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "camino": "COTIZA",
+            "cotiza": [
+              "TOXO",
+              "IgG"
+            ]
+          }
+        },
+        {
+          "indice": 3,
+          "entrada": "solo esa clase, gracias",
+          "respuesta": "Perfecto, quedamos con esa cotización entonces. Si necesitas algo más, solo escríbeme.",
+          "camino": "AGENTE",
+          "herramientas": [],
+          "latenciaMs": 2133,
+          "estado": "FALLÓ",
+          "errores": [
+            "No contiene \"IgG\"."
+          ],
+          "espera": {
+            "contiene": [
+              "IgG"
+            ]
+          }
+        }
+      ],
+      "crm": [],
+      "logs": [
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "MENU",
+            "utterances": 1,
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        },
+        {
+          "event": "agent_menu",
+          "data": {
+            "event": "SHOWN"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c4-extra-toxo-igg-linea-siguiente-3-1",
+            "phone": "591****0001",
+            "result": "conversation"
+          }
+        },
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "VERIFIED",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [
+              {
+                "tool": "quote_studies",
+                "ok": true
+              }
+            ],
+            "violations": [],
+            "replyChars": 338,
+            "replyHash": "90fa2bf9",
+            "withQuote": true,
+            "usage": {
+              "inputTokens": 4614,
+              "outputTokens": 88,
+              "reasoningTokens": 0,
+              "calls": 2
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c4-extra-toxo-igg-linea-siguiente-3-2",
+            "phone": "591****0001",
+            "result": "quoted"
+          }
+        },
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "VERIFIED",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [],
+            "violations": [],
+            "replyChars": 86,
+            "replyHash": "7ef63d5c",
+            "withQuote": false,
+            "usage": {
+              "inputTokens": 4684,
+              "outputTokens": 37,
+              "reasoningTokens": 0,
+              "calls": 2
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c4-extra-toxo-igg-linea-siguiente-3-3",
+            "phone": "591****0001",
+            "result": "conversation"
+          }
+        }
+      ],
+      "history": [
+        {
+          "from": "PATIENT",
+          "text": "hola",
+          "at": "2026-12-03T21:43:47.452Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "¡Buenas tardes! 😊 Soy el asistente virtual de PlusMedik. ¿En qué te puedo ayudar?\n\n1️⃣ Cotizar estudios\n2️⃣ Consultar resultados\n3️⃣ Ubicación y horarios\n4️⃣ Estudios a domicilio\n5️⃣ Hablar con una persona\n\nResponde con el número o cuéntame directamente qué necesitas.",
+          "at": "2026-12-03T21:43:47.452Z"
+        },
+        {
+          "from": "PATIENT",
+          "text": "Toxoplasma\nIgG",
+          "at": "2026-12-03T21:43:48.452Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "Claro, te dejo el precio del INMUNO TOXO IgG, que es el estudio para toxoplasma IgG. El resultado demora tres días. Abajo está el detalle. ¿Quieres cotizar otro estudio?\n\n🧪 INMUNO TOXO IgG — Bs 70 (entrega: 3 días)\n💰 *Total de los estudios cotizados: Bs 70*",
+          "at": "2026-12-03T21:43:48.452Z"
+        },
+        {
+          "from": "PATIENT",
+          "text": "solo esa clase, gracias",
+          "at": "2026-12-03T21:43:49.452Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "Perfecto, quedamos con esa cotización entonces. Si necesitas algo más, solo escríbeme.",
+          "at": "2026-12-03T21:43:49.452Z"
+        }
+      ],
+      "passed": false
+    },
+    {
+      "id": "pr96-c6-extra-tb-tambien",
+      "descripcion": "Interpreta tb como también en una lista y no agrega tuberculosis",
+      "intento": 1,
+      "modelUsed": true,
+      "apiUsage": {
+        "inputTokens": 13883,
+        "outputTokens": 245,
+        "calls": 6
+      },
+      "steps": [
+        {
+          "indice": 1,
+          "entrada": "cotízame hemograma",
+          "respuesta": "Claro, te dejo el precio del hemograma completo automatizado junto con el tiempo de entrega, que es de 2 horas. Está todo abajo.\n\n🩸 HEMOGRAMA COMPLETO AUTOMATIZADO — Bs 45 (entrega: 2 horas)\n💰 *Total de los estudios cotizados: Bs 45*",
+          "camino": "COTIZA",
+          "herramientas": [
+            "quote_studies"
+          ],
+          "latenciaMs": 3700,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "camino": "COTIZA",
+            "cotiza": [
+              "HEMOGRAMA"
+            ],
+            "total": 45
+          }
+        },
+        {
+          "indice": 2,
+          "entrada": "hemograma y tb glucosa",
+          "respuesta": "Claro, te dejo el precio del hemograma completo automatizado y la glucosa, con el tiempo de entrega que es de 2 horas para ambos estudios. Está todo abajo.\n\n🩸 HEMOGRAMA COMPLETO AUTOMATIZADO — Bs 45 (entrega: 2 horas)\n🍬 GLUCOSA — Bs 30 (entrega: 2 horas)\n💰 *Total de los estudios cotizados: Bs 75*",
+          "camino": "COTIZA",
+          "herramientas": [
+            "quote_studies"
+          ],
+          "latenciaMs": 2762,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "camino": "COTIZA",
+            "cotiza": [
+              "HEMOGRAMA",
+              "GLUCOSA"
+            ],
+            "no_contiene": [
+              "TUBERCULOSIS"
+            ],
+            "total": 75
+          }
+        },
+        {
+          "indice": 3,
+          "entrada": "tb quería preguntar el horario",
+          "respuesta": "Atendemos las 24 horas, todos los días del año, sin necesidad de cita previa 😊 El precio de los estudios es el mismo a cualquier hora. ¿Quieres que te cotice algún otro estudio?",
+          "camino": "AGENTE",
+          "herramientas": [
+            "lab_info"
+          ],
+          "latenciaMs": 2774,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "contiene": [
+              "24 horas"
+            ],
+            "no_contiene": [
+              "TUBERCULOSIS"
+            ]
+          }
+        }
+      ],
+      "crm": [],
+      "logs": [
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "VERIFIED",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [
+              {
+                "tool": "quote_studies",
+                "ok": true
+              }
+            ],
+            "violations": [],
+            "replyChars": 314,
+            "replyHash": "7add121e",
+            "withQuote": true,
+            "usage": {
+              "inputTokens": 4465,
+              "outputTokens": 69,
+              "reasoningTokens": 0,
+              "calls": 2
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c6-extra-tb-tambien-1-1",
+            "phone": "591****0001",
+            "result": "quoted"
+          }
+        },
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "VERIFIED",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [
+              {
+                "tool": "quote_studies",
+                "ok": true
+              }
+            ],
+            "violations": [],
+            "replyChars": 379,
+            "replyHash": "c3171b86",
+            "withQuote": true,
+            "usage": {
+              "inputTokens": 4644,
+              "outputTokens": 91,
+              "reasoningTokens": 0,
+              "calls": 2
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c6-extra-tb-tambien-1-2",
+            "phone": "591****0001",
+            "result": "quoted"
+          }
+        },
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "VERIFIED",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [
+              {
+                "tool": "lab_info",
+                "ok": true
+              }
+            ],
+            "violations": [],
+            "replyChars": 178,
+            "replyHash": "f69de88e",
+            "withQuote": false,
+            "usage": {
+              "inputTokens": 4774,
+              "outputTokens": 85,
+              "reasoningTokens": 0,
+              "calls": 2
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c6-extra-tb-tambien-1-3",
+            "phone": "591****0001",
+            "result": "conversation"
+          }
+        }
+      ],
+      "history": [
+        {
+          "from": "PATIENT",
+          "text": "cotízame hemograma",
+          "at": "2026-12-03T21:43:52.826Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "Claro, te dejo el precio del hemograma completo automatizado junto con el tiempo de entrega, que es de 2 horas. Está todo abajo.\n\n🩸 HEMOGRAMA COMPLETO AUTOMATIZADO — Bs 45 (entrega: 2 horas)\n💰 *Total de los estudios cotizados: Bs 45*",
+          "at": "2026-12-03T21:43:52.826Z"
+        },
+        {
+          "from": "PATIENT",
+          "text": "hemograma y tb glucosa",
+          "at": "2026-12-03T21:43:53.826Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "Claro, te dejo el precio del hemograma completo automatizado y la glucosa, con el tiempo de entrega que es de 2 horas para ambos estudios. Está todo abajo.\n\n🩸 HEMOGRAMA COMPLETO AUTOMATIZADO — Bs 45 (entrega: 2 horas)\n🍬 GLUCOSA — Bs 30 (entrega: 2 horas)\n💰 *Total de los estudios cotizados: Bs 75*",
+          "at": "2026-12-03T21:43:53.826Z"
+        },
+        {
+          "from": "PATIENT",
+          "text": "tb quería preguntar el horario",
+          "at": "2026-12-03T21:43:54.826Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "Atendemos las 24 horas, todos los días del año, sin necesidad de cita previa 😊 El precio de los estudios es el mismo a cualquier hora. ¿Quieres que te cotice algún otro estudio?",
+          "at": "2026-12-03T21:43:54.826Z"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "pr96-c9-extra-audio-preparacion",
+      "descripcion": "Entiende una transcripción de audio con muletillas que pregunta por el ayuno",
+      "intento": 1,
+      "modelUsed": true,
+      "apiUsage": {
+        "inputTokens": 9132,
+        "outputTokens": 182,
+        "calls": 4
+      },
+      "steps": [
+        {
+          "indice": 1,
+          "entrada": "Hola eh quería saber eh para la glucosa tengo que venir en ayunas eh",
+          "respuesta": "Para la glucosa, sí necesitas venir en ayunas entre 8 y 12 horas. Si quieres, me cuentas a qué hora fue tu última comida y te ayudo a calcular la mejor hora para la toma. Un ayuno de más de 12 horas puede alterar el resultado.",
+          "camino": "AGENTE",
+          "herramientas": [
+            "study_preparation"
+          ],
+          "latenciaMs": 3270,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "contiene": [
+              "ayuno"
+            ]
+          }
+        },
+        {
+          "indice": 2,
+          "entrada": "y cuántas horas más o menos",
+          "respuesta": "Lo ideal es que el ayuno dure entre 8 y 12 horas, ni menos ni más. Si me dices a qué hora comiste la última vez, te ayudo a calcular la mejor hora para hacer la prueba.",
+          "camino": "AGENTE",
+          "herramientas": [
+            "study_preparation"
+          ],
+          "latenciaMs": 3582,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "contiene": [
+              "8",
+              "12"
+            ]
+          }
+        },
+        {
+          "indice": 3,
+          "entrada": "ya, muchas gracias",
+          "respuesta": "(sin respuesta)",
+          "camino": "SILENCIO",
+          "herramientas": [],
+          "latenciaMs": 4,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "camino": "SILENCIO",
+            "sin_respuesta": true
+          }
+        }
+      ],
+      "crm": [],
+      "logs": [
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "VERIFIED",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [
+              {
+                "tool": "study_preparation",
+                "ok": true
+              }
+            ],
+            "violations": [],
+            "replyChars": 226,
+            "replyHash": "a4baf6dd",
+            "withQuote": false,
+            "usage": {
+              "inputTokens": 4472,
+              "outputTokens": 97,
+              "reasoningTokens": 0,
+              "calls": 2
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c9-extra-audio-preparacion-1-1",
+            "phone": "591****0001",
+            "result": "conversation"
+          }
+        },
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "VERIFIED",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [
+              {
+                "tool": "study_preparation",
+                "ok": true
+              }
+            ],
+            "violations": [],
+            "replyChars": 168,
+            "replyHash": "a206dc48",
+            "withQuote": false,
+            "usage": {
+              "inputTokens": 4660,
+              "outputTokens": 85,
+              "reasoningTokens": 0,
+              "calls": 2
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c9-extra-audio-preparacion-1-2",
+            "phone": "591****0001",
+            "result": "conversation"
+          }
+        },
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "SILENT",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [],
+            "violations": [],
+            "planFallback": "courtesy_only",
+            "usage": {
+              "inputTokens": 0,
+              "outputTokens": 0,
+              "reasoningTokens": 0,
+              "calls": 0
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        }
+      ],
+      "history": [
+        {
+          "from": "PATIENT",
+          "text": "Hola eh quería saber eh para la glucosa tengo que venir en ayunas eh",
+          "at": "2026-12-03T21:44:02.064Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "Para la glucosa, sí necesitas venir en ayunas entre 8 y 12 horas. Si quieres, me cuentas a qué hora fue tu última comida y te ayudo a calcular la mejor hora para la toma. Un ayuno de más de 12 horas puede alterar el resultado.",
+          "at": "2026-12-03T21:44:02.064Z"
+        },
+        {
+          "from": "PATIENT",
+          "text": "y cuántas horas más o menos",
+          "at": "2026-12-03T21:44:03.064Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "Lo ideal es que el ayuno dure entre 8 y 12 horas, ni menos ni más. Si me dices a qué hora comiste la última vez, te ayudo a calcular la mejor hora para hacer la prueba.",
+          "at": "2026-12-03T21:44:03.064Z"
+        },
+        {
+          "from": "PATIENT",
+          "text": "ya, muchas gracias",
+          "at": "2026-12-03T21:44:04.064Z"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "pr96-c9-extra-preparacion-curva",
+      "descripcion": "Cotiza curva de glucosa e insulina y da la preparación sin duplicarla",
+      "intento": 1,
+      "modelUsed": true,
+      "apiUsage": {
+        "inputTokens": 9448,
+        "outputTokens": 211,
+        "calls": 4
+      },
+      "steps": [
+        {
+          "indice": 1,
+          "entrada": "Quiero cotizar curva de tolerancia a la glucosa e insulina basal",
+          "respuesta": "Claro, te dejo el precio y el tiempo de entrega de esos estudios abajo.\n\n🍬 CURVA DE TOLERANCIA A LA GLUCOSA — Bs 130 (entrega: 4 horas)\n🧬 INSULINA BASAL (ECLIA) — Bs 100 (entrega: en el día)\n💰 *Total de los estudios cotizados: Bs 230*",
+          "camino": "COTIZA",
+          "herramientas": [
+            "quote_studies"
+          ],
+          "latenciaMs": 3776,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "camino": "COTIZA",
+            "cotiza": [
+              "CURVA",
+              "INSULINA"
+            ]
+          }
+        },
+        {
+          "indice": 2,
+          "entrada": "¿para ambas necesito ayuno?",
+          "respuesta": "Para ambos estudios necesitas ayuno de 8 a 12 horas; lo ideal es que la muestra la tomes dentro de ese rango. Si comes a las 8 de la noche, por ejemplo, la toma debería ser entre las 4 y 8 de la mañana. Un ayuno más largo puede afectar el resultado. Además, para la curva, vas a estar en el lab unas 3 horas y no debes tomar insulina ni medicación el día del examen.",
+          "camino": "AGENTE",
+          "herramientas": [
+            "study_preparation"
+          ],
+          "latenciaMs": 4817,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "contiene": [
+              "ayuno"
+            ]
+          }
+        },
+        {
+          "indice": 3,
+          "entrada": "gracias",
+          "respuesta": "(sin respuesta)",
+          "camino": "SILENCIO",
+          "herramientas": [],
+          "latenciaMs": 3,
+          "estado": "PASÓ",
+          "errores": [],
+          "espera": {
+            "camino": "SILENCIO",
+            "sin_respuesta": true
+          }
+        }
+      ],
+      "crm": [],
+      "logs": [
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "VERIFIED",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [
+              {
+                "tool": "quote_studies",
+                "ok": true
+              }
+            ],
+            "violations": [],
+            "replyChars": 316,
+            "replyHash": "dcb547d9",
+            "withQuote": true,
+            "usage": {
+              "inputTokens": 4528,
+              "outputTokens": 66,
+              "reasoningTokens": 0,
+              "calls": 2
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c9-extra-preparacion-curva-1-1",
+            "phone": "591****0001",
+            "result": "quoted"
+          }
+        },
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "VERIFIED",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [
+              {
+                "tool": "study_preparation",
+                "ok": true
+              }
+            ],
+            "violations": [],
+            "replyChars": 366,
+            "replyHash": "7183801d",
+            "withQuote": false,
+            "usage": {
+              "inputTokens": 4920,
+              "outputTokens": 145,
+              "reasoningTokens": 0,
+              "calls": 2
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        },
+        {
+          "event": "reply_sent",
+          "data": {
+            "messageId": "sim-pr96-c9-extra-preparacion-curva-1-2",
+            "phone": "591****0001",
+            "result": "conversation"
+          }
+        },
+        {
+          "event": "turn_batch",
+          "data": {
+            "phone": "591****0001",
+            "messages": 1,
+            "claimed": 1,
+            "requests": 1,
+            "textsMerged": 0
+          }
+        },
+        {
+          "event": "agent_pilot",
+          "data": {
+            "status": "SILENT",
+            "utterances": 1,
+            "mediaSkipped": 0,
+            "tools": [],
+            "violations": [],
+            "planFallback": "courtesy_only",
+            "usage": {
+              "inputTokens": 0,
+              "outputTokens": 0,
+              "reasoningTokens": 0,
+              "calls": 0
+            },
+            "latencyMs": 0,
+            "model": "gpt-4.1-mini"
+          }
+        }
+      ],
+      "history": [
+        {
+          "from": "PATIENT",
+          "text": "Quiero cotizar curva de tolerancia a la glucosa e insulina basal",
+          "at": "2026-12-03T21:44:08.923Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "Claro, te dejo el precio y el tiempo de entrega de esos estudios abajo.\n\n🍬 CURVA DE TOLERANCIA A LA GLUCOSA — Bs 130 (entrega: 4 horas)\n🧬 INSULINA BASAL (ECLIA) — Bs 100 (entrega: en el día)\n💰 *Total de los estudios cotizados: Bs 230*",
+          "at": "2026-12-03T21:44:08.923Z"
+        },
+        {
+          "from": "PATIENT",
+          "text": "¿para ambas necesito ayuno?",
+          "at": "2026-12-03T21:44:09.923Z"
+        },
+        {
+          "from": "ASSISTANT",
+          "text": "Para ambos estudios necesitas ayuno de 8 a 12 horas; lo ideal es que la muestra la tomes dentro de ese rango. Si comes a las 8 de la noche, por ejemplo, la toma debería ser entre las 4 y 8 de la mañana. Un ayuno más largo puede afectar el resultado. Además, para la curva, vas a estar en el lab unas 3 horas y no debes tomar insulina ni medicación el día del examen.",
+          "at": "2026-12-03T21:44:09.923Z"
+        },
+        {
+          "from": "PATIENT",
+          "text": "gracias",
+          "at": "2026-12-03T21:44:10.923Z"
+        }
+      ],
+      "passed": true
+    }
+  ]
+}

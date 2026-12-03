@@ -1,0 +1,26 @@
+{
+  "id": "pr96-c9-extra-preparacion-curva",
+  "descripcion": "Cotiza curva de glucosa e insulina y da la preparación sin duplicarla",
+  "pasos": [
+    {
+      "paciente": "Quiero cotizar curva de tolerancia a la glucosa e insulina basal",
+      "espera": {
+        "camino": "COTIZA",
+        "cotiza": ["CURVA", "INSULINA"]
+      }
+    },
+    {
+      "paciente": "¿para ambas necesito ayuno?",
+      "espera": {
+        "contiene": ["ayuno"]
+      }
+    },
+    {
+      "paciente": "gracias",
+      "espera": {
+        "camino": "SILENCIO",
+        "sin_respuesta": true
+      }
+    }
+  ]
+}
