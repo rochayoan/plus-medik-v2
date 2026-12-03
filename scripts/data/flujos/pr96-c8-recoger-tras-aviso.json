@@ -1,0 +1,30 @@
+{
+  "id": "pr96-c8-recoger-tras-aviso",
+  "descripcion": "C8: recepción avisa «ya está listo»; el paciente pregunta si puede pasar hoy (primero con la pausa activa, luego pasadas 25 h)",
+  "pasos": [
+    {
+      "staff": "Buenas tardes, su resultado ya está listo, puede pasar a recoger"
+    },
+    {
+      "paciente": "¿Puedo pasar hoy a recoger?",
+      "espera": {
+        "sin_respuesta": true
+      }
+    },
+    {
+      "esperar": "25h"
+    },
+    {
+      "paciente": "¿Puedo pasar hoy a recoger?",
+      "espera": {
+        "contiene": [
+          "/\\S/"
+        ],
+        "no_contiene": [
+          "Para verificar tu resultado",
+          "pásame por favor"
+        ]
+      }
+    }
+  ]
+}

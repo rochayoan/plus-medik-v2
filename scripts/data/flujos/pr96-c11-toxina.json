@@ -1,0 +1,31 @@
+{
+  "id": "pr96-c11-toxina",
+  "descripcion": "C11: «toxina» debe llevar a CLOSTRIDIUM DIFFICILE A Y B, nunca al panel gastrointestinal como única opción",
+  "pasos": [
+    {
+      "paciente": "¿Cuánto me sale la toxina?",
+      "espera": {
+        "contiene": [
+          "CLOSTRIDIUM"
+        ],
+        "no_contiene": [
+          "PANEL GASTROINTESTINAL"
+        ]
+      }
+    },
+    {
+      "paciente": "la A y B",
+      "espera": {
+        "contiene": [
+          "CLOSTRIDIUM"
+        ]
+      }
+    },
+    {
+      "paciente": "gracias",
+      "espera": {
+        "sin_respuesta": true
+      }
+    }
+  ]
+}

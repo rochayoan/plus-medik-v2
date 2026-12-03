@@ -1,0 +1,25 @@
+{
+  "id": "pr96-c14-fuera-de-tema",
+  "descripcion": "C14: con la conversación cerrada, un mensaje fuera de tema no se contesta",
+  "pasos": [
+    {
+      "paciente": "cotízame la glucosa",
+      "espera": {
+        "camino": "COTIZA",
+        "total": 30
+      }
+    },
+    {
+      "paciente": "gracias",
+      "espera": {
+        "sin_respuesta": true
+      }
+    },
+    {
+      "paciente": "No me gusta mi cara 😂",
+      "espera": {
+        "sin_respuesta": true
+      }
+    }
+  ]
+}

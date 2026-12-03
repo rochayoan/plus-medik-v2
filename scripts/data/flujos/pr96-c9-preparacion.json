@@ -1,0 +1,31 @@
+{
+  "id": "pr96-c9-preparacion",
+  "descripcion": "C9: la cotización no debe traer un bloque de preparación propio del PR (la aprobada ya la agrega otro camino)",
+  "pasos": [
+    {
+      "paciente": "curva de tolerancia a la glucosa e insulina, cita para el lunes",
+      "espera": {
+        "camino": "COTIZA",
+        "no_contiene": [
+          "📋 *Preparación:*"
+        ]
+      }
+    },
+    {
+      "paciente": "¿cuánto demora?",
+      "espera": {
+        "no_contiene": [
+          "no tengo",
+          "no lo tenemos",
+          "no lo realizamos"
+        ]
+      }
+    },
+    {
+      "paciente": "gracias",
+      "espera": {
+        "sin_respuesta": true
+      }
+    }
+  ]
+}

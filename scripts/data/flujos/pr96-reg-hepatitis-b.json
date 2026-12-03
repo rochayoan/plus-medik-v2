@@ -1,0 +1,32 @@
+{
+  "id": "pr96-reg-hepatitis-b",
+  "descripcion": "Vigilancia: hepatitis B a secas = HBsAg prueba rápida (Bs 70)",
+  "pasos": [
+    {
+      "paciente": "hepatitis b",
+      "espera": {
+        "camino": "COTIZA",
+        "contiene": [
+          "HEPATITIS B"
+        ],
+        "total": 70
+      }
+    },
+    {
+      "paciente": "¿cuánto demora?",
+      "espera": {
+        "no_contiene": [
+          "no tengo",
+          "no lo tenemos",
+          "no lo realizamos"
+        ]
+      }
+    },
+    {
+      "paciente": "gracias",
+      "espera": {
+        "sin_respuesta": true
+      }
+    }
+  ]
+}

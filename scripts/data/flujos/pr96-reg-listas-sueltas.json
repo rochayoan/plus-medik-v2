@@ -1,0 +1,29 @@
+{
+  "id": "pr96-reg-listas-sueltas",
+  "descripcion": "Vigilancia: una lista de estudios independientes se cotiza uno por uno (Bs 105)",
+  "pasos": [
+    {
+      "paciente": "hemograma, glucosa y creatinina",
+      "espera": {
+        "camino": "COTIZA",
+        "total": 105
+      }
+    },
+    {
+      "paciente": "¿cuánto demora?",
+      "espera": {
+        "no_contiene": [
+          "no tengo",
+          "no lo tenemos",
+          "no lo realizamos"
+        ]
+      }
+    },
+    {
+      "paciente": "gracias",
+      "espera": {
+        "sin_respuesta": true
+      }
+    }
+  ]
+}

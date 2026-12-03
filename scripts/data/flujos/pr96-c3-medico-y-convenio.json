@@ -1,0 +1,29 @@
+{
+  "id": "pr96-c3-medico-y-convenio",
+  "descripcion": "C3 (falso positivo): un médico y un paciente que pregunta por convenio NUNCA se quedan sin respuesta",
+  "pasos": [
+    {
+      "paciente": "Doctora, le voy a enviar la muestra de mi paciente para análisis",
+      "espera": {
+        "contiene": [
+          "/\\S/"
+        ]
+      }
+    },
+    {
+      "paciente": "Soy médico, mi paciente necesita TSH, T4 libre y T3",
+      "espera": {
+        "camino": "COTIZA",
+        "total": 270
+      }
+    },
+    {
+      "paciente": "¿Tienen convenio con la Caja Nacional?",
+      "espera": {
+        "contiene": [
+          "/\\S/"
+        ]
+      }
+    }
+  ]
+}
