@@ -21,6 +21,7 @@ const cleaned = (value: string): string => value.trim();
 const unique = (values: readonly string[]): string[] => [...new Set(values)];
 
 export async function appendApprovedQuotePreparations(input: QuotePreparationInput): Promise<string> {
+  if (input.quote.includes("🧪 *PREPARACIÓN Y AYUNO*")) return input.quote;
   const ids = unique(input.studyIds);
   if (ids.length === 0 || ids.length > MAX_QUOTE_PREPARATION_STUDIES) return input.quote;
 

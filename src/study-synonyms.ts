@@ -49,7 +49,8 @@ export const STUDY_SYNONYM_GROUPS: ReadonlyArray<readonly string[]> = [
   ["citomegalovirus", "cmv"],
   ["hepatitis b", "vhb", "hbv"],
   ["hepatitis c", "vhc", "hcv"],
-  ["hepatitis a", "vha", "hav"]
+  ["hepatitis a", "vha", "hav"],
+  ["clostridium difficile a y b", "clostridium difficile toxina a y b", "clostridium difficile", "toxina a y b", "toxina a b", "toxina"]
 ];
 
 const groups: ReadonlyArray<readonly string[]> = STUDY_SYNONYM_GROUPS.map((group) => [...new Set(group.map(normalizeStudyKey))]);

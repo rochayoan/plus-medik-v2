@@ -133,7 +133,7 @@ const sameName = (a: string, b: string): boolean => {
   return x === y || (Math.min(x.length, y.length) >= 12 && (x.startsWith(y) || y.startsWith(x)));
 };
 
-const ADD_INTENT = /\b(agrega\w*|anade\w*|suma\w*|pon\w*|incluy(?:e(?:me|lo|la|los|las)|a)|incluir|cotiz\w*|quiero|quisiera|deme|dame)\b/;
+const ADD_INTENT = /\b(agrega\w*|anade\w*|suma\w*|pon\w*|incluy(?:e(?:me|lo|la|los|las)|a)|incluir|cotiz\w*|quiero|quisiera|deme|dame|tambien|(?:en )?total)\b/;
 const OPTION_QUESTION = /\b(cuanto (tiempo )?(demora|demoran|tarda|tardan|sale|salen|cuesta|cuestan|vale|valen)|en cuanto (tiempo|dias)|cuantos dias|cuando (sale|salen|esta|estan|entreg\w*)|tiempo de entrega|que es|que incluye|que contiene|para que sirve|como es|como se hace|preparacion|ayuno|requisitos|que muestra|informacion|precio|costo)\b/;
 
 // Pregunta informativa sobre una opción («la cuantitativa, ¿cuánto demora?», «¿qué incluye la 2?»): no es elegirla para sumarla.

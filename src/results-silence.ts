@@ -39,8 +39,11 @@ const ALREADY = /\b(ya|listos?|salio|salieron|ayer|anoche|esta manana|hace \d+ d
 // Pedir que SU resultado salga antes («el panel mixto… ¿será que no puede salir lo más antes posible?», caso real 30-nov, sin decir «resultado»): es de resultados (el agente lo cotizaba).
 const EXPEDITE = /\b(?:salir|salga|salgan|este|esten|estar|entregar\w*|tenerlo|tenerla|tenerlos|tener\w* listo\w*|apurar\w*|adelantar\w*) (?:lo |un poco )?(?:mas )?(?:antes|rapido|pronto)(?: posible)?\b|\b(?:apurar|apuren|adelantar|adelanten) (?:el|los|la|mi|mis|su|sus) (?:resultado\w*|examen\w*|analisis|estudio\w*|panel\w*|cultivo\w*)\b/;
 
-// Pedir que le envíen un estudio/lab por este medio («envíamelo», «mándamelo», «me lo envía por este medio»): es consulta de resultado propio aunque nombre el estudio y no diga «resultado».
-const SEND_OWN_RESULT = /\b(?:envia(?:me)?(?:lo|la|los|las)|manda(?:me)?(?:lo|la|los|las)|pasa(?:me)?(?:lo|la|los|las)|(?:me|nos) (?:lo|la|los|las) (?:envia\w*|manda\w*|pasa\w*|entrega\w*))\b|\b(?:el|los|mi|mis) lab(?:oratorio)?s?\b.*\bpor (?:este medio|whatsapp|aqui|aca)\b|\bpor (?:este medio|whatsapp|aqui|aca)\b.*\b(?:envi\w*|mand\w*|pas\w*|entreg\w*|lab(?:oratorio)?)\b/;
+// Pedir que le envíen su resultado/estudio por este medio («envíamelo», «mándamelo», «me lo envía por este medio»): es consulta de resultado propio aunque nombre el estudio y no diga «resultado».
+// No se activa si el paciente está enviando algo («por aquí te paso la orden») o pide datos no clínicos («pásamelo el número de cuenta», «mándame la ubicación»).
+const NON_RESULT_SEND_TARGET = /\b(?:numero de cuenta|cuenta(?: bancaria)?|qr|orden(?: medica)?|receta|ubicacion|direccion|sucursal|horario\w*|precio\w*|costo\w*|cotizacion|catalogo|tarifa\w*)\b/;
+const PATIENT_SENDING_TO_LAB = /\b(?:por (?:este medio|whatsapp|aqui|aca)\s+(?:te|le|les)\s+(?:paso|envio|mando)|(?:te|le|les)\s+(?:paso|envio|mando)\s+(?:por (?:este medio|whatsapp|aqui|aca)|la orden|mi orden|el comprobante|la foto))\b/;
+const SEND_OWN_RESULT = /\b(?:envia(?:me)?(?:lo|la|los|las)|manda(?:me)?(?:lo|la|los|las)|(?:me|nos) (?:lo|la|los|las) (?:envia\w*|manda\w*|pasa\w*|entrega\w*))\b|\b(?:el|los|mi|mis) lab(?:oratorio)?s?\b.*\bpor (?:este medio|whatsapp|aqui|aca)\b|\bpor (?:este medio|whatsapp|aqui|aca)\b.*\b(?:envi\w*|mand\w*|entreg\w*|lab(?:oratorio)?)\b/;
 
 // Se analiza el lote completo. Solo las consultas inequívocas se redirigen.
 // La frase de horario es canónica: jamás se traslada la parte privada de
@@ -48,7 +51,8 @@ const SEND_OWN_RESULT = /\b(?:envia(?:me)?(?:lo|la|los|las)|manda(?:me)?(?:lo|la
 export function routeResultsMessage(text: string): ResultsRouting {
   const message = plain(text.slice(0, 4000));
   if (!message) return "NORMAL";
-  const resultsContext = RESULTS.test(message) || PORTAL.test(message) || EXPEDITE.test(message) || SEND_OWN_RESULT.test(message) || PICKUP_HOURS.test(message) || (STUDY.test(message) &&(RESULTS_STATUS.test(message) || PICKUP.test(message) || DONE_ALREADY.test(message) || PENDING_DELIVERY.test(message)));
+  const sendOwnResult = SEND_OWN_RESULT.test(message) && !NON_RESULT_SEND_TARGET.test(message) && !PATIENT_SENDING_TO_LAB.test(message);
+  const resultsContext = RESULTS.test(message) || PORTAL.test(message) || EXPEDITE.test(message) || sendOwnResult || PICKUP_HOURS.test(message) || (STUDY.test(message) &&(RESULTS_STATUS.test(message) || PICKUP.test(message) || DONE_ALREADY.test(message) || PENDING_DELIVERY.test(message)));
   if (!resultsContext) return "NORMAL";
   // «¿Puede recoger otra persona mis resultados?»: es del camino de resultados (no un pedido de hablar con una persona).
   if (asksOtherPersonPickup(message)) return "READY_CHECK";

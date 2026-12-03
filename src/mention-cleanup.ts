@@ -82,27 +82,50 @@ const COMBINED_FILLER = new Set([
 
 const COMBINED_QUALIFIERS = new Set(["total", "totales", "libre", "libres", "directa", "directo", "indirecta", "indirecto", "igg", "igm", "iga", "ige", "hdl", "ldl", "vldl"]);
 
-// Varios componentes nombrados en un mismo pedido («panel respiratorio para influenza, covid y sincitial»): si un estudio del catálogo los cubre TODOS, se elige el más barato (evita cotizar cada componente por separado o disparar necesidades sueltas).
+// Varios componentes nombrados en un mismo pedido («panel respiratorio para influenza, covid y sincitial», «influenza y covid»): si un estudio del catálogo los cubre TODOS al menor precio válido sin agregar componentes no solicitados, se elige ese estudio.
 export function combinedStudyFor(text: string, catalog: readonly CatalogStudy[]): CatalogStudy | undefined {
   if (isExactCatalogName(text, catalog)) return undefined;
-  const key = normalizeStudyKey(text);
-  if (!key || !/(?:,|\/|\+|\by\b|\be\b)/.test(key)) return undefined;
-  const afterClause = /^(?:.+?\s)?(?:para|de)\s+(.+)$/.exec(key)?.[1] ?? key;
-  const rawParts = afterClause.split(/\s*(?:,|\/|\+|\by\b|\be\b)\s*/).map((part) => part.trim()).filter(Boolean);
+  const raw = text.trim().toLowerCase();
+  if (!raw || !/(?:,|\/|\+|\by\b|\be\b)/.test(raw)) return undefined;
+  const afterRawClause = /^(?:.+?\s)?(?:para|de)\s+(.+)$/i.exec(raw)?.[1] ?? raw;
+  const rawParts = afterRawClause.split(/\s*(?:,|\/|\+|\by\b|\be\b)\s*/i).map((part) => normalizeStudyKey(part)).filter(Boolean);
   if (rawParts.length < 2) return undefined;
   const parts = rawParts.map((part) => part.split(" ").filter((word) => word !== "" && !COMBINED_FILLER.has(word)).join(" ").trim());
   // Si algún segmento quedó vacío o es solo un calificador («testosterona total y libre»), no es un estudio combinado.
   if (parts.some((part) => part === "" || part.split(" ").every((word) => COMBINED_QUALIFIERS.has(word)))) return undefined;
   const unique = [...new Set(parts)];
   if (unique.length < 2) return undefined;
+  const tokenMatchesWords = (token: string, words: readonly string[]) => words.some((word) => word === token || (token.length >= 4 && word.startsWith(token)));
+  const partMatchesWords = (part: string, words: readonly string[]) => part.split(" ").every((token) => tokenMatchesWords(token, words));
+  const hasUnrequestedComponent = (study: CatalogStudy): boolean => {
+    const plusSegments = study.name.split("+").map((segment) => normalizeStudyKey(segment)).filter(Boolean);
+    if (plusSegments.length <= 1) return false;
+    return plusSegments.some((segment) => {
+      const segWords = segment.split(" ").filter(Boolean);
+      return !unique.some((part) => partMatchesWords(part, segWords));
+    });
+  };
+  // Precio de los estudios sueltos equivalentes (si todos los componentes existen por separado) para comparar contra el combinado.
+  const individualPrices = unique.map((part) => {
+    const standalone = catalog
+      .filter((study) => {
+        if (!study.active || !Number.isFinite(study.priceBs) || study.priceBs < 0) return false;
+        if (study.name.includes("+")) return false;
+        const words = [...wordsOf(study)];
+        return partMatchesWords(part, words) && !unique.some((other) => other !== part && partMatchesWords(other, words));
+      })
+      .sort((a, b) => a.priceBs - b.priceBs || a.name.length - b.name.length);
+    return standalone[0]?.priceBs;
+  });
+  const individualSum = individualPrices.every((price): price is number => price !== undefined) ? individualPrices.reduce((sum, price) => sum + price, 0) : undefined;
   const matches = catalog
     .filter((study) => {
       if (!study.active || !Number.isFinite(study.priceBs) || study.priceBs < 0) return false;
+      if (hasUnrequestedComponent(study)) return false;
       const words = [...wordsOf(study)];
-      return unique.every((part) =>
-        part.split(" ").every((token) => words.some((word) => word === token || (token.length >= 4 && word.startsWith(token))))
-      );
+      return unique.every((part) => partMatchesWords(part, words));
     })
+    .filter((study) => individualSum === undefined || study.priceBs <= individualSum)
     .sort((a, b) => a.priceBs - b.priceBs || a.name.length - b.name.length);
   return matches[0];
 }

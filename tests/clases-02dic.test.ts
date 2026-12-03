@@ -15,7 +15,9 @@ const study = (name: string, priceBs: number, aliases: string[] = []): CatalogSt
 const CATALOG = [
   study("HCG SUB UNIDAD BETA-CUALITATIVA (HCG)", 40),
   study("BETA HCG CUANTITATIVA", 130),
+  study("INFLUENZA A/B", 80),
   study("ANTIGENO SARS-COV-2", 90, ["covid", "covid 19"]),
+  study("INFLUENZA A/B + COVID 19", 150),
   study("INFLUENZA A/B + COVID 19 + SINCITIAL", 180),
   study("PANEL RESPIRATORIO 20 PATOGENOS (INFLUENZA A/B + COVID 19 + SINCITIAL + OTROS)", 850),
   study("HEMOGRAMA COMPLETO", 50),
@@ -53,10 +55,14 @@ describe("C1: preguntar por una opción no la suma a la cotización", () => {
     expect((result.calls[0]!.input as { studies: string[] }).studies).toEqual(["BETA HCG CUANTITATIVA"]);
   });
 
-  it("«agrégame la cuantitativa» sí la suma a la cotización previa", () => {
-    const result = applyOptionChoice([], "agrégame la cuantitativa", recent);
-    expect(result.questionOnly).toBe(false);
-    expect((result.calls[0]!.input as { studies: string[] }).studies).toEqual(["HCG SUB UNIDAD BETA-CUALITATIVA (HCG)", "BETA HCG CUANTITATIVA"]);
+  it("«agrégame la cuantitativa» y «la cuantitativa también, ¿cuánto sale en total?» sí la suman a la cotización previa", () => {
+    const added = applyOptionChoice([], "agrégame la cuantitativa", recent);
+    expect(added.questionOnly).toBe(false);
+    expect((added.calls[0]!.input as { studies: string[] }).studies).toEqual(["HCG SUB UNIDAD BETA-CUALITATIVA (HCG)", "BETA HCG CUANTITATIVA"]);
+
+    const alsoTotal = applyOptionChoice(modelAddsOption, "la cuantitativa también, ¿cuánto sale en total?", recent);
+    expect(alsoTotal.questionOnly).toBe(false);
+    expect((alsoTotal.calls[0]!.input as { studies: string[] }).studies).toEqual(["HCG SUB UNIDAD BETA-CUALITATIVA (HCG)", "BETA HCG CUANTITATIVA"]);
   });
 });
 
@@ -67,18 +73,22 @@ describe("C2: su resultado nombrando un estudio va al camino de resultados", () 
     expect(routeResultsMessage("envíamelo por whatsapp")).toBe("READY_CHECK");
   });
 
-  it("pedir precios o envío de muestra por este medio sigue en flujo NORMAL", () => {
+  it("pedir precios, envío de muestra, pasar la orden o pedir número de cuenta sigue en flujo NORMAL", () => {
     expect(routeResultsMessage("¿me puede enviar los precios por este medio?")).toBe("NORMAL");
     expect(routeResultsMessage("¿puedo enviar mi muestra por este medio?")).toBe("NORMAL");
+    expect(routeResultsMessage("Por aquí te paso la orden")).toBe("NORMAL");
+    expect(routeResultsMessage("pásamelo el número de cuenta")).toBe("NORMAL");
   });
 });
 
 describe("C3: formatos de derivación y laboratorios aliados → ALLIED_LAB (silencio)", () => {
-  it("detecta fichas de derivación de muestras y pedidos de tarifa/ciudad aliada", () => {
+  it("detecta fichas de derivación de muestras y tarifas de aliado, sin silenciar médicos ni consultas de convenios", () => {
     expect(isAlliedLabMessage("Le voy a enviar una muestra\nFECHA DE RECEPCIÓN: 02/12\nCÓDIGO: 123\nANÁLISIS: TSH")).toBe(true);
     expect(isAlliedLabMessage("Precio Madrid porfa")).toBe(true);
     expect(isAlliedLabMessage("¿Cuánto cuesta una glucosa?")).toBe(false);
     expect(isAlliedLabMessage("¿Puedo enviar mi muestra de orina?")).toBe(false);
+    expect(isAlliedLabMessage("Doctora, le voy a enviar la muestra de mi paciente para análisis")).toBe(false);
+    expect(isAlliedLabMessage("¿Tienen convenio con la Caja Nacional?")).toBe(false);
   });
 
   it("runAgentTurn calla siempre y registra ALLIED_LAB sin llamar al modelo", async () => {
@@ -119,6 +129,18 @@ describe("C5: prueba combinada que cubre todos los componentes nombrados (la má
     const quoted = names(result.facts?.find((fact) => fact.text.startsWith("Estudios identificados"))?.refs ?? []);
     expect(quoted).toEqual(["INFLUENZA A/B + COVID 19 + SINCITIAL"]);
     expect((result.blocks ?? []).join("\n")).toContain("Bs 180");
+  });
+
+  it("«influenza y covid» elige el estudio combinado de Bs 150 (sin agregar sincitial y por debajo de Bs 170)", async () => {
+    expect(combinedStudyFor("influenza y covid", CATALOG)?.name).toBe("INFLUENZA A/B + COVID 19");
+
+    const singleArg = (await tool.run({ studies: ["influenza y covid"] } as never, { now: new Date(), patientText: "influenza y covid" } as never)) as { facts?: Array<{ text: string; refs: string[] }>; blocks?: string[] };
+    expect(names(singleArg.facts?.find((fact) => fact.text.startsWith("Estudios identificados"))?.refs ?? [])).toEqual(["INFLUENZA A/B + COVID 19"]);
+    expect((singleArg.blocks ?? []).join("\n")).toContain("Bs 150");
+
+    const splitArgs = (await tool.run({ studies: ["influenza", "covid"] } as never, { now: new Date(), patientText: "influenza y covid" } as never)) as { facts?: Array<{ text: string; refs: string[] }>; blocks?: string[] };
+    expect(names(splitArgs.facts?.find((fact) => fact.text.startsWith("Estudios identificados"))?.refs ?? [])).toEqual(["INFLUENZA A/B + COVID 19"]);
+    expect((splitArgs.blocks ?? []).join("\n")).toContain("Bs 150");
   });
 
   it("estudios independientes («hemograma, glucosa y creatinina») no se fusionan", async () => {
@@ -165,13 +187,26 @@ describe("C8: «¿Puedo pasar hoy a recoger?» tras el aviso de listo", () => {
   });
 });
 
-describe("C9: preparación del catálogo siempre adjunta en la cotización del agente", () => {
-  it("adjunta preparationText en blocks y facts cuando el estudio cotizado la tiene", async () => {
+import { appendApprovedQuotePreparations } from "../src/quote-preparation.js";
+import { directQuoteNeed } from "../src/study-needs.js";
+
+describe("C9: preparación aprobada sin duplicarla ni saltarse el control", () => {
+  it("quoteStudiesTool no inyecta preparationText cruda y appendApprovedQuotePreparations no la duplica", async () => {
     const prepStudy = { ...study("CURVA DE TOLERANCIA A LA GLUCOSA", 120), preparationText: "Ayuno de 8 a 12 horas; traer 3 horas disponibles." };
     const tool = quoteStudiesTool({ loadCatalog: async () => [prepStudy] });
-    const result = (await tool.run({ studies: ["curva de tolerancia a la glucosa"] } as never, { now: new Date(), patientText: "curva de tolerancia a la glucosa" } as never)) as { blocks?: string[]; facts?: Array<{ text: string; refs: string[] }> };
-    expect((result.blocks ?? []).join("\n")).toContain("Ayuno de 8 a 12 horas");
-    expect(result.facts?.some((fact) => fact.refs.some((ref) => ref.startsWith("preparation:")))).toBe(true);
+    const result = (await tool.run({ studies: ["curva de tolerancia a la glucosa"] } as never, { now: new Date(), patientText: "curva de tolerancia a la glucosa e insulina, cita para el lunes" } as never)) as { blocks?: string[]; facts?: Array<{ text: string; refs: string[] }> };
+    expect((result.blocks ?? []).join("\n")).not.toContain("📋 *Preparación:*");
+    expect(result.facts?.some((fact) => fact.refs.some((ref) => ref.startsWith("preparation:")))).toBe(false);
+
+    const alreadyAppended = "🩺 *PlusMedik*\n\n🧪 *PREPARACIÓN Y AYUNO*\n\n▫️ *CURVA DE TOLERANCIA A LA GLUCOSA*\n• Ayuno de 8 horas.";
+    const once = await appendApprovedQuotePreparations({
+      quote: alreadyAppended,
+      studyIds: [prepStudy.id],
+      catalog: [prepStudy],
+      knowledge: { getStudyPreparation: async () => ({ items: [] }) } as never,
+      trace: async () => true
+    });
+    expect(once).toBe(alreadyAppended);
   });
 });
 
@@ -186,16 +221,16 @@ describe("C10: envío de muestra con número de orden no cotiza", () => {
   });
 });
 
-describe("C11: un panel nunca por parecido si existe un estudio suelto con esa palabra", () => {
-  it("«¿Cuánto me sale la toxina?» excluye paneles cuando hay estudio suelto de toxina", async () => {
+describe("C11: un panel nunca por parecido y toxina identifica Clostridium difficile A y B", () => {
+  it("«¿Cuánto me sale la toxina?» identifica CLOSTRIDIUM DIFFICILE A y B y excluye PANEL GASTROINTESTINAL", async () => {
     const cat = [
-      study("CLOSTRIDIUM DIFFICILE TOXINA A Y B", 180),
+      study("CLOSTRIDIUM DIFFICILE A y B", 180),
       study("PANEL GASTROINTESTINAL TOXINA VIRAL", 1300)
     ];
     const tool = quoteStudiesTool({ loadCatalog: async () => cat });
     const result = (await tool.run({ studies: ["toxina"] } as never, { now: new Date(), patientText: "¿Cuánto me sale la toxina?" } as never)) as { blocks?: string[] };
     const text = (result.blocks ?? []).join("\n");
-    expect(text).toContain("CLOSTRIDIUM DIFFICILE TOXINA A Y B");
+    expect(text).toContain("CLOSTRIDIUM DIFFICILE A y B");
     expect(text).not.toContain("PANEL GASTROINTESTINAL");
   });
 });
@@ -214,5 +249,28 @@ describe("C14: silencio fuera de tema aun con historial si no hay nada pendiente
       }
     );
     expect(decision.status).toBe("SILENT");
+  });
+});
+
+describe("C18: cotización directa de diabetes y chequeo general", () => {
+  it("directQuoteNeed + runAgentTurn cotizan directo diabetes y chequeo general sin depender del planificador", async () => {
+    expect(directQuoteNeed("Buenas tardes, me podrían cotizar un chequeo general por favor")?.name).toBe("chequeo general");
+    expect(directQuoteNeed("Qué estudios necesito para diabetes")?.name).toBe("diabetes");
+
+    let planCalled = false;
+    const model: AgentModel = {
+      async plan() { planCalled = true; return { toolCalls: [] }; },
+      async respond() { return { text: "Claro, aquí tienes la cotización." }; }
+    };
+    const realTool = quoteStudiesTool({ loadCatalog: async () => CATALOG });
+    const decision = await runAgentTurn(
+      { model, tools: { list: () => [realTool], get: (name: string) => (name === "quote_studies" ? realTool : undefined) } as never },
+      {
+        utterances: [{ topic: "OTHER_LAB", text: "Hola" }, { topic: "OTHER_LAB", text: "diabetes" }]
+      }
+    );
+    expect(planCalled).toBe(false);
+    expect(decision.quoted).toBe(true);
+    expect(decision.reply).toContain("GLUCOSA");
   });
 });

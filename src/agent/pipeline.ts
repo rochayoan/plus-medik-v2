@@ -64,24 +64,28 @@ const modelFailure = (error: unknown): AgentDecision["modelError"] =>
 const MAX_ATTEMPTS = 2;
 export const QUOTE_FALLBACK_TEXT = "Claro, te dejo el detalle 👇";
 
-const ALLIED_DERIVATION_FIELDS = [
+const ALLIED_STRUCTURED_FIELDS = [
   /\bfecha de recepcion\b/,
   /\bcodigo\b/,
   /\bprocedencia\b/,
-  /\bderivacion\b/,
+  /\bderivacion\b/
+];
+const ALLIED_SECONDARY_FIELDS = [
   /\banalisis\b/,
   /\bpaciente\b/
 ];
-const ALLIED_EXPLICIT = /\b(?:convenio|laboratorio aliado|tarifa (?:de )?convenio|precio convenio)\b|\b(?:precio|tarifa|costo)s?\s+(?:de\s+|para\s+)?(?:madrid|aliado)\b/;
+const ALLIED_EXPLICIT = /\b(?:laboratorio aliado|tarifa (?:de )?convenio|precio (?:de )?convenio)\b|\b(?:precio|tarifa|costo)s?\s+(?:de\s+|para\s+)?(?:madrid|aliado)\b/;
 
 // Formatos de derivación de muestras entre laboratorios o tarifas de convenios/aliados (C3): solo una persona lo atiende, el agente calla siempre.
+// Las consultas de médicos o pacientes («Doctora, le voy a enviar la muestra de mi paciente para análisis», «¿Tienen convenio con la Caja Nacional?») SÍ reciben respuesta o derivación normal.
 export function isAlliedLabMessage(text: string): boolean {
   const normalized = plain(text.slice(0, 2000));
   if (!normalized) return false;
   if (ALLIED_EXPLICIT.test(normalized)) return true;
-  const fieldHits = ALLIED_DERIVATION_FIELDS.filter((pattern) => pattern.test(normalized)).length;
-  if (fieldHits >= 3) return true;
-  if (fieldHits >= 2 && /\b(?:enviar|mandar|derivar|remitir)\b.*\bmuestra\b|\bderivacion\b/.test(normalized)) return true;
+  const structuredHits = ALLIED_STRUCTURED_FIELDS.filter((pattern) => pattern.test(normalized)).length;
+  const secondaryHits = ALLIED_SECONDARY_FIELDS.filter((pattern) => pattern.test(normalized)).length;
+  if (structuredHits >= 2 && structuredHits + secondaryHits >= 3) return true;
+  if (structuredHits >= 2 && /\b(?:enviar|mandar|derivar|remitir)\b.*\bmuestra\b|\bderivacion\b/.test(normalized)) return true;
   return false;
 }
 
@@ -104,11 +108,16 @@ export async function runAgentTurn(deps: AgentDeps, input: AgentTurnInput): Prom
 
   // 1. El modelo decide qué consultar. Una salida del plan que no se puede leer NO tumba el turno: se responde sin herramientas (y el motivo queda en el registro).
   const availableTools = deps.tools.list();
+  const isGreetingOrCourtesy = (text: string) => isCourtesyOnly(text) || /^(?:hola+|buen(?:os|as)\s*(?:dias|tardes|noches)?|buenas)[!.,?\s]*$/i.test(text.trim());
   const needs = input.utterances.map((utterance) => directQuoteNeed(utterance.text));
-  const directNeedQuote = needs.length > 0 && needs.every(Boolean) && availableTools.some((tool) => tool.name === "quote_studies");
+  const needUtterances = input.utterances.filter((_, index) => Boolean(needs[index]));
+  const directNeedQuote =
+    needUtterances.length > 0 &&
+    input.utterances.every((utterance, index) => Boolean(needs[index]) || isGreetingOrCourtesy(utterance.text)) &&
+    availableTools.some((tool) => tool.name === "quote_studies");
   let plan;
   if (directNeedQuote) {
-    plan = { toolCalls: [{ tool: "quote_studies", input: { studies: input.utterances.map((utterance) => utterance.text) } }] };
+    plan = { toolCalls: [{ tool: "quote_studies", input: { studies: needUtterances.map((utterance) => utterance.text) } }] };
   } else {
     try {
       plan = await deps.model.plan({ utterances: input.utterances, recent, tools: availableTools, capabilities });
