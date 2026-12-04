@@ -53,7 +53,7 @@ export const STUDY_SYNONYM_GROUPS: ReadonlyArray<readonly string[]> = [
   ["clostridium difficile a y b", "clostridium difficile toxina a y b", "clostridium difficile", "toxina a y b", "toxina a b", "toxina"],
   ["procalcitonina", "pct"],
   ["histoplasma", "histoplasmosis"],
-  ["cultivo de secrecion vaginal - convencional", "cultivo de secrecion vaginal", "csv"]
+  ["cultivo de secrecion vaginal convencional", "cultivo de secrecion vaginal", "csv"]
 ];
 
 const groups: ReadonlyArray<readonly string[]> = STUDY_SYNONYM_GROUPS.map((group) => [...new Set(group.map(normalizeStudyKey))]);

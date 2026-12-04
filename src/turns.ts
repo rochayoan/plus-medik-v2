@@ -1,7 +1,6 @@
 import { MENU_OPTIONS, menuNumberOf, menuSwitchOffer, mightBeMenuChoice } from "./greeting-menu.js";
 import { repeatCandidate } from "./attention-filter.js";
 import { withPhotoContextWait } from "./photo-context-wait.js";
-import { isAutoResponder } from "./agent/courtesy.js";
 import { AT_DOOR_MESSAGE, isAtClosedDoor } from "./at-door.js";
 import { plain as plainText } from "./text-normalize.js";
 import { HUMAN_REQUEST_MESSAGE, HUMAN_REQUEST_SIGNATURE, isHumanRequest } from "./human-request.js";
@@ -475,11 +474,6 @@ export async function processTurns(input: IncomingTurn[], deps: QuoteDeps): Prom
     const textOf = (index: number): string | undefined => (turns[index]!.kind === "TEXT" && typeof turns[index]!.text === "string" ? turns[index]!.text! : undefined);
     const texts = indices.flatMap((index) => textOf(index) ?? []);
     const hasImage = indices.some((index) => turns[index]!.kind === "IMAGE");
-    // Contestador automático de otra empresa: silencio inmediato, no entra al camino de resultados.
-    if (!hasImage && texts.length > 0 && texts.every(isAutoResponder)) {
-      resultsOnly.add(from);
-      continue;
-    }
     const query = routing === "READY_CHECK";
     const dataLike = indices.every((index) => turns[index]!.kind === "IMAGE" || (textOf(index) !== undefined && (looksLikeIdentification(textOf(index)!) || isCourtesy(textOf(index)!))));
     if (!query && !dataLike) continue;
