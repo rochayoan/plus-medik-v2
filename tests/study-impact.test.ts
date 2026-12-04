@@ -244,3 +244,13 @@ describe("tipos de problema de integridad (integrity.kinds)", () => {
     expect(fused.completeDocumentVisible).toBe(false);
   });
 });
+
+describe("impacto de borrosidad y zonas administrativas", () => {
+  it("las dos lecturas deben evaluar la fila y no la calidad global", () => {
+    for (const variant of ["A", "B"] as const) {
+      const text = impactInstructions(variant, studies, PROBLEMS);
+      expect(text).toContain("no la calidad global");
+      expect(text).toContain("zonas de datos administrativos");
+    }
+  });
+});
