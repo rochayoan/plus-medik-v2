@@ -1,0 +1,26 @@
+{
+  "id": "pr96-c18-necesidad-como-pregunta",
+  "descripcion": "C18 (laguna previa): una necesidad dicha como pregunta debe cotizar directo",
+  "pasos": [
+    {
+      "paciente": "tengo diabetes, qué estudio me corresponde",
+      "espera": {
+        "camino": "COTIZA",
+        "total": 30
+      }
+    },
+    {
+      "paciente": "me gustaría hacerme un chequeo general",
+      "espera": {
+        "camino": "COTIZA",
+        "total": 185
+      }
+    },
+    {
+      "paciente": "gracias",
+      "espera": {
+        "sin_respuesta": true
+      }
+    }
+  ]
+}

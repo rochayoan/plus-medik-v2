@@ -1,0 +1,27 @@
+{
+  "id": "pr96-c2-cuenta-de-pago",
+  "descripcion": "C2 (falso positivo): pide un número de cuenta; no es resultado",
+  "pasos": [
+    {
+      "paciente": "pásamelo el número de cuenta",
+      "espera": {
+        "no_contiene": [
+          "Para verificar tu resultado"
+        ]
+      }
+    },
+    {
+      "paciente": "¿cuánto cuesta una glucosa?",
+      "espera": {
+        "camino": "COTIZA",
+        "total": 30
+      }
+    },
+    {
+      "paciente": "gracias",
+      "espera": {
+        "sin_respuesta": true
+      }
+    }
+  ]
+}

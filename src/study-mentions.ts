@@ -1,5 +1,6 @@
 import { normalizeStudyKey } from "./consensus.js";
 import { fixQuantificationTypos } from "./mention-guards.js";
+import { isOnlyMethod } from "./mention-cleanup.js";
 import { ACID_ABBREVIATION, joinIsotypes, REQUEST_PREFIX } from "./study-vocabulary.js";
 
 // MENCIONES DE ESTUDIOS: separa lo que el paciente escribió en un estudio por mención, ANTES de buscar en el catálogo. Los pacientes escriben listas de todas las formas:
@@ -48,7 +49,15 @@ const EXPANSIONS: ReadonlyArray<readonly [RegExp, string]> = [
   // El catálogo nombra el VIH por su sigla en inglés en todas sus pruebas («HIV 1,2 (PRUEBA RAPIDA)», «WESTERN BLOT HIV»); «VIH» solo aparece dentro de las listas de los paneles.
   [/\bvih\b/g, "hiv"],
   // «(P. Rápida)» de las recetas y listas de los médicos
-  [/\bp rapid(a|o)s?\b/g, "prueba rapid$1"]
+  [/\bp rapid(a|o)s?\b/g, "prueba rapid$1"],
+  // «tbc» es siempre tuberculosis. «tb» lo es solo sola o con su clase o método («tb», «la tb IgG», «tb elisa»); delante de otro estudio o palabra es «también» en WhatsApp
+  // («hemograma y tb glucosa», «tb el perfil lipídico», 03-dic) y se quita.
+  [/\btbc\b/g, "tuberculosis"],
+  [/\btb\b(?=\s*$|\s+(?:ig ?[gmae]|elisa|eliza|clia|eclia|pcr|cultivo|quantiferon|rapida|rapido)\b)/g, "tuberculosis"],
+  [/\btb\s+(?:(?:el|la|los|las|un|una|unos|unas)\s+)?(?=\S)/g, ""],
+  [/\b(?:vhb|hbv)\b/g, "hepatitis b"],
+  [/\b(?:vhc|hcv)\b/g, "hepatitis c"],
+  [/\b(?:vha|hav)\b/g, "hepatitis a"]
 ];
 
 // Siglas con puntos como las escriben las recetas y los pacientes («H.A.I. Chagas», «H.A.I.Toxo», «V.D.R.L», «H.I.V.», «células L.E.», «8 a.m.»): se juntan («HAI Chagas», «VDRL»), como las nombra
@@ -58,8 +67,8 @@ export const joinDottedAcronyms = (text: string): string => text.replace(/(?<![A
 // Palabras delante del nombre que no son parte del estudio («labo de nivel de zinc», «examen de», «dosaje de»).
 const LEADING_FILLER = /^(?:(?:la|el|una?|unos?|las|los|mi|un)\s+)?(?:labo|laboratorios?|pruebas?|examen(?:es)?|examenes|analisis|estudios?|dosajes?|dosificacion|test|nivel(?:es)?|valor(?:es)?|control|medicion|precios?|costos?|cotizacion(?:es)?)(?!\s+rapid)\s+(?:de\s+(?:la\s+|el\s+|los\s+|las\s+)?|del\s+|para\s+(?:el\s+|la\s+)?)?/;
 const TRAILING_COURTESY = /\s+(?:por favor|porfavor|porfa|pf|gracias|muchas gracias)$/;
-// Un artículo suelto delante del nombre («un helicobacter pylori», «el perfil lipídico»).
-const LEADING_ARTICLE = /^(?:un|una|unos|unas|el|la|los|las)\s+(?=\S)/;
+// Un artículo o adverbio restrictivo suelto delante del nombre («un helicobacter pylori», «el perfil lipídico», «solo la tb IgG»).
+const LEADING_ARTICLE = /^(?:solo|solamente|unicamente|un|una|unos|unas|el|la|los|las)\s+(?=\S)/;
 
 // Un guion que va hacia una variante de anticuerpo («toxoplasmosis - IgM», o «-IgG» en la línea siguiente) la une a su estudio: no separa dos pedidos. Separarlos dejaba el nombre
 // suelto (que cotiza IgG + IgM) y además la variante pedida. Solo si tras la variante no sigue otro nombre: en «- IgG dengue» el guion es una viñeta.
@@ -145,30 +154,100 @@ export function splitStudyMentions(raw: string, options: MentionOptions = {}): s
   };
   // La palabra común pasa de una parte a la siguiente aunque las separe una coma («colesterol total, hdl y ldl»).
   let previous = "";
+  // Métodos o clases sueltos en un mensaje partido («Eliza igg y Igm me dice su costo» + «Hepatitis» + «B»): se guardan para completar el estudio siguiente.
+  let pendingMethods: string[] = [];
+  let pendingClasses: string[] = [];
+  const PENDING_METHOD = new Set(["elisa", "eclia", "clia", "fia", "qpcr", "rapida", "rapido", "cuantitativa", "cuantitativo", "cualitativa", "cualitativo"]);
+  const PENDING_CLASS = new Set(["igg", "igm", "iga", "ige", "total", "libre"]);
+  const applyPending = (study: string): string[] => {
+    if (pendingMethods.length === 0 && pendingClasses.length === 0) return [study];
+    const existing = new Set(tokens(study));
+    const methods = pendingMethods.filter((m) => !existing.has(m));
+    const classes = pendingClasses.filter((c) => !existing.has(c));
+    pendingMethods = [];
+    pendingClasses = [];
+    const suffix = methods.length > 0 ? ` ${methods.join(" ")}` : "";
+    if (classes.length > 0) return classes.map((c) => `${study} ${c}${suffix}`);
+    return [`${study}${suffix}`];
+  };
+  // Lo último que se agregó y en qué línea: una clase o método en la línea SIGUIENTE completa ese estudio («beta hcg» ⏎ «cuantitativa», «Toxoplasma» ⏎ «IgG»; 03-dic).
+  let lastPushed: string[] = [];
+  let lastStudyLine = -2;
+  let currentLine = -1;
+  const pushWithPending = (study: string): void => {
+    lastPushed = [];
+    for (const item of applyPending(study)) {
+      const before = out.length;
+      push(item);
+      if (out.length > before) lastPushed.push(item);
+    }
+    previous = study;
+    lastStudyLine = currentLine;
+  };
+  // Completa el estudio de la línea anterior con la clase o el método sueltos. Si ya traía una clase («Toxoplasma IgG» ⏎ «IgM»), se agrega la otra sin quitar la primera.
+  const completePrevious = (methods: readonly string[], classes: readonly string[]): boolean => {
+    if (previous === "" || lastStudyLine !== currentLine - 1 || lastPushed.length === 0) return false;
+    const existing = new Set(tokens(previous));
+    const newMethods = methods.filter((method) => !existing.has(method));
+    // IgE suele pedirse sola (IgE total, «zetaina - IgE»): no se pega al estudio anterior.
+    const newClasses = classes.filter((cls) => cls !== "ige" && !existing.has(cls));
+    if (newMethods.length === 0 && newClasses.length === 0) return false;
+    const hadClass = tokens(previous).some((token) => PENDING_CLASS.has(token));
+    const base = hadClass ? headOf(previous) || previous : previous;
+    const suffix = newMethods.length > 0 ? ` ${newMethods.join(" ")}` : "";
+    const items = newClasses.length > 0 ? newClasses.map((cls) => `${base} ${cls}${suffix}`) : [`${previous}${suffix}`];
+    if (!hadClass || newClasses.length === 0) for (const item of lastPushed) { const at = out.indexOf(item); if (at >= 0) out.splice(at, 1); }
+    lastPushed = [];
+    for (const item of items) { const before = out.length; push(item); if (out.length > before) lastPushed.push(item); }
+    previous = items[0]!;
+    lastStudyLine = currentLine;
+    return true;
+  };
   // Una línea que es ENTERA un nombre del catálogo no se corta por sus comas («HIV 1,2 AG-AC 4ta GENERACION (Elisa)», los paneles con su lista de patógenos): así llegan los nombres que el
   // paciente eligió de una lista de opciones.
   const outers = text.split(/\r?\n/).flatMap((line) => (known(clean(line)) ? [line] : splitOuter(line)));
-  for (const outer of outers) {
+  for (let idx = 0; idx < outers.length; idx++) {
+    let outer = outers[idx]!;
+    const wholeClean = nameIn(clean(outer), known);
+    if (/^(?:hepatitis|vitamina)$/.test(wholeClean) && idx + 1 < outers.length) {
+      const nextClean = clean(outers[idx + 1]!);
+      if (/^[a-e]$/.test(nextClean)) {
+        outer = `${outer} ${nextClean}`;
+        idx++;
+      }
+    }
+    currentLine = idx;
     const whole = nameIn(clean(outer), known);
     if (whole === "" || isGeneric(whole)) continue;
+    if (isOnlyMethod(whole)) {
+      const words = tokens(whole).map((token) => token.replace(/^elizas?$/, "elisa"));
+      const methods = words.filter((word) => PENDING_METHOD.has(word));
+      const classes = words.filter((word) => PENDING_CLASS.has(word));
+      // Con un estudio justo en la línea anterior, la clase o el método son de ESE estudio. Sin estudio antes, quedan pendientes para el siguiente.
+      if (completePrevious(methods, classes)) continue;
+      for (const norm of methods) if (!pendingMethods.includes(norm)) pendingMethods.push(norm);
+      for (const norm of classes) if (!pendingClasses.includes(norm)) pendingClasses.push(norm);
+      continue;
+    }
     if (known(whole)) {
-      push(whole);
-      previous = whole;
+      pushWithPending(whole);
       continue;
     }
     for (const inner of splitInner(outer.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase())) {
       const mention = nameIn(clean(inner), known);
       if (mention === "" || isGeneric(mention)) continue;
       if (previous !== "" && onlyQualifiers(mention)) {
-        // Una letra suelta solo reemplaza a otra letra («vitamina d y e» → «vitamina e»); nunca se pega a cualquier nombre («vitamina b12 y d» no es «vitamina b12 d»).
-        if (/^[a-e]$/.test(mention) && headOf(previous) === "") continue;
-        const completed = `${headOf(previous) || previous} ${mention}`;
-        push(completed);
-        previous = completed;
+        // Una letra suelta solo reemplaza a otra letra («vitamina d y e» → «vitamina e») o completa «hepatitis» + «b» en mensajes partidos; nunca se pega a «vitamina b12».
+        const acceptsLetter = /^(?:hepatitis|vitamina)$/.test(previous);
+        if (/^[a-e]$/.test(mention) && headOf(previous) === "" && !acceptsLetter) continue;
+        const base = headOf(previous) || previous;
+        const completed = `${base} ${mention}`;
+        // Si «hepatitis» + «b» llegó en líneas distintas y aún había pendiente «elisa igg igm», reemplazar la mención genérica «hepatitis» por la específica.
+        if (acceptsLetter && out[out.length - 1] === previous) out.pop();
+        pushWithPending(completed);
         continue;
       }
-      push(mention);
-      previous = mention;
+      pushWithPending(mention);
     }
   }
   return out;

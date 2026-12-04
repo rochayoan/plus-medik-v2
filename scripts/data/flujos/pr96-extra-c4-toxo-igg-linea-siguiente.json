@@ -1,0 +1,25 @@
+{
+  "id": "pr96-c4-extra-toxo-igg-linea-siguiente",
+  "descripcion": "Conserva IgG como clase de toxoplasma cuando se escribe en la línea siguiente",
+  "pasos": [
+    {
+      "paciente": "hola",
+      "espera": {
+        "camino": "MENU"
+      }
+    },
+    {
+      "paciente": "Toxoplasma\nIgG",
+      "espera": {
+        "camino": "COTIZA",
+        "cotiza": ["TOXO", "IgG"]
+      }
+    },
+    {
+      "paciente": "solo esa clase, gracias",
+      "espera": {
+        "contiene": ["IgG"]
+      }
+    }
+  ]
+}

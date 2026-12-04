@@ -1,0 +1,24 @@
+{
+  "id": "pr96-c2-resultado-con-estudio",
+  "descripcion": "C2: pide su lab de un estudio por este medio = camino de resultados",
+  "pasos": [
+    {
+      "paciente": "Necesito urgente el lab de helicobacter pilori elisa, me lo envía por este medio",
+      "espera": {
+        "camino": "RESULTADOS_PIDE"
+      }
+    },
+    {
+      "paciente": "JUANA GARCIA 9988920sc",
+      "espera": {
+        "camino": "RESULTADOS_GRACIAS"
+      }
+    },
+    {
+      "paciente": "gracias",
+      "espera": {
+        "sin_respuesta": true
+      }
+    }
+  ]
+}

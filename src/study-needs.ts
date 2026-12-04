@@ -1,4 +1,5 @@
 import { normalizeStudyKey } from "./consensus.js";
+import { isTypoOf, typoDistance } from "./typo.js";
 
 // NECESIDADES del paciente que no nombra un estudio («quiero medir mi nivel de alcohol», «un chequeo general», «estudios para la tiroides», «para ver si tengo diabetes»): el agente COTIZA DIRECTO
 // el estudio que corresponde y deja debajo, como sugerencia, los complementarios. Dueño, 29-nov: «venderle el estudio que resuelve su necesidad, sin esperar a la Dra».
@@ -301,9 +302,13 @@ export const STUDY_NEEDS: readonly StudyNeed[] = [
 ];
 
 const tokensOf = (text: string): string[] => normalizeStudyKey(text.slice(0, 300)).split(" ").filter(Boolean);
-const containsPhrase = (tokens: readonly string[], phrase: string): boolean => {
+const tokenMatches = (token: string, word: string): boolean =>
+  token === word || (word.length >= 5 && token + "s" !== word && word + "s" !== token && isTypoOf(token, word) && typoDistance(token, word) === 1);
+const containsPhrase = (tokens: readonly string[], phrase: string, exactOnly = false): boolean => {
   const words = normalizeStudyKey(phrase).split(" ").filter(Boolean);
-  for (let start = 0; start + words.length <= tokens.length; start++) if (words.every((word, offset) => tokens[start + offset] === word)) return true;
+  for (let start = 0; start + words.length <= tokens.length; start++) {
+    if (words.every((word, offset) => exactOnly ? tokens[start + offset] === word : tokenMatches(tokens[start + offset]!, word))) return true;
+  }
   return false;
 };
 
@@ -318,13 +323,15 @@ export function needOf(text: string): StudyNeed | undefined {
   if (tokens.length === 0 || tokens.length > 25) return undefined;
   const key = tokens.join(" ");
   if (OTHER_QUESTION.test(key) && !ASKS_FOR_NEED.test(key)) return undefined;
-  // La frase más larga gana: «chequeo de próstata» es próstata, no «chequeo general».
-  let best: { need: StudyNeed; words: number } | undefined;
+  // La frase más larga gana: «chequeo de próstata» es próstata, no «chequeo general». Coincidencia exacta siempre gana sobre errata.
+  let best: { need: StudyNeed; words: number; exact: boolean } | undefined;
   for (const need of STUDY_NEEDS) {
     if ((need.unless ?? []).some((word) => tokens.includes(word))) continue;
     for (const trigger of need.triggers) {
       const words = trigger.split(" ").length;
-      if (containsPhrase(tokens, trigger) && (!best || words > best.words)) best = { need, words };
+      const exact = containsPhrase(tokens, trigger, true);
+      if (!exact && !containsPhrase(tokens, trigger, false)) continue;
+      if (!best || (exact && !best.exact) || (exact === best.exact && words > best.words)) best = { need, words, exact };
     }
   }
   return best?.need;
@@ -335,8 +342,8 @@ const FILL = new Set(["de", "del", "la", "el", "los", "las", "para", "por", "un"
 export function restOfNeed(text: string, need: StudyNeed): string {
   // Solo las palabras de las frases que SÍ aparecen («glucosa por diabetes»: «diabetes»; la «glucosa» de «glucosa alta» no cuenta si no dijo «alta»).
   const tokens = tokensOf(text);
-  const triggerWords = new Set(need.triggers.filter((trigger) => containsPhrase(tokens, trigger)).flatMap((trigger) => normalizeStudyKey(trigger).split(" ")));
-  return tokens.filter((token) => !triggerWords.has(token) && !FILL.has(token)).join(" ");
+  const triggerWords = need.triggers.filter((trigger) => containsPhrase(tokens, trigger)).flatMap((trigger) => normalizeStudyKey(trigger).split(" "));
+  return tokens.filter((token) => !triggerWords.some((word) => tokenMatches(token, word)) && !FILL.has(token)).join(" ");
 }
 
 // Síntomas de alarma: aunque nombre una necesidad, eso lo atiende la doctora (nunca se ofrece una lista de estudios ante una posible urgencia).
@@ -353,7 +360,7 @@ export function asksStudyForNeed(text: string): boolean {
 }
 
 // Palabras de «pedir» y de quién es el estudio: no cambian QUÉ se cotiza («qué examen le hago a mi mamá por la diabetes» = diabetes).
-const ASK_WORDS = new Set(["que", "cual", "cuales", "hago", "hace", "hacen", "hacemos", "hacerle", "hacerse", "realizar", "realizarme", "le", "se", "nos", "su", "sus", "puedo", "puede", "debo", "deberia", "recomiendan", "recomienda", "recomiendas", "sirve", "cuanto", "cuesta", "cuestan", "sale", "vale", "precio", "precios", "cotizar", "cotizame", "cotizacion", "laboratorio", "tienen", "tiene", "hay", "ustedes", "estoy", "soy", "es", "esta", "creo", "descartar", "chequear", "revisar", "hola", "buenas", "buenos", "dias", "tardes", "noches", "porfa", "favor", "gracias", "ok", "disculpe", "disculpa", "disculpen", "consulta", "consultita", "pregunta", "preguntar", "preguntarle", "realizan", "realiza", "ofrecen", "manejan", "atienden", "alguna", "algun", "algo", "mama", "papa", "madre", "padre", "hijo", "hija", "esposo", "esposa", "hermano", "hermana", "abuelo", "abuela", "bebe", "nino", "nina"]);
+const ASK_WORDS = new Set(["que", "cual", "cuales", "hago", "hace", "hacen", "hacemos", "hacerle", "hacerse", "realizar", "realizarme", "le", "se", "nos", "su", "sus", "puedo", "puede", "pueden", "podria", "podrian", "debo", "deberia", "recomiendan", "recomienda", "recomiendas", "sirve", "cuanto", "cuesta", "cuestan", "sale", "vale", "precio", "precios", "valor", "costo", "costos", "cotizar", "cotizame", "cotizacion", "laboratorio", "tienen", "tiene", "hay", "ustedes", "estoy", "soy", "es", "esta", "creo", "descartar", "chequear", "revisar", "hola", "buenas", "buenos", "dias", "tardes", "noches", "porfa", "porfavor", "xfavor", "xfa", "pf", "favor", "gracias", "ok", "disculpe", "disculpa", "disculpen", "consulta", "consultita", "pregunta", "preguntar", "preguntarle", "realizan", "realiza", "ofrecen", "manejan", "atienden", "alguna", "algun", "algo", "gustaria", "necesitaria", "necesito", "requiero", "busco", "quisiera", "info", "informacion", "estudios", "analisis", "examenes", "mama", "papa", "madre", "padre", "hijo", "hija", "esposo", "esposa", "hermano", "hermana", "abuelo", "abuela", "bebe", "nino", "nina"]);
 
 // Un tramo que solo PREGUNTA, sin nombrar nada («qué estudios me puedo hacer», tras la coma de «soy hipertenso, qué estudios me puedo hacer»): no es un estudio y no se le pasa a la doctora.
 export function isOnlyAsking(text: string): boolean {

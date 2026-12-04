@@ -1,0 +1,38 @@
+{
+  "id": "pr96-c4-mensajes-partidos",
+  "descripcion": "C4: «Eliza igg y Igm…» + «Hepatitis» + «B» en tres mensajes; no debe mostrar ELISA al azar",
+  "pasos": [
+    {
+      "lote": [
+        "Eliza igg y Igm me dice su costo",
+        "Hepatitis",
+        "B"
+      ],
+      "espera": {
+        "contiene": [
+          "HEPATITIS B"
+        ],
+        "no_contiene": [
+          "DENGUE",
+          "TOXO"
+        ]
+      }
+    },
+    {
+      "paciente": "¿cuánto demora?",
+      "espera": {
+        "no_contiene": [
+          "no tengo",
+          "no lo tenemos",
+          "no lo realizamos"
+        ]
+      }
+    },
+    {
+      "paciente": "gracias",
+      "espera": {
+        "sin_respuesta": true
+      }
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "id": "pr96-c4-extra-todo-mayusculas",
+  "descripcion": "Cotiza una lista escrita completamente en mayúsculas",
+  "pasos": [
+    {
+      "paciente": "COTIZAME HEMOGRAMA, GLUCOSA Y CREATININA PORFA",
+      "espera": {
+        "camino": "COTIZA",
+        "cotiza": ["HEMOGRAMA", "GLUCOSA", "CREATININA"],
+        "total": 105
+      }
+    },
+    {
+      "paciente": "¿CUÁNTO DEMORA LA GLUCOSA?",
+      "espera": {
+        "contiene": ["GLUCOSA", "2 horas"]
+      }
+    },
+    {
+      "paciente": "GRACIAS",
+      "espera": {
+        "camino": "SILENCIO",
+        "sin_respuesta": true
+      }
+    }
+  ]
+}

@@ -18,9 +18,14 @@ export const asksStudyTurnaround = (text: string): boolean => {
   return TURNAROUND_ASK.test(current) && !OWN_RESULTS.test(current);
 };
 
+const EXISTING_ORDER_SAMPLE = /\b(?:orden|n(?:ro|umero)?\.?\s*(?:de\s*)?orden|codigo)\s*(?:n(?:ro|°|º)?\.?\s*)?\d{3,}\b/;
+const SAMPLE_DELIVERY = /\b(?:enviar|mandar|llevar|traer|muestra)\b/;
+
 export function filterAdministrativeQuoteCalls(calls: readonly ToolCall[], utterances: readonly Utterance[]): { calls: ToolCall[]; suppressed: boolean } {
   const current = plain(utterances.map((message) => message.text).join(" "));
-  if (!ADMIN_RESULTS.test(current) || PRICE_REQUEST.test(current) || asksStudyTurnaround(current)) return { calls: [...calls], suppressed: false };
+  const isAdminResults = ADMIN_RESULTS.test(current) && !asksStudyTurnaround(current);
+  const isExistingOrderSample = EXISTING_ORDER_SAMPLE.test(current) && SAMPLE_DELIVERY.test(current);
+  if ((!isAdminResults && !isExistingOrderSample) || PRICE_REQUEST.test(current)) return { calls: [...calls], suppressed: false };
   const safe = calls.filter((call) => call.tool !== "quote_studies");
   return { calls: safe, suppressed: safe.length !== calls.length };
 }

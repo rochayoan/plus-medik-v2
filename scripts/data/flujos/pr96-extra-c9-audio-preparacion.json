@@ -1,0 +1,25 @@
+{
+  "id": "pr96-c9-extra-audio-preparacion",
+  "descripcion": "Entiende una transcripción de audio con muletillas que pregunta por el ayuno",
+  "pasos": [
+    {
+      "paciente": "Hola eh quería saber eh para la glucosa tengo que venir en ayunas eh",
+      "espera": {
+        "contiene": ["ayuno"]
+      }
+    },
+    {
+      "paciente": "y cuántas horas más o menos",
+      "espera": {
+        "contiene": ["8", "12"]
+      }
+    },
+    {
+      "paciente": "ya, muchas gracias",
+      "espera": {
+        "camino": "SILENCIO",
+        "sin_respuesta": true
+      }
+    }
+  ]
+}

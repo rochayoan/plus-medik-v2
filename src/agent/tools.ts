@@ -11,7 +11,7 @@ import type { CatalogStudy } from "../types.js";
 import { emojiFor, formatBs, turnaroundSuffix } from "../whatsapp-quote.js";
 import type { Fact, ToolCall, ToolContext, ToolDef, ToolErrorCode, ToolRun } from "./contracts.js";
 import { isOnlyAsking, needOf, restOfNeed } from "../study-needs.js";
-import { isExactCatalogName, isOnlyMethod, truncatedCatalogName, withoutDiseaseWords, withoutSampleSite, withoutUnavailableMethod } from "../mention-cleanup.js";
+import { combinedStudyFor, isExactCatalogName, isOnlyMethod, truncatedCatalogName, withoutDiseaseWords, withoutSampleSite, withoutUnavailableMethod } from "../mention-cleanup.js";
 import { chooseAmong, knownNamesOf, reviewFuzzy, sampleAsAdjective, typoSuggestions, coreOfMention, allNameWords, namedChoice, namesWord, IG_WORDS, FORM_WORDS, STOP_WORDS, isPanel, hasWord, versionBase, withVersionSiblings, chooseVersions, withJoinedAcronyms, groupOf, plainMention, textDecisionFor } from "../study-choice.js";
 export { chooseVersions, coreOfMention, sampleAsAdjective, withVersionSiblings } from "../study-choice.js";
 
@@ -205,14 +205,17 @@ export function quoteStudiesTool(options: { loadCatalog: () => Promise<readonly 
       const written = (input as { studies: string[] }).studies.map((text) => text.trim()).filter((text) => text !== "");
       const guesses = ((input as { guesses?: Array<{ written: string; guess: string }> }).guesses ?? []).filter((item) => item.written.trim() !== "" && item.guess.trim() !== "");
       if (written.length === 0) return { noData: "NOT_QUOTABLE" };
-      // Un nombre que la lista de opciones mostró RECORTADO se reconoce entero, antes de partir por «+» o comas (un panel largo trae «… + HPV + VIH …» en el nombre).
-      const truncatedWhole = written.map((text) => truncatedCatalogName(text, catalog));
-      const splittable = written.filter((_text, index) => !truncatedWhole[index]);
+      // Un nombre que la lista de opciones mostró RECORTADO o un pedido combinado que cubre varios componentes nombrados se resuelven enteros antes de partir por «+» o comas.
+      const resolvedWhole = written.map((text) => truncatedCatalogName(text, catalog) ?? combinedStudyFor(text, catalog));
+      const initialSplittable = written.filter((_text, index) => !resolvedWhole[index]);
+      const batchCombined = initialSplittable.length >= 2 && initialSplittable.length <= 5 ? combinedStudyFor(initialSplittable.join(" y "), catalog) : undefined;
+      const splittable = batchCombined ? [] : initialSplittable;
       const mentions = splittable.length > 0 ? splitStudyMentions(splittable.join("\n"), { isKnownName: (name) => known.has(name) || isKnownStudyPhrase(name) }) : [];
       const studies = mentions.length > 0 ? mentions : splittable.filter((text) => text.length >= 2);
       const byId = new Map(catalog.map((study) => [study.id, study]));
       const sure = new Map<string, CatalogStudy>();
-      for (const study of truncatedWhole) if (study) sure.set(study.id, study);
+      for (const study of resolvedWhole) if (study) sure.set(study.id, study);
+      if (batchCombined) sure.set(batchCombined.id, batchCombined);
       const doubtful = new Map<string, CatalogStudy>();
       const notFound: string[] = [];
       // Cada nombre por separado: así lo dudoso de uno no tapa lo seguro de otro. El motor distingue «un pedido de estudios» de «charla» por el texto: un nombre que no está en el catálogo (o con una errata)
@@ -410,13 +413,20 @@ export function quoteStudiesTool(options: { loadCatalog: () => Promise<readonly 
         if (!unresolved) continue;
         // Lo que el motor no resolvió: los estudios más parecidos del catálogo como POSIBLES (nunca como cotización segura). Sin nada seguro en este nombre, la búsqueda es más amplia (como antes).
         const nothing = matched.length === 0 && groups.length === 0;
-        const hits = forms.flatMap((form) => searchCatalog(form, catalog, { limit: nothing ? SUGGESTION_LIMIT : 3, minScore: nothing ? 0.5 : 0.6 })).sort((a, b) => b.score - a.score).map((hit) => hit.study).filter((study) => !sure.has(study.id) && sharesIdentity(text, study));
+        const asksPanel = /\bpanel\b/.test(normalizeStudyKey(text));
+        const isPanelStudy = (study: CatalogStudy) => /\bpanel\b/.test(normalizeStudyKey(study.name));
+        // Un panel nunca por parecido si el paciente no pidió un panel y hay un estudio suelto entre lo parecido (C11). Si lo ÚNICO que existe son paneles («leishmaniasis», «tricomonas»),
+        // se ofrecen como opción: es la forma de venderlo y no dejarlo a la doctora (03-dic: «nunca» a secas los mandaba a la doctora).
+        const withoutPanels = (list: readonly CatalogStudy[]): CatalogStudy[] => (!asksPanel && list.some((study) => !isPanelStudy(study)) ? list.filter((study) => !isPanelStudy(study)) : [...list]);
+        const rawHits = forms.flatMap((form) => searchCatalog(form, catalog, { limit: nothing ? SUGGESTION_LIMIT : 3, minScore: nothing ? 0.5 : 0.6 })).sort((a, b) => b.score - a.score).map((hit) => hit.study).filter((study) => !sure.has(study.id) && sharesIdentity(text, study));
+        const hits = withoutPanels(rawHits);
         if (hits.length > 0) doubt(text, [...new Map(hits.map((study) => [study.id, study])).values()].slice(0, nothing ? SUGGESTION_LIMIT : 3));
         else if (nothing) {
           // Antes de dejárselo a la doctora: ¿es una errata de algo del catálogo («hgc» → HCG, «lipsaa» → LIPASA)? Y si no, ¿qué cree el modelo que quiso escribir? Las dos son solo SUGERENCIAS.
           // Errata de un nombre con elección del laboratorio («hgc» → «hcg» → la HCG cualitativa): se sugiere esa.
           const typos = typoSuggestions(forms, catalog, sure);
-          const suggested = typos.length > 0 ? typos : guessedStudies(text);
+          const rawSuggested = typos.length > 0 ? typos : guessedStudies(text);
+          const suggested = withoutPanels(rawSuggested);
           if (suggested.length > 0) {
             doubt(text, [...new Map(suggested.map((study) => [study.id, study])).values()].slice(0, SUGGESTION_LIMIT));
             typoLabels.add(text);

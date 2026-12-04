@@ -43,7 +43,14 @@ export const STUDY_SYNONYM_GROUPS: ReadonlyArray<readonly string[]> = [
   // «ocasional» corregido en el catálogo el 20-nov (antes «ocacional»): los dos nombres.
   ["sodio en orina ocasional o 24 horas", "sodio en orina ocacional o 24 horas", "sodio urinario", "sodio en orina"],
   ["parasitologico seriado", "copro seriado", "coproparasitologico seriado"],
-  ["parasitologico simple", "copro simple", "coproparasitologico simple"]
+  ["parasitologico simple", "copro simple", "coproparasitologico simple"],
+  ["tuberculosis", "tb", "tbc"],
+  ["toxoplasma", "toxoplasmosis", "toxo"],
+  ["citomegalovirus", "cmv"],
+  ["hepatitis b", "vhb", "hbv"],
+  ["hepatitis c", "vhc", "hcv"],
+  ["hepatitis a", "vha", "hav"],
+  ["clostridium difficile a y b", "clostridium difficile toxina a y b", "clostridium difficile", "toxina a y b", "toxina a b", "toxina"]
 ];
 
 const groups: ReadonlyArray<readonly string[]> = STUDY_SYNONYM_GROUPS.map((group) => [...new Set(group.map(normalizeStudyKey))]);

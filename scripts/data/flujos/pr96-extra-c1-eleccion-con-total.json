@@ -1,0 +1,28 @@
+{
+  "id": "pr96-c1-extra-eleccion-con-total",
+  "descripcion": "Elige explícitamente la opción cuantitativa y pide el total con la rápida",
+  "pasos": [
+    {
+      "paciente": "prueba de embarazo, por favor",
+      "espera": {
+        "camino": "COTIZA",
+        "total": 40
+      }
+    },
+    {
+      "paciente": "La cuantitativa también, ¿cuánto sale todo?",
+      "espera": {
+        "camino": "COTIZA",
+        "cotiza": ["CUANTITATIVA"],
+        "total": 170
+      }
+    },
+    {
+      "paciente": "gracias",
+      "espera": {
+        "camino": "SILENCIO",
+        "sin_respuesta": true
+      }
+    }
+  ]
+}

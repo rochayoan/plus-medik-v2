@@ -133,12 +133,23 @@ const sameName = (a: string, b: string): boolean => {
   return x === y || (Math.min(x.length, y.length) >= 12 && (x.startsWith(y) || y.startsWith(x)));
 };
 
-// Ajusta lo que el modelo pidió cotizar a lo que el paciente ELIGIÓ. Las opciones no elegidas se quitan; las elegidas se agregan junto a lo ya cotizado. `noChoice`: se mostró una lista y no eligió.
-export function applyOptionChoice(calls: readonly ToolCall[], patientText: string, recent: readonly RecentEntry[]): { calls: ToolCall[]; picked: string[]; removedUnchosen: boolean; changed: boolean } {
+const ADD_INTENT = /\b(agrega\w*|anade\w*|suma\w*|pon\w*|incluy(?:e(?:me|lo|la|los|las)|a)|incluir|cotiz\w*|quiero|quisiera|deme|dame|tambien|(?:en )?total)\b/;
+const OPTION_QUESTION = /\b(cuanto (tiempo )?(demora|demoran|tarda|tardan|sale|salen|cuesta|cuestan|vale|valen)|en cuanto (tiempo|dias)|cuantos dias|cuando (sale|salen|esta|estan|entreg\w*)|tiempo de entrega|que es|que incluye|que contiene|para que sirve|como es|como se hace|preparacion|ayuno|requisitos|que muestra|informacion|precio|costo)\b/;
+
+// Pregunta informativa sobre una opción («la cuantitativa, ¿cuánto demora?», «¿qué incluye la 2?»): no es elegirla para sumarla.
+export function isOptionQuestion(patientText: string): boolean {
+  const text = normalizeStudyKey(patientText.slice(0, 400));
+  if (!text || ADD_INTENT.test(text)) return false;
+  return OPTION_QUESTION.test(text);
+}
+
+// Ajusta lo que el modelo pidió cotizar a lo que el paciente ELIGIÓ. Las opciones no elegidas se quitan; las elegidas se agregan junto a lo ya cotizado. Si solo preguntó por una opción, se muestra sola sin sumarla.
+export function applyOptionChoice(calls: readonly ToolCall[], patientText: string, recent: readonly RecentEntry[]): { calls: ToolCall[]; picked: string[]; removedUnchosen: boolean; questionOnly: boolean; changed: boolean } {
   const offer = lastOffer(recent);
-  if (!offer) return { calls: [...calls], picked: [], removedUnchosen: false, changed: false };
+  if (!offer) return { calls: [...calls], picked: [], removedUnchosen: false, questionOnly: false, changed: false };
   const numbers = chosenOptions(patientText, offer);
   const picked = offer.options.filter((option) => numbers.includes(option.n)).map((option) => option.name);
+  const questionOnly = picked.length > 0 && isOptionQuestion(patientText);
   const isOption = (name: string) => offer.options.some((option) => sameName(option.name, name));
   let changed = false;
   let removedUnchosen = false;
@@ -150,16 +161,17 @@ export function applyOptionChoice(calls: readonly ToolCall[], patientText: strin
       continue;
     }
     const studies = (input.studies as unknown[]).filter((study): study is string => typeof study === "string");
-    const kept = studies.filter((study) => !isOption(study) || picked.some((name) => sameName(name, study)));
+    const kept = studies.filter((study) => (!isOption(study) && !(questionOnly && offer.quoted.some((q) => sameName(q, study)))) || picked.some((name) => sameName(name, study)));
     if (kept.length !== studies.length) changed = removedUnchosen = true;
     if (kept.length > 0) out.push({ ...call, input: { ...(input as object), studies: kept } });
     else changed = true;
   }
   if (picked.length > 0) {
-    // Lo elegido va junto a lo que ya estaba cotizado (la cotización completa, como la arma la Dra).
+    // Si solo preguntó por la opción, se consulta sola (tiempo/precio) sin sumarla a lo ya cotizado. Si la eligió, va junto a lo que ya estaba cotizado.
     const quoteIndex = out.findIndex((call) => call.tool === "quote_studies");
     const current = quoteIndex >= 0 ? ((out[quoteIndex]!.input as { studies: string[] }).studies) : [];
-    const merged = [...offer.quoted, ...current, ...picked].filter((name, index, list) => list.findIndex((other) => sameName(other, name)) === index).slice(0, 30);
+    const base = questionOnly ? [...current, ...picked] : [...offer.quoted, ...current, ...picked];
+    const merged = base.filter((name, index, list) => list.findIndex((other) => sameName(other, name)) === index).slice(0, 30);
     const call: ToolCall = { tool: "quote_studies", input: { ...(quoteIndex >= 0 ? (out[quoteIndex]!.input as object) : {}), studies: merged } };
     if (quoteIndex >= 0) {
       if (merged.length !== current.length) changed = true;
@@ -169,5 +181,5 @@ export function applyOptionChoice(calls: readonly ToolCall[], patientText: strin
       out.push(call);
     }
   }
-  return { calls: out, picked, removedUnchosen: removedUnchosen && picked.length === 0, changed };
+  return { calls: out, picked, removedUnchosen: removedUnchosen && picked.length === 0, questionOnly, changed };
 }

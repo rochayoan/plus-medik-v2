@@ -1,0 +1,32 @@
+{
+  "id": "pr96-c5-combinada-respiratoria",
+  "descripcion": "C5: panel para influenza, covid y sincitial = la combinada (Bs 180), no Bs 1030",
+  "pasos": [
+    {
+      "paciente": "Panel respiratorio para influenza, covid y sincitial",
+      "espera": {
+        "camino": "COTIZA",
+        "cotiza": [
+          "INFLUENZA A/B + COVID 19 + SINCITIAL"
+        ],
+        "total": 180
+      }
+    },
+    {
+      "paciente": "¿cuánto demora?",
+      "espera": {
+        "no_contiene": [
+          "no tengo",
+          "no lo tenemos",
+          "no lo realizamos"
+        ]
+      }
+    },
+    {
+      "paciente": "gracias",
+      "espera": {
+        "sin_respuesta": true
+      }
+    }
+  ]
+}

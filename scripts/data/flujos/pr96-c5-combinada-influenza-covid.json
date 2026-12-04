@@ -1,0 +1,29 @@
+{
+  "id": "pr96-c5-combinada-influenza-covid",
+  "descripcion": "C5: «influenza y covid» = la combinada (Bs 150), más barata que los sueltos (Bs 170)",
+  "pasos": [
+    {
+      "paciente": "influenza y covid",
+      "espera": {
+        "camino": "COTIZA",
+        "total": 150
+      }
+    },
+    {
+      "paciente": "¿cuánto demora?",
+      "espera": {
+        "no_contiene": [
+          "no tengo",
+          "no lo tenemos",
+          "no lo realizamos"
+        ]
+      }
+    },
+    {
+      "paciente": "gracias",
+      "espera": {
+        "sin_respuesta": true
+      }
+    }
+  ]
+}

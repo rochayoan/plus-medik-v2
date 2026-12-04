@@ -1,0 +1,30 @@
+{
+  "id": "pr96-reg-opcion-sin-elegir",
+  "descripcion": "Vigilancia: «precio xfavor» tras las opciones no agrega ninguna; «la 1» sí",
+  "pasos": [
+    {
+      "paciente": "prueba de embarazo",
+      "espera": {
+        "camino": "COTIZA",
+        "cotiza": [
+          "HCG SUB UNIDAD BETA-CUALITATIVA"
+        ],
+        "total": 40
+      }
+    },
+    {
+      "paciente": "precio xfavor",
+      "espera": {
+        "no_contiene": [
+          "/Total de los estudios cotizados:\\s*Bs\\s*170\\b/"
+        ]
+      }
+    },
+    {
+      "paciente": "la 1",
+      "espera": {
+        "total": 170
+      }
+    }
+  ]
+}

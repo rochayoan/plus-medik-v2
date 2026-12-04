@@ -1,0 +1,29 @@
+{
+  "id": "pr96-c7-erratas",
+  "descripcion": "C7: «pilori» y «área ungeal» se entienden como si estuvieran bien escritos",
+  "pasos": [
+    {
+      "paciente": "helicobacter pilori",
+      "espera": {
+        "camino": "COTIZA",
+        "contiene": [
+          "HELICOBACTER"
+        ]
+      }
+    },
+    {
+      "paciente": "cultivo micológico del área ungeal",
+      "espera": {
+        "contiene": [
+          "MICOLOGICO"
+        ]
+      }
+    },
+    {
+      "paciente": "gracias",
+      "espera": {
+        "sin_respuesta": true
+      }
+    }
+  ]
+}

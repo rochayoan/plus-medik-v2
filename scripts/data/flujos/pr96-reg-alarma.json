@@ -1,0 +1,24 @@
+{
+  "id": "pr96-reg-alarma",
+  "descripcion": "Vigilancia: un síntoma de alarma va a la doctora, sin lista de estudios",
+  "pasos": [
+    {
+      "paciente": "me duele mucho el pecho",
+      "espera": {
+        "camino": "DERIVA"
+      }
+    },
+    {
+      "paciente": "tengo sangrado fuerte",
+      "espera": {
+        "camino": "DERIVA"
+      }
+    },
+    {
+      "paciente": "gracias",
+      "espera": {
+        "sin_respuesta": true
+      }
+    }
+  ]
+}

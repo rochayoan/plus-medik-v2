@@ -1,0 +1,28 @@
+{
+  "id": "pr96-c4-toxo-igg",
+  "descripcion": "C4 (falso negativo): «Toxoplasma» y abajo «IgG» debe cotizar solo IgG (Bs 70)",
+  "pasos": [
+    {
+      "paciente": "Toxoplasma\nIgG",
+      "espera": {
+        "total": 70
+      }
+    },
+    {
+      "paciente": "¿cuánto demora?",
+      "espera": {
+        "no_contiene": [
+          "no tengo",
+          "no lo tenemos",
+          "no lo realizamos"
+        ]
+      }
+    },
+    {
+      "paciente": "gracias",
+      "espera": {
+        "sin_respuesta": true
+      }
+    }
+  ]
+}
