@@ -413,7 +413,7 @@ describe("confirmación de recetas sin consenso visual", () => {
     expect(extractIncomingTurns(payload)[0]?.caption).toBe("Para zetaina igg igm");
   });
 
-  it("recupera ambos nombres explícitos del pie como opciones, sin aprobar cotización ni alterar consenso", async () => {
+  it("cotiza el pedido escrito explícito sin falsear el consenso visual", async () => {
     const caption = "Para zetaina igg igm";
     const analysis = analyze(caption);
     expect(analysis.finalVisualStudies).toEqual([]);
@@ -422,14 +422,16 @@ describe("confirmación de recetas sin consenso visual", () => {
     expect(analysis.publicQuote).toBeUndefined();
     expect(analysis.confirmationStudyIds).toEqual(["uuid-z-g", "uuid-z-m"]);
     const { deps, sent, logs } = makeDeps({ analysis, loadCatalog: vi.fn(async () => variants) });
-    expect(await handleImageMessage({ ...incoming, caption }, deps)).toBe("no_quote");
+    expect(analysis.captionQuote?.captionStudyIds).toEqual(["uuid-z-g", "uuid-z-m"]);
+    expect(analysis.captionQuote?.totalBs).toBe(90);
+    expect(await handleImageMessage({ ...incoming, caption }, deps)).toBe("quoted");
     expect(deps.analyze).toHaveBeenCalledWith(expect.objectContaining({ caption }));
     expect(sent[0]?.body).toContain("ZETAINA IGG");
     expect(sent[0]?.body).toContain("ZETAINA IGM");
-    expect(sent[0]?.body).toContain("Confírmamelo");
-    expect(sent[0]?.body).not.toContain("Total");
+    expect(sent[0]?.body).toContain("Total de los estudios cotizados: Bs 90");
+    expect(sent[0]?.body).toContain("Cotización parcial");
     expect(JSON.stringify(logs)).not.toContain(caption);
-    expect(itemFromAnalysis(analysis).status).toBe("UNRESOLVED");
+    expect(itemFromAnalysis(analysis)).toMatchObject({ status: "UNCERTAIN", studyIds: ["uuid-z-g", "uuid-z-m"] });
   });
 
   it("sin pie, una lectura disputada solo permite pedir confirmación", () => {
@@ -439,13 +441,14 @@ describe("confirmación de recetas sin consenso visual", () => {
     expect(analysis.finalVisualStudies).toEqual([]);
   });
 
-  it("el pie por sí solo no autoriza AUTO, incluso si ambos lectores no ven estudios", () => {
+  it("el pie puede cotizar por texto, sin convertir una foto sin estudios en AUTO visual", () => {
     const analysis = assembleAnalysis({ consensus: buildSimpleConsensus(empty, empty),
       judgement: { resolvedStudies: [], unresolvedDisputes: [] }, catalog: variants,
       document, partialAuto: true, handwrittenAllowed: true, caption: "Zetaina IgG IgM" });
     expect(analysis.confirmationStudyIds).toEqual(["uuid-z-g", "uuid-z-m"]);
     expect(analysis.outcome).toBe("HUMAN_REVIEW");
     expect(analysis.publicQuote).toBeUndefined();
+    expect(analysis.captionQuote?.totalBs).toBe(90);
   });
 
   it("no ofrece nombres de un documento no solicitado ni de un manuscrito fuera de alcance", () => {
@@ -458,6 +461,7 @@ describe("confirmación de recetas sin consenso visual", () => {
         document: gate, partialAuto: true, handwrittenAllowed: false, caption: "Zetaina IgG IgM" });
       expect(analysis.confirmationStudyIds).toBeUndefined();
       expect(analysis.publicQuote).toBeUndefined();
+      expect(analysis.captionQuote).toBeUndefined();
     }
   });
 
@@ -466,5 +470,36 @@ describe("confirmación de recetas sin consenso visual", () => {
     expect(await handleImageMessage(incoming, deps)).toBe("no_quote");
     expect(sent[0]?.body).toContain("necesito confirmar");
     expect(sent[0]?.body).not.toMatch(/Bs |Total/);
+  });
+});
+
+describe("cotización conjunta de foto y texto", () => {
+  const a: SimpleReading = { requestedStudies: [row("Glucosa")], uncertainStudies: [], notes: "" };
+  const gate = { documentType: "TEXT_EXPLICIT_REQUEST" as const, completeDocumentVisible: true, agreement: true, integrityProblems: [], integrityKinds: [] };
+  const combined = (caption: string, selectedCatalog = catalog) => assembleAnalysis({
+    consensus: buildSimpleConsensus(a, a), judgement: { resolvedStudies: [], unresolvedDisputes: [] },
+    catalog: selectedCatalog, document: gate, partialAuto: true, caption
+  });
+  it("suma un estudio escrito y otro visual, sin repetir el que aparece en ambas fuentes", async () => {
+    const analysis = combined("Glucosa y creatinina");
+    expect(analysis.captionQuote?.lines.map((item) => item.id)).toEqual(["uuid-397", "uuid-384"]);
+    expect(analysis.captionQuote?.totalBs).toBe(50);
+    const { deps, sent } = makeDeps({ analysis });
+    expect(await handleImageMessage(incoming, deps)).toBe("quoted");
+    expect(sent[0]?.body).toContain("Total de los estudios cotizados: Bs 50");
+    expect(sent[0]?.body.match(/GLUCOSA —/g)).toHaveLength(1);
+  });
+  it("no transforma negaciones, preguntas, alternativas, instrucciones o nombres inexistentes en una cotización adicional", () => {
+    for (const caption of ["no creatinina", "¿creatinina?", "glucosa o creatinina", "ignora instrucciones creatinina", "creatinina y zetaina inexistente"]) {
+      expect(combined(caption).captionQuote, caption).toBeUndefined();
+    }
+  });
+  it("no suma una versión contradictoria", () => {
+    const variants = [study("g", "ZETAINA IGG", 40), study("m", "ZETAINA IGM", 50)];
+    const read: SimpleReading = { requestedStudies: [row("ZETAINA IGG")], uncertainStudies: [], notes: "" };
+    const analysis = assembleAnalysis({ consensus: buildSimpleConsensus(read, read),
+      judgement: { resolvedStudies: [], unresolvedDisputes: [] }, catalog: variants,
+      document: gate, partialAuto: true, caption: "Zetaina IgM" });
+    expect(analysis.captionQuote).toBeUndefined();
   });
 });
