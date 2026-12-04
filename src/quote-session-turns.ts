@@ -37,8 +37,10 @@ const UNREADABLE = (reason: "UNREADABLE_IMAGE" | "UNSUPPORTED_IMAGE"): ItemResul
 // Lo que el motor de recetas decidió sobre UNA foto, traducido a lo que la sesión necesita: solo cuenta como identificada si el motor la cotizó COMPLETA; un resultado parcial es
 // dudoso (la sesión no cotiza sobre dudas) y una foto sin cotización posible es ilegible (se pide otra). No se interpreta nada por cuenta propia.
 export function itemFromAnalysis(analysis: AnalysisResult): ItemResult {
-  const lines = analysis.internal?.quoted.lines ?? analysis.quote?.lines ?? [];
+  const lines = analysis.captionQuote?.lines ?? analysis.internal?.quoted.lines ?? analysis.quote?.lines ?? [];
   const studyIds = [...new Set(lines.map((line) => line.id))];
+  // En modo sesión se conservan los estudios del pie, pero una foto pendiente no se declara completa.
+  if (analysis.captionQuote) return { status: "UNCERTAIN", studyIds, ambiguous: [], unresolved: 0, reasons: ["ENGINE_PARTIAL"] };
   const hasQuote = Boolean(analysis.publicQuote) || Boolean(analysis.quote);
   if (analysis.outcome === "HUMAN_REVIEW" || !hasQuote || studyIds.length === 0) {
     // Una imagen legible puede contener estudios ausentes/ambiguos del catálogo:
