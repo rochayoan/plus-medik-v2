@@ -67,6 +67,8 @@ export async function judgeDisputesWithOpenAI(args: {
   apiKey?: string;
   // Avisos generales de la foto (girada, en espejo, poca resolución) leídos de sus metadatos: photo-quality.ts. Sin avisos, el prompt es el de siempre.
   hints?: readonly string[];
+  // Nombres del catálogo identificados en el texto del paciente, nunca transcripción visual.
+  captionNames?: readonly string[];
 }): Promise<SimpleJudgement> {
   const { imageBase64, mimeType, gemini, openai, disputes } = args;
   if (disputes.length === 0) return { resolvedStudies: [], unresolvedDisputes: [] };
@@ -77,7 +79,8 @@ export async function judgeDisputesWithOpenAI(args: {
 
   const client = new OpenAI({ apiKey });
   const { $schema: _ignored, ...schema } = z.toJSONSchema(decisionsSchema);
-  const promptText = `${judgeInstructions}${hintsBlock(args.hints ?? [])}\nLectura readerA (Gemini):\n${JSON.stringify(gemini)}\n\n` +
+  const captionContext = args.captionNames?.length ? `\nEl paciente escribió una lista que el catálogo identifica así: ${JSON.stringify(args.captionNames)}. Úsala únicamente para localizar y revisar fragmentos de la imagen. No la trates como texto visible ni confirmes una letra tapada porque aparece en esa lista. La cotización del mensaje escrito se decide por separado.\n` : "";
+  const promptText = `${judgeInstructions}${hintsBlock(args.hints ?? [])}${captionContext}\nLectura readerA (Gemini):\n${JSON.stringify(gemini)}\n\n` +
     `Lectura readerB (OpenAI):\n${JSON.stringify(openai)}\n\nDisputas a resolver:\n${JSON.stringify(disputes)}`;
   const params = {
     model,
@@ -132,9 +135,11 @@ export function applyJudgeDecisions(disputes: SimpleDispute[], rawDecisions: unk
     const forDispute = rawDecisions.filter(
       (candidate) => typeof candidate === "object" && candidate !== null && (candidate as { key?: unknown }).key === dispute.key
     );
-    const decision = forDispute
-      .map((candidate) => decisionSchema.safeParse(candidate))
-      .find((parsed) => parsed.success)?.data;
+    const parsed = forDispute.map((candidate) => decisionSchema.safeParse(candidate));
+    const valid = parsed.flatMap((item) => item.success ? [item.data] : []);
+    // Una respuesta duplicada y contradictoria no se resuelve tomando arbitrariamente la primera.
+    const contradictory = new Set(valid.map((item) => `${item.verdict}:${item.reader}`)).size > 1;
+    const decision = contradictory ? undefined : valid[0];
     // En una transcripción parcial, el estudio que se confirma es la lectura más completa (nunca la truncada). En la misma fila con distinta
     // transcripción, la que el juez dice que se ve (una de las dos: nunca otra).
     const sameRow = dispute.reason === "same_row_different_text";

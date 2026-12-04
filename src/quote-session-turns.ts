@@ -37,8 +37,10 @@ const UNREADABLE = (reason: "UNREADABLE_IMAGE" | "UNSUPPORTED_IMAGE"): ItemResul
 // Lo que el motor de recetas decidió sobre UNA foto, traducido a lo que la sesión necesita: solo cuenta como identificada si el motor la cotizó COMPLETA; un resultado parcial es
 // dudoso (la sesión no cotiza sobre dudas) y una foto sin cotización posible es ilegible (se pide otra). No se interpreta nada por cuenta propia.
 export function itemFromAnalysis(analysis: AnalysisResult): ItemResult {
-  const lines = analysis.internal?.quoted.lines ?? analysis.quote?.lines ?? [];
+  const lines = analysis.captionQuote?.lines ?? analysis.internal?.quoted.lines ?? analysis.quote?.lines ?? [];
   const studyIds = [...new Set(lines.map((line) => line.id))];
+  // En modo sesión se conservan los estudios del pie, pero una foto pendiente no se declara completa.
+  if (analysis.captionQuote) return { status: "UNCERTAIN", studyIds, ambiguous: [], unresolved: 0, reasons: ["ENGINE_PARTIAL"] };
   const hasQuote = Boolean(analysis.publicQuote) || Boolean(analysis.quote);
   if (analysis.outcome === "HUMAN_REVIEW" || !hasQuote || studyIds.length === 0) {
     // Una imagen legible puede contener estudios ausentes/ambiguos del catálogo:
@@ -48,7 +50,13 @@ export function itemFromAnalysis(analysis: AnalysisResult): ItemResult {
       reason.startsWith("catalog_") || reason.startsWith("semantic_") ||
       reason === "package_alternative_unresolved" || reason === "line_service_not_covered"
     );
-    return catalogue
+    const visualClarification = (analysis.document?.documentType === "TEXT_EXPLICIT_REQUEST" ||
+      analysis.document?.documentType === "MARK_DEPENDENT_FORM" || analysis.document?.documentType === "HANDWRITTEN_REQUEST") &&
+      !analysis.reasons.includes("not_a_request") && !analysis.reasons.includes("handwritten_out_of_scope") &&
+      !analysis.reasons.includes("document_type_uncertain") &&
+      (analysis.internal?.recipeStops ?? []).every((stop) => stop === "no_requested_studies") &&
+      (Boolean(analysis.confirmationStudyIds?.length) || Boolean(analysis.unresolvedDisputes?.length));
+    return catalogue || visualClarification
       ? { status: "UNRESOLVED", studyIds, ambiguous: [], unresolved: 1, reasons: ["UNRESOLVED_TEXT"] }
       : UNREADABLE("UNREADABLE_IMAGE");
   }
@@ -142,7 +150,7 @@ export function sessionImageProducer(image: IncomingImage, deps: QuoteDeps, conf
       phase = "AI_ANALYSIS";
       const analysis = await withAiCallObserver(
         (event) => aiCalls.push(event),
-        () => deps.analyze({ imageBase64: Buffer.from(bytes).toString("base64"), mimeType, catalog })
+        () => deps.analyze({ imageBase64: Buffer.from(bytes).toString("base64"), mimeType, catalog, ...(image.caption ? { caption: image.caption } : {}) })
       );
       phase = "OTHER";
       deps.log("analysis", { messageId: image.messageId, phone: who, ...buildAnalysisLog(analysis) });

@@ -19,7 +19,7 @@ import { sessionImageProducer, sessionTextProducer } from "./quote-session-turns
 import { classifyText, DRAFT_TEXTS } from "./text-handler.js";
 import { joinStudyFragments } from "./text-fragments.js";
 import { deferClosing, mergeContactTurns, mergeProduced, type BatchUnit } from "./turn-batch.js";
-import { imageProducer, maskPhone, TECHNICAL_ISSUE_MESSAGE, type IncomingImage, type QuoteDeps } from "./whatsapp-quote.js";
+import { imageCaptionOf, imageProducer, maskPhone, TECHNICAL_ISSUE_MESSAGE, type IncomingImage, type QuoteDeps } from "./whatsapp-quote.js";
 
 // Turnos conversacionales (G2.0): cualquier mensaje ENTRANTE de un contacto (imagen, texto u otro) se procesa con la misma máquina de seguridad que ya protegía a las
 // imágenes (guarded-turn.ts: claim con lease, reserva de envío, comprobación de pausa humana, un envío incierto jamás se reenvía) más lo que necesitan varios
@@ -40,6 +40,8 @@ export interface IncomingTurn {
   text?: string;
   mediaUrl?: string;
   mediaId?: string;
+  // Solo en memoria: texto que acompaña a la imagen.
+  caption?: string;
   // Instante del mensaje (segundos desde la época) si Kapso lo informa. Ordena un lote y dice qué veía el paciente al elegir una opción del menú.
   timestamp?: number;
   // Solo en memoria: número del menú que se cruzó con una respuesta que ya atiende esa opción (no se responde otra vez).
@@ -136,7 +138,8 @@ export function extractIncomingTurns(payload: Record<string, any>, batchHeader?:
       const mediaUrl = candidates.find((c): c is string => typeof c === "string" && c.trim() !== "")?.trim();
       const mediaId = typeof message.image?.id === "string" ? message.image.id : undefined;
       if (!mediaUrl && !mediaId) continue;
-      out.push({ ...base, kind: "IMAGE", mediaUrl, mediaId });
+      const caption = imageCaptionOf(message.image?.caption);
+      out.push({ ...base, kind: "IMAGE", mediaUrl, mediaId, ...(caption ? { caption } : {}) });
     } else if (type === "text") {
       const body = message.text?.body;
       if (typeof body !== "string" || body.trim() === "") continue;
@@ -168,7 +171,7 @@ export interface TurnReport {
   result: TurnOutcome | "skipped";
 }
 
-const imageOf = (turn: IncomingTurn): IncomingImage => ({ messageId: turn.messageId, from: turn.from, mediaUrl: turn.mediaUrl, mediaId: turn.mediaId });
+const imageOf = (turn: IncomingTurn): IncomingImage => ({ messageId: turn.messageId, from: turn.from, mediaUrl: turn.mediaUrl, mediaId: turn.mediaId, ...(turn.caption ? { caption: turn.caption } : {}) });
 // Un audio se reclama como un mensaje de texto: su respuesta se comporta como la de un texto (guarda de respuestas, tope diario, pausa humana).
 const refOf = (turn: IncomingTurn): TurnRef => ({ messageId: turn.messageId, mediaId: turn.mediaId, from: turn.from, kind: turn.kind === "AUDIO" ? "TEXT" : turn.kind, who: maskPhone(turn.from), ...(turn.timestamp !== undefined ? { sentAt: turn.timestamp } : {}) });
 
