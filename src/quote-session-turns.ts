@@ -48,7 +48,13 @@ export function itemFromAnalysis(analysis: AnalysisResult): ItemResult {
       reason.startsWith("catalog_") || reason.startsWith("semantic_") ||
       reason === "package_alternative_unresolved" || reason === "line_service_not_covered"
     );
-    return catalogue
+    const visualClarification = (analysis.document?.documentType === "TEXT_EXPLICIT_REQUEST" ||
+      analysis.document?.documentType === "MARK_DEPENDENT_FORM" || analysis.document?.documentType === "HANDWRITTEN_REQUEST") &&
+      !analysis.reasons.includes("not_a_request") && !analysis.reasons.includes("handwritten_out_of_scope") &&
+      !analysis.reasons.includes("document_type_uncertain") &&
+      (analysis.internal?.recipeStops ?? []).every((stop) => stop === "no_requested_studies") &&
+      (Boolean(analysis.confirmationStudyIds?.length) || Boolean(analysis.unresolvedDisputes?.length));
+    return catalogue || visualClarification
       ? { status: "UNRESOLVED", studyIds, ambiguous: [], unresolved: 1, reasons: ["UNRESOLVED_TEXT"] }
       : UNREADABLE("UNREADABLE_IMAGE");
   }
@@ -142,7 +148,7 @@ export function sessionImageProducer(image: IncomingImage, deps: QuoteDeps, conf
       phase = "AI_ANALYSIS";
       const analysis = await withAiCallObserver(
         (event) => aiCalls.push(event),
-        () => deps.analyze({ imageBase64: Buffer.from(bytes).toString("base64"), mimeType, catalog })
+        () => deps.analyze({ imageBase64: Buffer.from(bytes).toString("base64"), mimeType, catalog, ...(image.caption ? { caption: image.caption } : {}) })
       );
       phase = "OTHER";
       deps.log("analysis", { messageId: image.messageId, phone: who, ...buildAnalysisLog(analysis) });
