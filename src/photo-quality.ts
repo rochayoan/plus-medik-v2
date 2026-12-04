@@ -171,7 +171,7 @@ export function photoConditionHints(condition?: PhotoCondition): string[] {
   const degrees = { ROTATED_90: 90, ROTATED_180: 180, ROTATED_270: 270 } as Record<string, number>;
   if (degrees[condition.orientation]) hints.push(`El texto de la foto se ve girado ${degrees[condition.orientation]}°: léelo en su orientación correcta y no omitas ni reordenes filas por la rotación.`);
   else if (condition.orientation === "UNCLEAR") hints.push("La orientación del texto no es clara: revisa cada fila en su orientación correcta antes de decidir.");
-  if (condition.legibility !== "GOOD" || condition.blurry) hints.push("Partes de la foto se ven borrosas o poco legibles: si una letra, número o marca no se distingue con seguridad, no la completes ni la confirmes.");
+  if (condition.legibility !== "GOOD" || condition.blurry) hints.push("Partes de la foto se ven borrosas o poco legibles: evalúa cada fila por separado. Confirma el texto y la selección que se distinguen por completo; si una letra, número o marca de esa fila no se distingue con seguridad, no la completes ni la confirmes.");
   if (condition.lighting.length > 0) hints.push("La iluminación no es buena (poca luz, reflejos o luz desigual): no confundas sombras o reflejos con marcas o letras.");
   return hints;
 }
