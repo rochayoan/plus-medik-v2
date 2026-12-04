@@ -103,3 +103,13 @@ describe("analyzeImage: el juez no se llama si la única duda era de certeza con
     expect(result.decision).toBe("AUTO_SAFE");
   });
 });
+
+describe("decisiones contradictorias del juez", () => {
+  it("dos respuestas incompatibles a una misma disputa quedan pendientes", () => {
+    const c = buildSimpleConsensus(reading([{ literalText: "Glucosa" }]), reading([]));
+    const key = c.disputes[0]!.key;
+    const result = applyJudgeDecisions(c.disputes, [{ key, verdict: "confirmed", reason: "visible" }, { key, verdict: "rejected", reason: "no se ve" }]);
+    expect(result.resolvedStudies).toEqual([]);
+    expect(result.unresolvedDisputes).toHaveLength(1);
+  });
+});
