@@ -9,6 +9,8 @@ import {
   TECHNICAL_ISSUE_MESSAGE, verifyWebhookSignature, type IncomingImage, type QuoteDeps
 } from "../src/whatsapp-quote.js";
 import { GET, POST } from "../api/kapso/webhook.js";
+import { extractIncomingTurns } from "../src/turns.js";
+import { itemFromAnalysis } from "../src/quote-session-turns.js";
 
 // Integración Kapso (mínima). Todo con simulaciones locales: la red está bloqueada y no se llama a ningún modelo.
 
@@ -392,5 +394,77 @@ describe("diagnóstico en el registro del servidor", () => {
     for (const sentinel of [...SENTINELS, "59171234567", "Estudio que no existe", "Hemograma completo"]) expect(dump).not.toContain(sentinel);
     expect(clipForLog("a\nb\u0000c" + "x".repeat(100))).toHaveLength(LOG_TEXT_MAX);
     expect(clipForLog("a\nb\u0000c")).toBe("a b c");
+  });
+});
+
+describe("confirmación de recetas sin consenso visual", () => {
+  const variants = [study("z-g", "ZETAINA IGG", 40), study("z-m", "ZETAINA IGM", 50)];
+  const empty: SimpleReading = { requestedStudies: [], uncertainStudies: [], notes: "" };
+  const document = { documentType: "HANDWRITTEN_REQUEST" as const, completeDocumentVisible: false, agreement: true, integrityProblems: [], integrityKinds: [] };
+  const disputed = buildSimpleConsensus({ ...empty, requestedStudies: [row("ZETAINA IGG")] }, empty);
+  const analyze = (caption?: string) => assembleAnalysis({
+    consensus: disputed, judgement: { resolvedStudies: [], unresolvedDisputes: [] }, catalog: variants,
+    document, partialAuto: true, handwrittenAllowed: true, caption
+  });
+
+  it("conserva el pie del webhook en los dos extractores", () => {
+    const payload = { message: { id: "wamid.caption", from: "59170000000", type: "image", image: { id: "media", caption: " Para zetaina igg igm " } } };
+    expect(extractIncomingImages(payload)[0]?.caption).toBe("Para zetaina igg igm");
+    expect(extractIncomingTurns(payload)[0]?.caption).toBe("Para zetaina igg igm");
+  });
+
+  it("recupera ambos nombres explícitos del pie como opciones, sin aprobar cotización ni alterar consenso", async () => {
+    const caption = "Para zetaina igg igm";
+    const analysis = analyze(caption);
+    expect(analysis.finalVisualStudies).toEqual([]);
+    expect(analysis.reasons).toContain("no_requested_studies");
+    expect(analysis.outcome).toBe("HUMAN_REVIEW");
+    expect(analysis.publicQuote).toBeUndefined();
+    expect(analysis.confirmationStudyIds).toEqual(["uuid-z-g", "uuid-z-m"]);
+    const { deps, sent, logs } = makeDeps({ analysis, loadCatalog: vi.fn(async () => variants) });
+    expect(await handleImageMessage({ ...incoming, caption }, deps)).toBe("no_quote");
+    expect(deps.analyze).toHaveBeenCalledWith(expect.objectContaining({ caption }));
+    expect(sent[0]?.body).toContain("ZETAINA IGG");
+    expect(sent[0]?.body).toContain("ZETAINA IGM");
+    expect(sent[0]?.body).toContain("Confírmamelo");
+    expect(sent[0]?.body).not.toContain("Total");
+    expect(JSON.stringify(logs)).not.toContain(caption);
+    expect(itemFromAnalysis(analysis).status).toBe("UNRESOLVED");
+  });
+
+  it("sin pie, una lectura disputada solo permite pedir confirmación", () => {
+    const analysis = analyze();
+    expect(analysis.confirmationStudyIds).toEqual(["uuid-z-g"]);
+    expect(analysis.publicQuote).toBeUndefined();
+    expect(analysis.finalVisualStudies).toEqual([]);
+  });
+
+  it("el pie por sí solo no autoriza AUTO, incluso si ambos lectores no ven estudios", () => {
+    const analysis = assembleAnalysis({ consensus: buildSimpleConsensus(empty, empty),
+      judgement: { resolvedStudies: [], unresolvedDisputes: [] }, catalog: variants,
+      document, partialAuto: true, handwrittenAllowed: true, caption: "Zetaina IgG IgM" });
+    expect(analysis.confirmationStudyIds).toEqual(["uuid-z-g", "uuid-z-m"]);
+    expect(analysis.outcome).toBe("HUMAN_REVIEW");
+    expect(analysis.publicQuote).toBeUndefined();
+  });
+
+  it("no ofrece nombres de un documento no solicitado ni de un manuscrito fuera de alcance", () => {
+    for (const gate of [
+      { ...document, documentType: "NOT_A_REQUEST" as const },
+      document
+    ]) {
+      const analysis = assembleAnalysis({ consensus: disputed,
+        judgement: { resolvedStudies: [], unresolvedDisputes: [] }, catalog: variants,
+        document: gate, partialAuto: true, handwrittenAllowed: false, caption: "Zetaina IgG IgM" });
+      expect(analysis.confirmationStudyIds).toBeUndefined();
+      expect(analysis.publicQuote).toBeUndefined();
+    }
+  });
+
+  it("si la disputa no tiene correspondencia exacta, pide aclarar sin inventar opciones", async () => {
+    const { deps, sent } = makeDeps({ analysis: analyze(), loadCatalog: vi.fn(async () => []) });
+    expect(await handleImageMessage(incoming, deps)).toBe("no_quote");
+    expect(sent[0]?.body).toContain("necesito confirmar");
+    expect(sent[0]?.body).not.toMatch(/Bs |Total/);
   });
 });
