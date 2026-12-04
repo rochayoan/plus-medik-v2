@@ -436,6 +436,7 @@ export async function POST(request: Request): Promise<Response> {
   return handleKapsoWebhook(request, {
     secret: process.env.WEBHOOK_SECRET,
     allowedPhones: process.env.ALLOWED_PHONES,
+    silencedPhones: process.env.SILENCED_PHONES,
     quote: realDeps,
     textPilotPhone: textPilotGate.enabled && textPilotGate.ready ? textPilotGate.pilotPhone : undefined,
     textPilotExtraPhones: textPilotGate.enabled && textPilotGate.ready ? textPilotGate.extraPhones : undefined,

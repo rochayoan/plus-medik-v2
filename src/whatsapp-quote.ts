@@ -38,6 +38,12 @@ export function isAllowedPhone(phone: string, allowed: string | undefined): bool
   return list.length === 0 || list.includes(digits(phone));
 }
 
+// Lista de números donde el agente calla siempre (aliados, convenios, personal interno). Acepta dígitos separados por coma.
+export function isSilencedPhone(phone: string, silenced: string | undefined): boolean {
+  const list = (silenced ?? "").split(",").map(digits).filter(Boolean);
+  return list.length > 0 && list.includes(digits(phone));
+}
+
 // ───────────────────────────── payload de Kapso ─────────────────────────────
 
 export interface IncomingImage {

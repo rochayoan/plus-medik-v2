@@ -123,12 +123,13 @@ export function addToPreviousQuote(calls: readonly ToolCall[], patientText: stri
 const ORDINALS: Record<string, number> = { primer: 1, primero: 1, primera: 1, "1ro": 1, "1ra": 1, segundo: 2, segunda: 2, "2do": 2, "2da": 2, tercer: 3, tercero: 3, tercera: 3, "3ro": 3, "3ra": 3, cuarto: 4, cuarta: 4, "4to": 4, "4ta": 4, quinto: 5, quinta: 5, "5to": 5, sexto: 6, sexta: 6, "6to": 6 };
 const ALL = /\b(todos|todas|ambos|ambas|los dos|las dos|los tres|las tres|los cuatro|todo eso|toditos|toditas)\b/;
 const YES = /^(si+|sip|claro|ese|esa|eso|dale|ok|okey|correcto|exacto|perfecto|agregalo|agregala|sumalo|sumala|ponlo|ponla|incluyelo|incluyela)\b/;
+const CONVERSATIONAL_LAST = /\b(?:creo que es la ultima|ultima vez|ultima pregunta|ultima consulta|ultima cosa|a ultima hora)\b/;
 // Palabras que NO distinguen una opción (pedir, precio, tiempo, cortesía).
 const IGNORE = new Set(["precio", "precios", "cuanto", "cuesta", "cuestan", "sale", "salen", "tiempo", "demora", "tarda", "resultado", "resultados", "favor", "porfa", "porfavor", "xfavor", "gracias", "quiero", "quisiera", "agrega", "agregame", "agregalo", "agregala", "agregar", "anade", "anademe", "suma", "sumame", "sumar", "pon", "ponme", "incluye", "tambien", "ese", "esa", "esos", "esas", "este", "esta", "estos", "estas", "opcion", "numero", "examen", "estudio", "para", "por", "con", "los", "las", "del", "una", "uno", "que", "cual", "mejor", "barato", "barata", "cotiza", "cotizame", "cotizar", "hola", "buenas", "buenos", "dias", "tardes", "noches", "disculpe", "bien", "dale", "claro", "nomas", "solo"]);
 
 // Qué opciones eligió el paciente (números de la lista). [] = ninguna.
 export function chosenOptions(patientText: string, offer: Offer): number[] {
-  const text = normalizeStudyKey(patientText.slice(0, 400));
+  const text = normalizeStudyKey(patientText.slice(0, 400)).replace(/\bsemi\s+cuantitativ/g, "semicuantitativ");
   const numbers = offer.options.map((option) => option.n);
   if (ALL.test(text)) return numbers;
   const picked = new Set<number>();
@@ -136,16 +137,18 @@ export function chosenOptions(patientText: string, offer: Offer): number[] {
     const value = Number(match[1]);
     if (numbers.includes(value)) picked.add(value);
   }
-  for (const word of text.split(" ")) {
+  const textWords = text.split(" ").filter(Boolean);
+  const lastAsOption = offer.options.length > 1 && !CONVERSATIONAL_LAST.test(text) && (textWords.length <= 4 || ADD_INTENT.test(text) || /\b(?:opcion|estudio|examen|lista)\b/.test(text));
+  for (const word of textWords) {
     const value = ORDINALS[word];
     if (value !== undefined && numbers.includes(value)) picked.add(value);
-    if ((word === "ultimo" || word === "ultima") && numbers.length > 0) picked.add(numbers[numbers.length - 1]!);
+    if ((word === "ultimo" || word === "ultima") && lastAsOption && numbers.length > 0) picked.add(numbers[numbers.length - 1]!);
   }
   if (picked.size > 0) return [...picked].sort((a, b) => a - b);
   if (offer.options.length === 1 && YES.test(text)) return numbers;
   // Palabras que solo tienen ALGUNAS opciones («rapida», «eclia», «cuantitativa», «antigeno e»), aunque vengan con erratas. Gana la opción con MÁS palabras en común con lo que escribió
   // («el antígeno e» → la del antígeno E, no las tres que dicen «antígeno»).
-  const optionWords = offer.options.map((option) => new Set(normalizeStudyKey(option.name).split(" ").filter(Boolean)));
+  const optionWords = offer.options.map((option) => new Set(normalizeStudyKey(option.name).replace(/\bsemi\s+cuantitativ/g, "semicuantitativ").split(" ").filter(Boolean)));
   const shared = new Set([...(optionWords[0] ?? [])].filter((word) => optionWords.every((set) => set.has(word))));
   const written = text.split(" ").filter((word) => word !== "" && !IGNORE.has(word) && !["el", "la", "lo", "de", "y", "o", "a", "en"].includes(word));
   const matches = (word: string, known: string): boolean => known === word || (word.length >= 4 && known.length >= 4 && known.startsWith(word)) || (word.length >= 5 && isTypoOf(word, known));

@@ -11,7 +11,7 @@ import type { CatalogStudy } from "../types.js";
 import { emojiFor, formatBs, turnaroundSuffix } from "../whatsapp-quote.js";
 import type { Fact, ToolCall, ToolContext, ToolDef, ToolErrorCode, ToolRun } from "./contracts.js";
 import { isOnlyAsking, needOf, restOfNeed } from "../study-needs.js";
-import { combinedStudyFor, isExactCatalogName, isOnlyMethod, truncatedCatalogName, withoutDiseaseWords, withoutSampleSite, withoutUnavailableMethod } from "../mention-cleanup.js";
+import { combinedStudyFor, isExactCatalogName, isOnlyMethod, truncatedCatalogName, withoutDiseaseWords, withoutIncludedService, withoutSampleSite, withoutUnavailableMethod } from "../mention-cleanup.js";
 import { chooseAmong, knownNamesOf, reviewFuzzy, sampleAsAdjective, typoSuggestions, coreOfMention, allNameWords, namedChoice, namesWord, IG_WORDS, FORM_WORDS, STOP_WORDS, isPanel, hasWord, versionBase, withVersionSiblings, chooseVersions, withJoinedAcronyms, groupOf, plainMention, textDecisionFor } from "../study-choice.js";
 export { chooseVersions, coreOfMention, sampleAsAdjective, withVersionSiblings } from "../study-choice.js";
 
@@ -366,7 +366,7 @@ export function quoteStudiesTool(options: { loadCatalog: () => Promise<readonly 
         // Lo escrito no nombra un estudio seguro: se quitan las palabras que no cambian QUÉ estudio es y se vuelve a intentar. Un método que ese estudio no tiene en el catálogo («hbsag elisa» → la
         // regla de siempre, la prueba rápida; dueño, 01-dic) o el sitio de la muestra («cultivo micológico de lámina ungueal»).
         if (groups.length === 0 && matched.every((study) => fuzzy.has(study.name))) {
-          const cleaned = withoutUnavailableMethod(text, catalog) ?? withoutSampleSite(text, catalog);
+          const cleaned = withoutUnavailableMethod(text, catalog) ?? withoutSampleSite(text, catalog) ?? withoutIncludedService(text, catalog);
           if (cleaned && cleaned !== normalizeStudyKey(text)) {
             queue.push(cleaned);
             continue;
@@ -391,7 +391,18 @@ export function quoteStudiesTool(options: { loadCatalog: () => Promise<readonly 
           continue;
         }
         const candidateGroups = groups.map((ids) => ids.map((id) => byId.get(id)).filter((study): study is CatalogStudy => study !== undefined));
+        // Si el paciente pidió un número específico de patógenos («panel de 14 patógenos») y el estudio resuelto trae otro número («12 patógenos»), nunca se cotiza directo sin avisar.
+        const panelCountMatch = /\b(\d+)\s+patogenos?\b/.exec(normalizeStudyKey(text));
+        const askedPanelCount = panelCountMatch?.[1];
+        const mismatchedPanelCount = (study: CatalogStudy) =>
+          askedPanelCount !== undefined && !allNameWords(study.name).has(askedPanelCount) && /\b\d+\s+patogenos?\b/.test(normalizeStudyKey(study.name));
         for (const study of matched) {
+          if (mismatchedPanelCount(study)) {
+            const panelAlternatives = catalog.filter((other) => other.active && isPanel(other) && /\bpatogenos?\b/.test(normalizeStudyKey(other.name)) && !sure.has(other.id));
+            if (panelAlternatives.length > 0) doubt(text, panelAlternatives.slice(0, SUGGESTION_LIMIT));
+            else notFound.push(text);
+            continue;
+          }
           if (!fuzzy.has(study.name)) {
             // Encontrado por su nombre, pero el paciente escribió algo más que ese nombre no tiene y UN estudio sí lo tiene todo: «hemoglobina glicosilad» → la glicosilada, no la «HEMOGLOBINA».
             const review = reviewFuzzy(study, text, catalog);

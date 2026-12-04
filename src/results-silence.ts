@@ -17,8 +17,10 @@ const RESULTS_HOURS = /\b(horario\w* (de )?(entrega|retiro|recogida) (de )?resul
 // Consultas sobre un resultado YA realizado (¿ya está?, ¿puedo recogerlo?, enviarlo, contraseña, acceso): una persona verifica con el nombre del paciente o el comprobante. Se distinguen de preguntar
 // cuánto TARDA un resultado (información para hacerse un estudio), que sigue el flujo normal con los tiempos del catálogo.
 const READY_INTENT = /\b(ya (esta|estan|salio|salieron|llego|llegaron|puedo|pueden)|estan? listos?|cuando (me |nos )?(entregan|entregaran|estan|esta|salen|sale|llegan)|como (va|vas|van)|recoger|recojo|retirar|retiro|buscar|pasar\w* (a|por|el|los)|enviar\w*|mandar\w*|por este medio|link|enlace|contrasena|clave|acceso|entrar|ingresar|sistema|descarg\w*|pdf|a que hora (entregan|puedo|pasar|salen|estan))\b/;
-const TURNAROUND_INFO = /\b(cuanto (tiempo )?(demora|demoran|tarda|tardan|tardara|tardaran)|en cuanto tiempo|en cuantos dias|cuantos dias (demora|tarda|tardan))\b/;
-const MINE = /\b(mis|mi|me|nos|ya esta|ya estan|ya salio|ya salieron|recoger|enlace|link|contrasena|sistema)\b/;
+const TURNAROUND_INFO = /\b(cuanto (tiempo )?(demora\w*|tarda\w*|sal(?:e|en|dra|dran))|en cuanto (tiempo )?(sale\w*|demora\w*|tarda\w*|esta\w*)?|en cuantos dias|cuantos dias (demora|tarda|tardan))\b/;
+const MINE = /\b(mis resultados?|mi resultado|mi estudio|mi analisis|ya esta|ya estan|ya salio|ya salieron|recoger|enlace|link|contrasena|sistema)\b/;
+const TRUST_OR_GENERAL_RESULTS = /\b(?:confianza|confiable\w*|segur[oa]s?|exact[oa]s?|precis[oa]s?|garantizad[oa]s?|certificad[oa]s?|calidad)\b/;
+const CATALOG_AVAILABILITY = /\b(?:realizan|hacen|tienen|ofrecen|manejan)\b/;
 const INTERPRET = /\b(significa\w*|interpret\w*|positivo|negativo|alto|baja|bajo|normal|enfermedad|diagnos\w*)\b/;
 
 export type ResultsRouting = "SILENT" | "READY_CHECK" | "OFFICE_HOURS" | "NORMAL";
@@ -68,11 +70,14 @@ export function routeResultsMessage(text: string): ResultsRouting {
   if ((OFFICE_HOURS.test(message) || (PICKUP_HOURS.test(message) && !/\b(resultado\w*|informe\w*|patologia|a que hora|ya (esta|estan|salio|salieron)|estan? listos?)\b/.test(message))) && !RESULTS_HOURS.test(message)) return "OFFICE_HOURS";
   // Interpretación de un resultado («¿es normal?», «salió alto»): silencio, lo ve la Dra. Una URGENCIA no: se piden los datos como en cualquier consulta de resultados (decisión del dueño, 21-nov).
   if (INTERPRET.test(message)) return "SILENT";
+  // Preguntas sobre confiabilidad/calidad de resultados («¿sus resultados son de confianza?») o si realizan un estudio («¿realizan lipoproteína A? ¿en cuánto tiempo salen los resultados?») sin hablar de uno ya hecho: flujo normal.
+  const hasOwnDoneSignal = DONE_ALREADY.test(message) || new RegExp(SAMPLE_DONE.source).test(message) || PORTAL.test(message) || RESULTS_STATUS.test(message) || PENDING_DELIVERY.test(message);
+  if ((TRUST_OR_GENERAL_RESULTS.test(message) || CATALOG_AVAILABILITY.test(message)) && !hasOwnDoneSignal) return "NORMAL";
   // Cuánto tarda un resultado, sin hablar de uno propio: información para hacerse el estudio (flujo normal).
-  if (TURNAROUND_INFO.test(message) && !MINE.test(message)) return "NORMAL";
+  if (TURNAROUND_INFO.test(message) && !MINE.test(message) && !hasOwnDoneSignal) return "NORMAL";
   // «¿En cuánto salen?», «¿cuándo me entregarían?» sin nada que diga que el estudio YA se hizo: es cuánto TARDA (para hacérselo; suele venir justo después de una cotización). Lo responde el agente
   // con el tiempo de entrega del catálogo, no se piden datos de un resultado que no existe.
-  if ((HYPOTHETICAL.test(message) || HOW_LONG.test(message)) && !ALREADY.test(message) && !DONE_ALREADY.test(message) && !new RegExp(SAMPLE_DONE.source).test(message) && !PORTAL.test(message)) return "NORMAL";
+  if ((HYPOTHETICAL.test(message) || HOW_LONG.test(message)) && !ALREADY.test(message) && !hasOwnDoneSignal) return "NORMAL";
   // Cualquier otra consulta sobre un resultado propio («quiero consultar mis resultados», «resultado de Juan Pérez»): recepción verifica con los datos del paciente (decisión del dueño, 19-nov: ya no se calla).
   return "READY_CHECK";
 }
