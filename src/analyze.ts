@@ -19,6 +19,7 @@ import {
   type SemanticResolution
 } from "./catalog-semantic-resolver.js";
 import type { CatalogResolution, CatalogStudy, StudyObservation } from "./types.js";
+import { splitStudyMentions } from "./study-mentions.js";
 
 export type VisualSource = "agreed" | "judge_confirmed";
 
@@ -188,6 +189,8 @@ export interface AnalysisResult {
   photo?: PhotoQuality;
   judgeResolved: Array<{ key: string; verdict: "confirmed" | "rejected"; reason: string }>;
   unresolvedDisputes: Array<{ key: string; reason: string }>;
+  // Solo para solicitar confirmación: nunca interviene en el consenso ni en el AUTO.
+  confirmationStudyIds?: string[];
   matches: StudyMatch[];
   // Resumen de lo que no se pudo resolver; el detalle completo está en matches.
   unmatched: string[];
@@ -597,6 +600,7 @@ export function assembleAnalysis(args: {
   partialAuto?: boolean;
   // Resultado de la verificación de impacto (solo se usa si hay zonas que no se ven).
   impact?: StudyImpactResult;
+  caption?: string;
 }): AnalysisResult {
   const { consensus, judgement, catalog, semantic, document, primary } = args;
   const semanticAuto = Boolean(primary && args.semanticAuto);
@@ -617,6 +621,34 @@ export function assembleAnalysis(args: {
   ];
 
   const resolver = new ExactAliasCatalogResolver(catalog);
+  // No se comparte el pie con los lectores ni el juez: ambos conservan su independencia visual.
+  // Solo coincidencias exactas para pedir confirmación, sin autorizar estudios ni precios.
+  const confirmationStudyIds = new Set<string>();
+  if (finalVisualStudies.length === 0 && document &&
+      (document.documentType === "TEXT_EXPLICIT_REQUEST" || document.documentType === "MARK_DEPENDENT_FORM" ||
+        (document.documentType === "HANDWRITTEN_REQUEST" && args.handwrittenAllowed))) {
+    const exactId = (text: string): string | undefined => {
+      const match = resolver.resolve(observationFor(text));
+      return match.status === "MATCHED" ? match.study.id : undefined;
+    };
+    const caption = args.caption?.trim().slice(0, 1024).replace(/^para\s+/i, "") ?? "";
+    // No se interpreta un texto negativo o alternativo como una lista de estudios solicitados.
+    const mentions = caption && !/\b(?:no|sin|excepto|o)\b/i.test(caption)
+      ? splitStudyMentions(caption, { isKnownName: (name) => Boolean(exactId(name)) }) : [];
+    const captionIds = mentions.map(exactId);
+    if (captionIds.length > 0 && captionIds.every((id): id is string => Boolean(id))) {
+      for (const id of captionIds) confirmationStudyIds.add(id);
+    } else {
+      const keys = new Set(unresolvedDisputes.map((item) => item.key));
+      for (const dispute of consensus.disputes.filter((item) => keys.has(item.key))) {
+        for (const study of [dispute.readerA.requested, dispute.readerB.requested]) {
+          if (!study || study.confidence === "low") continue;
+          const id = exactId(study.literalText);
+          if (id) confirmationStudyIds.add(id);
+        }
+      }
+    }
+  }
   const catalogById = new Map(catalog.map((study) => [study.id, study]));
   const matches: StudyMatch[] = finalVisualStudies.map((visual) => {
     const resolution = resolver.resolve(observationFor(visual.literalText));
@@ -844,6 +876,7 @@ export function assembleAnalysis(args: {
       reason: resolved.reason
     })),
     unresolvedDisputes,
+    ...(confirmationStudyIds.size > 0 ? { confirmationStudyIds: [...confirmationStudyIds].slice(0, 8) } : {}),
     document,
     matches,
     unmatched: unmatchedMatches.map((match) => match.matchedText),
@@ -902,7 +935,7 @@ export function semanticPrimaryEnabled(env: NodeJS.ProcessEnv = process.env): bo
 
 // Flujo completo: lectores (con cache) -> consenso -> juez solo si hay disputas -> catálogo -> decisión.
 export async function analyzeImage(
-  args: { imageBase64: string; mimeType: string; catalog: CatalogStudy[]; semanticPrimary?: boolean; semanticAuto?: boolean; handwrittenAuto?: HandwrittenAutoMode; partialAuto?: boolean },
+  args: { imageBase64: string; mimeType: string; catalog: CatalogStudy[]; caption?: string; semanticPrimary?: boolean; semanticAuto?: boolean; handwrittenAuto?: HandwrittenAutoMode; partialAuto?: boolean },
   deps: AnalyzeDeps = defaultAnalyzeDeps
 ): Promise<AnalysisResult> {
   const { imageBase64, mimeType, catalog } = args;
@@ -951,7 +984,7 @@ export async function analyzeImage(
   // Ensamblado final. Con el AUTO parcial, si hay zonas que no se ven y estudios que dependen de comprobar que no los afectan, se verifica el
   // impacto (dos lecturas) y se vuelve a ensamblar; si la verificación falta o falla, esos estudios quedan pendientes (nunca se asume lo oculto).
   const finish = async (extra: { primary?: SemanticPrimaryInput; semantic?: SemanticBatchResult }): Promise<AnalysisResult> => {
-    const common = { consensus, judgement, catalog, document, ...extra, semanticAuto: autoEnabled, handwrittenShadow, handwrittenAllowed, partialAuto: partialEnabled };
+    const common = { consensus, judgement, catalog, document, caption: args.caption, ...extra, semanticAuto: autoEnabled, handwrittenShadow, handwrittenAllowed, partialAuto: partialEnabled };
     const first = { ...assembleAnalysis(common), photo };
     const check = first.internal?.document.impactCheck;
     if (!partialEnabled || !check?.needed || check.candidates.length === 0) return first;
