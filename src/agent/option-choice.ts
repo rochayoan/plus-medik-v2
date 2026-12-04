@@ -19,15 +19,20 @@ const TYPO_QUESTION = /¿Con «.+?» quisiste decir \*(.+?)\*\?/;
 
 // La lista de opciones más reciente de los últimos mensajes del agente (hasta 3; simulación del 01-dic: tras «precio xfavor» el agente reenvió la cotización sin la lista y «agrégame la de
 // prueba rápida» ya no la encontraba). Una persona de recepción en medio o el menú cortan la búsqueda. Lo cotizado sale del mensaje con cotización más reciente.
+// Una cotización que muestra SOLO opciones de una oferta anterior es la respuesta a «¿cuánto demora la cuantitativa?» (C1: se muestra la opción sin sumarla), no la cotización vigente.
+// Sin esto, el «ok agrégala» siguiente perdía lo ya cotizado (03-dic: Bs 130 en vez de Bs 170).
+const onlyOptionsOf = (quoted: readonly string[], options: Offer["options"]): boolean =>
+  quoted.length > 0 && quoted.every((name) => options.some((option) => sameName(option.name, name)));
+
 export function lastOffer(recent: readonly RecentEntry[]): Offer | undefined {
-  let quoted: string[] | undefined;
+  let newer: string[] | undefined;
   let seen = 0;
   for (const entry of [...recent].reverse()) {
     if (entry.from === "PATIENT") continue;
     if (entry.from !== "ASSISTANT" || /1️⃣/.test(entry.text) || ++seen > 3) return undefined;
     const parsed = parseMessage(entry.text);
-    if (quoted === undefined && parsed.hasTotal) quoted = parsed.quoted;
-    if (parsed.options.length > 0) return { options: parsed.options, quoted: quoted ?? parsed.quoted };
+    if (parsed.options.length > 0) return { options: parsed.options, quoted: newer === undefined || onlyOptionsOf(newer, parsed.options) ? parsed.quoted : newer };
+    if (newer === undefined && parsed.hasTotal) newer = parsed.quoted;
   }
   return undefined;
 }
@@ -55,15 +60,23 @@ function parseMessage(text: string): { options: Offer["options"]; quoted: string
 }
 
 // La cotización más reciente de los últimos mensajes del agente (hasta 3; el menú o recepción cortan).
+// Si la más reciente solo mostraba una opción por la que preguntaron, la vigente es la de la oferta anterior.
 export function lastQuoted(recent: readonly RecentEntry[]): string[] {
+  let newer: string[] | undefined;
   let seen = 0;
   for (const entry of [...recent].reverse()) {
     if (entry.from === "PATIENT") continue;
-    if (entry.from !== "ASSISTANT" || /1️⃣/.test(entry.text) || ++seen > 3) return [];
+    if (entry.from !== "ASSISTANT" || /1️⃣/.test(entry.text) || ++seen > 3) return newer ?? [];
     const parsed = parseMessage(entry.text);
-    if (parsed.hasTotal) return parsed.quoted;
+    if (newer === undefined) {
+      if (!parsed.hasTotal) continue;
+      newer = parsed.quoted;
+      if (parsed.options.length > 0) return newer;
+      continue;
+    }
+    if (parsed.options.length > 0) return onlyOptionsOf(newer, parsed.options) ? parsed.quoted : newer;
   }
-  return [];
+  return newer ?? [];
 }
 
 // «¿Y cuánto cuesta?», «precio», «cuánto es todo» SIN nombrar nada, justo después de una cotización: es sobre ESA cotización (simulación del 01-dic: el agente dijo «el precio está abajo» y no
@@ -83,6 +96,27 @@ export function keepPreviousQuote(calls: readonly ToolCall[], patientText: strin
   const out = [...calls];
   if (index >= 0) out[index] = call;
   else out.push(call);
+  return { calls: out, changed: true };
+}
+
+// AGREGAR a la cotización vigente (03-dic, C19): «y el de glucosa también», «agrégame la urea», «súmale creatinina» tras una cotización. Antes dependía de que el modelo repitiera lo
+// anterior (a veces sí, a veces no: total de Bs 30 en vez de Bs 75). Si el paciente reemplaza o quita («solo la glucosa», «en vez del hemograma», «quita la urea»), no se suma.
+// «tb» cuenta como «también» solo si no es tuberculosis («tb igg», «tb elisa»).
+const ADDS_TO_QUOTE = /\b(?:tambien|tb(?! (?:ig ?[gmae]|elisa|eliza|pcr|cultivo|quantiferon)\b)|agrega\w*|agreg[ao]\w*|anade\w*|anad[ei]\w*|suma(?:le|me|les|lo|la|r)?|sumen|incluye\w*|incluir\w*|ademas|junto con|otro mas|otra mas)\b/;
+const REPLACES_QUOTE = /\b(?:solo|solamente|nomas|unicamente|en vez|en lugar|cambia\w*|cambio|reemplaz\w*|quita\w*|quite\w*|saca\w*|elimina\w*|borra\w*|sin el|sin la|sin los|sin las|ya no|mejor)\b/;
+export function addToPreviousQuote(calls: readonly ToolCall[], patientText: string, recent: readonly RecentEntry[]): { calls: ToolCall[]; changed: boolean } {
+  const text = normalizeStudyKey(patientText.slice(0, 400));
+  if (!ADDS_TO_QUOTE.test(text) || REPLACES_QUOTE.test(text)) return { calls: [...calls], changed: false };
+  const index = calls.findIndex((call) => call.tool === "quote_studies");
+  if (index < 0) return { calls: [...calls], changed: false };
+  const current = Array.isArray((calls[index]!.input as { studies?: unknown })?.studies) ? (calls[index]!.input as { studies: string[] }).studies : [];
+  if (current.length === 0) return { calls: [...calls], changed: false };
+  const quoted = lastQuoted(recent);
+  if (quoted.length === 0) return { calls: [...calls], changed: false };
+  const merged = [...quoted, ...current].filter((name, at, list) => list.findIndex((other) => sameName(other, name)) === at).slice(0, 30);
+  if (merged.length === current.length) return { calls: [...calls], changed: false };
+  const out = [...calls];
+  out[index] = { tool: "quote_studies", input: { ...(calls[index]!.input as object), studies: merged } };
   return { calls: out, changed: true };
 }
 
@@ -134,7 +168,8 @@ const sameName = (a: string, b: string): boolean => {
 };
 
 const ADD_INTENT = /\b(agrega\w*|anade\w*|suma\w*|pon\w*|incluy(?:e(?:me|lo|la|los|las)|a)|incluir|cotiz\w*|quiero|quisiera|deme|dame|tambien|(?:en )?total)\b/;
-const OPTION_QUESTION = /\b(cuanto (tiempo )?(demora|demoran|tarda|tardan|sale|salen|cuesta|cuestan|vale|valen)|en cuanto (tiempo|dias)|cuantos dias|cuando (sale|salen|esta|estan|entreg\w*)|tiempo de entrega|que es|que incluye|que contiene|para que sirve|como es|como se hace|preparacion|ayuno|requisitos|que muestra|informacion|precio|costo)\b/;
+// Preguntas de tiempo dichas de otra forma (03-dic: «y la cuantitativa, ¿sale el mismo día?» sumaba la opción): «sale hoy», «el mismo día», «para cuándo», «cuántas horas», «tarda mucho».
+const OPTION_QUESTION = /\b(cuanto (tiempo )?(demora|demoran|tarda|tardan|sale|salen|cuesta|cuestan|vale|valen)|en cuanto (tiempo|dias)|cuantos dias|cuantas horas|cuando (sale|salen|esta|estan|entreg\w*)|para cuando|(?:sale|salen|esta|estan|entregan|lo entregan) (?:el mismo dia|en el dia|hoy|manana|rapido)|mismo dia|(?:demora|demoran|tarda|tardan) mucho|tiempo de entrega|que es|que incluye|que contiene|para que sirve|como es|como se hace|preparacion|ayuno|requisitos|que muestra|informacion|precio|costo)\b/;
 
 // Pregunta informativa sobre una opción («la cuantitativa, ¿cuánto demora?», «¿qué incluye la 2?»): no es elegirla para sumarla.
 export function isOptionQuestion(patientText: string): boolean {
