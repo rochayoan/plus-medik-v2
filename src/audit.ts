@@ -348,6 +348,7 @@ function safeChecks(analysis: AnalysisResult): Json[] {
       check_status: (internal?.pending.length ?? 0) === 0 ? "PASS" : "REVIEW",
       summary: {
         quotedCount: internal?.quoted.lines.length ?? 0,
+        ...(analysis.captionQuote ? { captionQuote: { source: "PATIENT_CAPTION", lines: analysis.captionQuote.lines.map((line) => ({ id: line.id, code: catalogCode(line.code), priceBs: line.priceBs })) } } : {}),
         pendingCount: internal?.pending.length ?? 0,
         recipeStops: internal?.recipeStops ?? []
       }
