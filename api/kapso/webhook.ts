@@ -329,8 +329,8 @@ const realDeps: QuoteDeps = {
   },
   loadCatalog: () => loadActiveCatalog(),
   // Motor actual de PlusMedik, con las banderas ya validadas pasadas por argumento (no se modifica el AUTO MATCH).
-  analyze: ({ imageBase64, mimeType, catalog }) =>
-    analyzeImage({ imageBase64, mimeType, catalog, ...ENGINE_FLAGS }),
+  analyze: ({ imageBase64, mimeType, catalog, caption }) =>
+    analyzeImage({ imageBase64, mimeType, catalog, ...(caption ? { caption } : {}), ...ENGINE_FLAGS }),
   quotePreparations: quotePreparationsEnabled
     ? async (quote, studyIds, catalog, ctx) => {
         const prepared = await appendApprovedQuotePreparations({
