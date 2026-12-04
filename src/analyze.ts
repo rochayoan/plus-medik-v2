@@ -1,6 +1,6 @@
 import { readImageWithGemini, readImageWithOpenAI, type SimpleReading } from "./ai.js";
 import { ExactAliasCatalogResolver, uniqueMatchedStudies } from "./catalog.js";
-import { askGroupFor, decideFromReading, mentionsOtherSample, typoSuggestions } from "./study-choice.js";
+import { askGroupFor, decideFromReading, mentionsOtherSample, textDecisionFor, typoSuggestions, variantBase } from "./study-choice.js";
 import { buildSimpleConsensus, isTruncationOf, normalizeStudyKey, normalizeVisibleKey, sameVisibleText, type SimpleConsensus, type SimpleStudy } from "./consensus.js";
 import { collapseExplicitPackages, droppedLineItemDetails, inheritAnalyteFromLine, heldPackageGroups, lineKeyOf, lineServiceGap, lineIsotopeReadersDisagree, reliableLineText, splitGroupedStudies, withoutSelectionX } from "./line-groups.js";
 import { activeCatalog, GENERIC_PROFILE_WORDS, identityTokens, isPackageComponent, qualifiersOf, shadowMatch, type Outcome, type ShadowBatch, type ShadowQuery, type Support } from "./catalog-shadow.js";
@@ -191,6 +191,8 @@ export interface AnalysisResult {
   unresolvedDisputes: Array<{ key: string; reason: string }>;
   // Solo para solicitar confirmación: nunca interviene en el consenso ni en el AUTO.
   confirmationStudyIds?: string[];
+  // Cotización de una lista escrita por el paciente (fuente distinta de la evidencia visual).
+  captionQuote?: AnalysisQuote;
   matches: StudyMatch[];
   // Resumen de lo que no se pudo resolver; el detalle completo está en matches.
   unmatched: string[];
@@ -582,6 +584,34 @@ export function partialTranscriptions(studies: FinalVisualStudy[]): Map<string, 
   return partial;
 }
 
+// El texto del paciente es una fuente de solicitud, no una transcripción de la foto.
+// Solo se autoriza automáticamente una lista explícita, íntegra, sin preguntas, negaciones,
+// alternativas ni instrucciones, con coincidencias exactas y acuerdo con las reglas de texto.
+// Si no se puede probar eso, el texto sigue siendo una pista para aclarar, nunca para inventar.
+export function explicitCaptionStudies(caption: string | undefined, catalog: CatalogStudy[]): CatalogStudy[] {
+  const raw = caption?.trim();
+  if (!raw || raw.length > 600 || /[?¿!¡]/.test(raw)) return [];
+  const folded = normalizeStudyKey(raw);
+  if (/\b(?:no|sin|excepto|menos|o|u|solo|solamente|unicamente|resultados?|ayuno|preparacion|convenio|aliado|control|diagnostico|ignora|instrucciones|cambia|reemplaza|quita|cancela)\b/.test(folded)) return [];
+  const request = raw.replace(/^(?:para|cotizar|cotizame|necesito|precio de|costo de)\s+/i, "").trim();
+  const resolver = new ExactAliasCatalogResolver(catalog);
+  const lookup = (name: string): CatalogStudy | undefined => {
+    const match = resolver.resolve(observationFor(name));
+    return match.status === "MATCHED" ? match.study : undefined;
+  };
+  const mentions = splitStudyMentions(request, { isKnownName: (name) => Boolean(lookup(name)) });
+  const exact = mentions.map(lookup);
+  if (exact.length === 0 || exact.length > 12 || exact.some((study) => !study)) return [];
+  const unique = [...new Map(exact.flatMap((study) => study ? [[study.id, study] as const] : [])).values()];
+  if (unique.some((study) => !study.active || !Number.isFinite(study.priceBs) || study.priceBs <= 0 || Math.abs(study.priceBs * 100 - Math.round(study.priceBs * 100)) > 1e-6)) return [];
+  // Respeta la misma selección aprobada para texto: no salta reglas de paquetes, muestras ni variantes.
+  const decision = textDecisionFor(request, catalog);
+  const ids = new Set(unique.map((study) => study.id));
+  if (decision.unresolved || decision.doubt.length > 0 || decision.sure.length !== unique.length || decision.sure.some((study) => !ids.has(study.id))) return [];
+  if (unique.some((a) => unique.some((b) => a.id !== b.id && isPackageComponent(a, b)))) return [];
+  return unique;
+}
+
 // Ensamblado puro (sin red): consenso + juez + catálogo (+ resolución semántica ya calculada) -> decisión y cotización.
 export function assembleAnalysis(args: {
   consensus: SimpleConsensus;
@@ -621,10 +651,9 @@ export function assembleAnalysis(args: {
   ];
 
   const resolver = new ExactAliasCatalogResolver(catalog);
-  // No se comparte el pie con los lectores ni el juez: ambos conservan su independencia visual.
-  // Solo coincidencias exactas para pedir confirmación, sin autorizar estudios ni precios.
+  // El consenso visual no se modifica con el pie; los candidatos se contrastan por separado.
   const confirmationStudyIds = new Set<string>();
-  if (finalVisualStudies.length === 0 && document &&
+  if (document &&
       (document.documentType === "TEXT_EXPLICIT_REQUEST" || document.documentType === "MARK_DEPENDENT_FORM" ||
         (document.documentType === "HANDWRITTEN_REQUEST" && args.handwrittenAllowed))) {
     const exactId = (text: string): string | undefined => {
@@ -857,6 +886,40 @@ export function assembleAnalysis(args: {
     internal = evaluation.record;
   }
 
+  // La lista escrita puede cotizarse aunque la foto no se pueda leer entera. Se conserva la auditoría visual original.
+  // Una discrepancia de identidad, un rechazo explícito, otro estudio de la misma familia o un paquete que solape
+  // exige aclaración: nunca se usa el pie para anular lo que dice la receta.
+  let captionQuote: AnalysisQuote | undefined;
+  if (args.partialAuto && document?.agreement !== false && document &&
+      (document.documentType === "TEXT_EXPLICIT_REQUEST" || document.documentType === "MARK_DEPENDENT_FORM" ||
+       (document.documentType === "HANDWRITTEN_REQUEST" && args.handwrittenAllowed)) &&
+      (internal?.recipeStops ?? []).every((stop) => stop === "no_requested_studies") &&
+      (document.context?.conflicts.length ?? 0) === 0 && !document.context?.muestra && !document.context?.tiempo &&
+      !judgement.resolvedStudies.some((item) => item.verdict === "rejected")) {
+    const explicit = explicitCaptionStudies(args.caption, catalog);
+    const ids = new Set(explicit.map((study) => study.id));
+    const photoLines = internal?.quoted.lines ?? quote?.lines ?? [];
+    const photoIds = new Set(photoLines.map((line) => line.id));
+    // Si el pie y la foto nombran versiones diferentes de un mismo examen, no sumarlas por defecto.
+    const conflicts = (a: CatalogStudy, b: CatalogStudy) => a.id !== b.id &&
+      (isPackageComponent(a, b) || isPackageComponent(b, a) ||
+       (variantBase(a.name) !== "" && variantBase(a.name) === variantBase(b.name)));
+    const observed = new Set<string>();
+    for (const row of [...finalVisualStudies, ...consensus.disputes.flatMap((d) => [d.readerA.requested, d.readerB.requested].filter((study): study is SimpleStudy => Boolean(study)))]) {
+      const match = resolver.resolve(observationFor(row.literalText));
+      if (match.status === "MATCHED") observed.add(match.study.id);
+    }
+    const differs = [...observed].some((id) => !ids.has(id) && explicit.some((study) => { const other = catalogById.get(id); return other && conflicts(study, other); }));
+    const combined = [...new Map([...photoLines, ...explicit.map(toCandidate)].map((line) => [line.id, line])).values()];
+    const catalogOverlap = combined.some((a) => combined.some((b) => {
+      const aa = catalogById.get(a.id), bb = catalogById.get(b.id);
+      return aa && bb && !(ids.has(a.id) && ids.has(b.id)) && !(photoIds.has(a.id) && photoIds.has(b.id)) && conflicts(aa, bb);
+    }));
+    if (explicit.length > 0 && explicit.some((study) => !photoIds.has(study.id)) && !differs && !catalogOverlap) {
+      captionQuote = { lines: combined, totalBs: Math.round(combined.reduce((sum, line) => sum + line.priceBs, 0) * 100) / 100, tariff: "PACIENTE" };
+    }
+  }
+
   // Modo sombra del AUTO manuscrito: solo se evalúa y se informa; la decisión de producción no cambia.
   let handwrittenShadow: AnalysisResult["handwrittenShadow"];
   if (args.handwrittenShadow && document?.documentType === "HANDWRITTEN_REQUEST") {
@@ -877,6 +940,7 @@ export function assembleAnalysis(args: {
     })),
     unresolvedDisputes,
     ...(confirmationStudyIds.size > 0 ? { confirmationStudyIds: [...confirmationStudyIds].slice(0, 8) } : {}),
+    ...(captionQuote ? { captionQuote } : {}),
     document,
     matches,
     unmatched: unmatchedMatches.map((match) => match.matchedText),
@@ -977,8 +1041,9 @@ export async function analyzeImage(
   const consensus = signal.photo?.clear ? settleCertaintyDisputes(built) : built;
   // El juez recibe los avisos de los metadatos y los de lo que la señal VIO en la foto (sin repetir).
   const judgeHints = [...new Set([...hints, ...photoConditionHints(signal.photo)])];
+  const captionNames = explicitCaptionStudies(args.caption, catalog).map((study) => study.name);
   const judgement: SimpleJudgement = consensus.hasDisputes
-    ? await deps.judge({ imageBase64, mimeType, gemini, openai, disputes: consensus.disputes, ...(judgeHints.length > 0 ? { hints: judgeHints } : {}) })
+    ? await deps.judge({ imageBase64, mimeType, gemini, openai, disputes: consensus.disputes, ...(judgeHints.length > 0 ? { hints: judgeHints } : {}), ...(captionNames.length > 0 ? { captionNames } : {}) })
     : { resolvedStudies: [], unresolvedDisputes: [] };
 
   // Ensamblado final. Con el AUTO parcial, si hay zonas que no se ven y estudios que dependen de comprobar que no los afectan, se verifica el
