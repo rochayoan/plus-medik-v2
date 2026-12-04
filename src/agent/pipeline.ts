@@ -1,6 +1,6 @@
 import { homeVisitMessage } from "../home-visit.js";
 import { asksPreparation, guidanceFacts, guidanceFor, withPreparationNote } from "./clinical-guidance.js";
-import { isCourtesyOnly } from "./courtesy.js";
+import { isAutoResponder, isCourtesyOnly } from "./courtesy.js";
 import { stripPaymentTalk } from "../payment-talk.js";
 import { plain } from "../text-normalize.js";
 import { describeProviderError } from "../provider-error.js";
@@ -113,8 +113,8 @@ export async function runAgentTurn(deps: AgentDeps, input: AgentTurnInput): Prom
   const done = (decision: Omit<AgentDecision, "usage" | "toolRuns" | "facts" | "violations"> & Partial<Pick<AgentDecision, "toolRuns" | "facts" | "violations">>): AgentDecision =>
     ({ toolRuns: [], facts: [], violations: [], ...decision, usage });
   if (input.utterances.length === 0) return done({ status: "VERIFIED" });
-  // Solo agradecimientos, despedidas o «ya me atendieron»: no se responde (sin llamar al modelo). Un mensaje con algo más sigue el camino de siempre.
-  if (input.utterances.every((utterance) => isCourtesyOnly(utterance.text))) return done({ status: "SILENT", planFallback: "courtesy_only" });
+  // Solo agradecimientos, despedidas, «ya me atendieron» o contestadores automáticos de otras empresas: no se responde (sin llamar al modelo).
+  if (input.utterances.every((utterance) => isCourtesyOnly(utterance.text) || isAutoResponder(utterance.text))) return done({ status: "SILENT", planFallback: "courtesy_only" });
   // Convenio o laboratorio aliado detectado por formato/regla: se registra y el agente calla siempre sin gastar modelo ni cotizar.
   if (input.utterances.some((utterance) => isAlliedLabMessage(utterance.text))) {
     const attempt = capabilities.handoff && deps.handoff && !deps.cancelled?.();

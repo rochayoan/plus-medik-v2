@@ -17,3 +17,12 @@ export function isCourtesyOnly(text: string): boolean {
   if (social?.kind === "COURTESY") return THANKS.test(folded);
   return ALREADY_ATTENDED.test(folded);
 }
+
+// Contestadores automáticos y bots de otras empresas: reconocibles por frases institucionales de bienvenida,
+// respuesta automática o menú interactivo. El agente debe callar para no conversar con otro bot.
+const AUTO_RESPONDER = /\b(?:mensaje automatico|respuesta automatica|contestador automatico|fuera de nuestro horario|en este momento no podemos atender\w*|por el momento no nos encontramos|nuestro horario de atencion es|responderemos a la brevedad|nos comunicaremos (?:contigo|con usted) a la brevedad|nuestros (?:asesores|ejecutivos|agentes) se pondran en contacto|gracias por comunicarte con\b|gracias por escribirnos a\b|gracias por contactar(?:nos| a| con)\b|selecciona una opcion|elige una opcion|marca el numero|digita (?:el|la)|presiona \d)\b/;
+export function isAutoResponder(text: string): boolean {
+  const folded = plain(text.slice(0, 1500));
+  if (!folded) return false;
+  return AUTO_RESPONDER.test(folded);
+}

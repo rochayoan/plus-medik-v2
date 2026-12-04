@@ -31,6 +31,23 @@ export function withoutUnavailableMethod(text: string, catalog: readonly Catalog
   return exists ? undefined : base.join(" ");
 }
 
+// «hemocultivo antibiograma», «urocultivo y atb»: si ningún estudio activo incluye «antibiograma» junto a ese cultivo, se busca el cultivo base.
+const INCLUDED_SERVICE = /\b(?:y|con|\+)?\s*(?:antibiogramas?|atb)\b/g;
+export function withoutIncludedService(text: string, catalog: readonly CatalogStudy[]): string | undefined {
+  const key = normalizeStudyKey(text);
+  if (!/\b(?:antibiogramas?|atb)\b/.test(key)) return undefined;
+  const cleaned = key.replace(INCLUDED_SERVICE, " ").replace(/\s+/g, " ").trim();
+  if (!cleaned || cleaned === key) return undefined;
+  const baseWords = cleaned.split(" ").filter((word) => word !== "" && !CONNECTORS.has(word));
+  if (baseWords.length === 0) return undefined;
+  const hasBoth = catalog.some((study) => {
+    if (!study.active) return false;
+    const words = wordsOf(study);
+    return baseWords.every((word) => words.has(word)) && (words.has("antibiograma") || words.has("atb"));
+  });
+  return hasBoth ? undefined : cleaned;
+}
+
 // Solo un MÉTODO o CLASE sin estudio («es la elisa, no la normal», «Eliza igg y Igm me dice su costo»): no es un pedido; mostrar todo lo que es ELISA no ayuda.
 const METHOD_FILLER = new Set(["es", "por", "metodo", "no", "normal", "solo", "sino", "me", "dice", "su", "costo", "precio", "cuanto", "cuesta", "sale", "vale", "porfa", "porfavor", "favor", "gracias"]);
 export function isOnlyMethod(text: string): boolean {

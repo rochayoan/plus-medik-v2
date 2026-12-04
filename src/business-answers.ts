@@ -20,9 +20,9 @@ export function answerFromBusinessData(question: string, now: Date = new Date(),
   // «¿Hay que sacar cita?»: el horario general confirmado dice si hace falta; solo se contesta desde aquí si esa sección menciona la cita.
   const appointmentsCovered = /cita/i.test(byId.get("HORARIOS")?.text ?? "");
   const isAppointments = (topic: (typeof topics)[number]) => topic.kind === "POLICY" && topic.topic === "APPOINTMENTS";
-  const wantsHours = topics.some((topic) => (topic.kind === "HOURS" && topic.service === "OFFICE") || (isAppointments(topic) && appointmentsCovered));
+  const wantsHours = topics.some((topic) => (topic.kind === "HOURS" && (topic.service === "OFFICE" || topic.service === "SAMPLE_COLLECTION")) || (isAppointments(topic) && appointmentsCovered));
   // Cualquier otro tema pedido en el mismo mensaje (pagos, políticas, preparación…) sigue por el conocimiento aprobado.
-  const others = topics.filter((topic) => topic.kind !== "LOCATION" && !(topic.kind === "HOURS" && topic.service === "OFFICE") && !(isAppointments(topic) && appointmentsCovered));
+  const others = topics.filter((topic) => topic.kind !== "LOCATION" && !(topic.kind === "HOURS" && (topic.service === "OFFICE" || topic.service === "SAMPLE_COLLECTION")) && !(isAppointments(topic) && appointmentsCovered));
   if ((!wantsLocation && !wantsHours) || others.length > 0) return undefined;
 
   const wanted = [...(wantsLocation ? LOCATION_SECTIONS : []), ...(wantsHours ? HOURS_SECTIONS : [])];

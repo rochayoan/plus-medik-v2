@@ -316,12 +316,15 @@ const containsPhrase = (tokens: readonly string[], phrase: string, exactOnly = f
 // efecto, no un pedido de estudios. Si además pide estudios para la necesidad («qué examen me hago para la diabetes y cuántas horas de ayuno»), sí es necesidad.
 const OTHER_QUESTION = /\b(antes de\w*|despues de\w*|ayun\w*|afecta\w*|altera\w*|influye\w*|interfiere\w*|puedo (?:tomar|comer|beber|ir|venir|fumar)|se puede (?:tomar|comer|beber)|cuantas horas|preparacion|medicament\w*|pastilla\w*|dosis)\b/;
 const ASKS_FOR_NEED = /\b(?:(?:que|cual\w*) (?:examen\w*|estudio\w*|analisis|prueba\w*|laboratorio\w*)|(?:examen\w*|estudio\w*|analisis|prueba\w*|chequeo\w*|control\w*) (?:para|de|del|por)|que (?:me|le|nos) (?:hago|hacemos|puedo hacer|recomiendan?)|(?:me|le) (?:puedo|debo) hacer|cotiz\w*|precio\w*|cuanto (?:cuesta|cuestan|sale|vale))\b/;
+// Estudios de imagen / gabinete (no son análisis de sangre del laboratorio): «¿hacen ecografía de próstata?» no debe cotizar un PSA.
+const IMAGING_EXCLUSION = /\b(?:ecografia\w*|eco\b|ultrasonido\w*|radiografia\w*|rayos x|placa\w*|tomografia\w*|resonancia\w*|mamografia\w*|electrocardiograma\w*|ecg|endoscopia\w*|colonoscopia\w*)\b/;
 
 // La necesidad que nombra un texto, o undefined. Una frase muy larga no es un pedido de estudios (se mira solo el comienzo).
 export function needOf(text: string): StudyNeed | undefined {
   const tokens = tokensOf(text);
   if (tokens.length === 0 || tokens.length > 25) return undefined;
   const key = tokens.join(" ");
+  if (IMAGING_EXCLUSION.test(key)) return undefined;
   if (OTHER_QUESTION.test(key) && !ASKS_FOR_NEED.test(key)) return undefined;
   // La frase más larga gana: «chequeo de próstata» es próstata, no «chequeo general». Coincidencia exacta siempre gana sobre errata.
   let best: { need: StudyNeed; words: number; exact: boolean } | undefined;

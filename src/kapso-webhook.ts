@@ -3,7 +3,7 @@ import { classifyKapsoEvent, eventsOf, type AttentionRepository, type Classified
 import type { ConversationRecorder } from "./conversation-state-store.js";
 import type { MessageHistory } from "./message-history.js";
 import { extractIncomingTurns, hasProcessableTurns, processTurns } from "./turns.js";
-import { extractIncomingImages, handleImageMessage, isAllowedPhone, maskPhone, verifyWebhookSignature, type QuoteDeps } from "./whatsapp-quote.js";
+import { extractIncomingImages, handleImageMessage, isAllowedPhone, isSilencedPhone, maskPhone, verifyWebhookSignature, type QuoteDeps } from "./whatsapp-quote.js";
 
 // POST /api/kapso/webhook (lógica, sin acoplarse a Vercel): verifica la firma, clasifica los eventos de Kapso y
 //   · mensajes SALIENTES confirmados desde WhatsApp Business (origin "business_app") -> pausa persistente de la IA para ese contacto;
@@ -20,6 +20,7 @@ import { extractIncomingImages, handleImageMessage, isAllowedPhone, maskPhone, v
 export interface KapsoWebhookDeps {
   secret: string | undefined;
   allowedPhones: string | undefined;
+  silencedPhones?: string | undefined;
   quote: QuoteDeps;
   // Piloto original para TURNOS + texto. Los contactos adicionales se autorizan
   // por separado; todos los demás conservan la ruta de imágenes.
@@ -83,7 +84,7 @@ export async function handleKapsoWebhook(request: Request, deps: KapsoWebhookDep
         deps.log("human_event_ignored", { reason: "other_phone_number" });
         continue;
       }
-      if (event.contactPhone && !isAllowedPhone(event.contactPhone, deps.allowedPhones)) {
+      if (event.contactPhone && (!isAllowedPhone(event.contactPhone, deps.allowedPhones) || isSilencedPhone(event.contactPhone, deps.silencedPhones))) {
         deps.log("human_event_ignored", { reason: "phone_not_allowed" });
         continue;
       }
@@ -93,11 +94,13 @@ export async function handleKapsoWebhook(request: Request, deps: KapsoWebhookDep
   // Un evento humano que no se pudo registrar se reintenta: se responde 503 y NO se arranca ningún procesamiento de este envío (el reintento lo hará).
   if (humanFailed) return text(503, "retry");
 
+  const inScope = (phone: string) => isAllowedPhone(phone, deps.allowedPhones) && !isSilencedPhone(phone, deps.silencedPhones);
+
   // Modo turnos (deps.quote.turns, apagado por defecto): imágenes y, si hay manejador, texto u otros mensajes se procesan como turnos del contacto (ver turns.ts).
   // La política de ACK no cambia: 200 de inmediato y el trabajo en segundo plano.
   if (deps.quote.turns) {
     const turns = extractIncomingTurns(payload, request.headers.get("x-webhook-batch"), { eventName: eventName, nowSeconds: Date.now() / 1000, audio: Boolean(deps.quote.turns.audio && deps.quote.turns.handlers?.text) })
-      .filter((turn) => isAllowedPhone(turn.from, deps.allowedPhones));
+      .filter((turn) => inScope(turn.from));
     if (!deps.textPilotPhone) {
       if (!hasProcessableTurns(turns, deps.quote)) return text(200, "ignored");
       deps.schedule(processTurns(turns, deps.quote));
@@ -111,7 +114,7 @@ export async function handleKapsoWebhook(request: Request, deps: KapsoWebhookDep
     // cada subconjunto mantiene su ruta. No duplicar imágenes del piloto.
     const pilotTurns = turns.filter((turn) => isAllowedPhone(turn.from, pilotScope));
     const otherImages = extractIncomingImages(payload, request.headers.get("x-webhook-batch"))
-      .filter((image) => isAllowedPhone(image.from, deps.allowedPhones) && !isAllowedPhone(image.from, pilotScope));
+      .filter((image) => inScope(image.from) && !isAllowedPhone(image.from, pilotScope));
     const hasPilot = hasProcessableTurns(pilotTurns, deps.quote);
     if (!hasPilot && otherImages.length === 0) return text(200, "ignored");
     if (hasPilot) deps.schedule(processTurns(pilotTurns, deps.quote));
@@ -122,7 +125,7 @@ export async function handleKapsoWebhook(request: Request, deps: KapsoWebhookDep
     return text(200, "ok");
   }
 
-  const images = extractIncomingImages(payload, request.headers.get("x-webhook-batch")).filter((image) => isAllowedPhone(image.from, deps.allowedPhones));
+  const images = extractIncomingImages(payload, request.headers.get("x-webhook-batch")).filter((image) => inScope(image.from));
   if (images.length === 0) return text(200, "ignored");
   // Se responde 200 de inmediato (así Kapso no reintenta) y el trabajo sigue en segundo plano.
   deps.schedule(Promise.all(images.map((image) => handleImageMessage(image, deps.quote))));
