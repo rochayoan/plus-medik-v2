@@ -45,6 +45,12 @@ export interface IncomingImage {
   from: string;
   mediaUrl?: string;
   mediaId?: string;
+  // Solo en memoria; no registrar el pie de foto en logs.
+  caption?: string;
+}
+
+export function imageCaptionOf(value: unknown): string | undefined {
+  return typeof value === "string" ? value.trim().slice(0, 1024) || undefined : undefined;
 }
 
 // Solo mensajes ENTRANTES de tipo imagen. Cualquier otra cosa (texto, audio, reacciones, mensajes salientes propios) se ignora.
@@ -65,7 +71,8 @@ export function extractIncomingImages(payload: Record<string, any>, batchHeader?
     const mediaUrl = candidates.find((c): c is string => typeof c === "string" && c.trim() !== "")?.trim();
     const mediaId = typeof message.image?.id === "string" ? message.image.id : undefined;
     if (!mediaUrl && !mediaId) continue;
-    out.push({ messageId, from, mediaUrl, mediaId });
+    const caption = imageCaptionOf(message.image?.caption);
+    out.push({ messageId, from, mediaUrl, mediaId, ...(caption ? { caption } : {}) });
   }
   return out;
 }
@@ -142,7 +149,7 @@ export const NOT_RECIPE_MESSAGE = "🩺 *PlusMedik*\n\nLa imagen no parece ser u
 export interface QuoteDeps {
   downloadImage(image: IncomingImage): Promise<{ bytes: Uint8Array; contentType?: string }>;
   loadCatalog(): Promise<CatalogStudy[]>;
-  analyze(args: { imageBase64: string; mimeType: string; catalog: CatalogStudy[] }): Promise<AnalysisResult>;
+  analyze(args: { imageBase64: string; mimeType: string; catalog: CatalogStudy[]; caption?: string }): Promise<AnalysisResult>;
   // Opt-in: solo apéndice de preparación APROBADA, con rastro antes de envío. No altera el matching ni la cotización.
   quotePreparations?: (quote: string, studyIds: readonly string[], catalog: readonly CatalogStudy[], ctx: TurnContext) => Promise<string>;
   sendText(to: string, body: string): Promise<void | { providerMessageId?: string }>;
@@ -263,7 +270,7 @@ export function imageProducer(image: IncomingImage, deps: QuoteDeps): TurnProduc
         phase = "AI_ANALYSIS";
         const analysis = await withAiCallObserver(
           (event) => aiCalls.push(event),
-          () => deps.analyze({ imageBase64: Buffer.from(bytes).toString("base64"), mimeType, catalog })
+          () => deps.analyze({ imageBase64: Buffer.from(bytes).toString("base64"), mimeType, catalog, ...(image.caption ? { caption: image.caption } : {}) })
         );
         phase = "OTHER";
         // Diagnóstico opt-in, solo para números de prueba. Usa HMAC con secreto
@@ -326,13 +333,21 @@ export function imageProducer(image: IncomingImage, deps: QuoteDeps): TurnProduc
           const looksLikeRequest = docType === "TEXT_EXPLICIT_REQUEST" || docType === "MARK_DEPENDENT_FORM" || docType === "HANDWRITTEN_REQUEST";
           // Una receta sin ningún estudio seguro pero con estudios POSIBLES del catálogo: se le ofrecen con su precio para que elija, en vez de «no pude identificar».
           const possible = looksLikeRequest && !analysis.reasons.includes("not_a_request") ? possibleStudiesFromAnalysis(analysis, catalog) : [];
-          const options = formatDoubtfulOptions(possible, false, catalog);
-          reply = options ?? (analysis.reasons.includes("not_a_request")
+          // El bloqueo por cero estudios confirmados sigue impidiendo AUTO, pero no una pregunta de confirmación.
+          const canClarify = looksLikeRequest && !analysis.reasons.includes("not_a_request") &&
+            !analysis.reasons.includes("handwritten_out_of_scope") && !analysis.reasons.includes("document_type_uncertain") &&
+            (analysis.internal?.recipeStops ?? []).every((stop) => stop === "no_requested_studies");
+          const ids = new Set(canClarify ? analysis.confirmationStudyIds ?? [] : []);
+          const confirmation = catalog.filter((study) => study.active && ids.has(study.id));
+          const options = formatDoubtfulOptions(possible.length > 0 ? possible : confirmation, false, catalog);
+          const clarification = canClarify && (analysis.unresolvedDisputes?.length > 0 || ids.size > 0)
+            ? "🩺 *PlusMedik*\n\nHay estudios de tu solicitud que necesito confirmar. ¿Me indicas sus nombres completos para cotizarlos, por favor?" : undefined;
+          reply = options ?? clarification ?? (analysis.reasons.includes("not_a_request")
             ? NOT_RECIPE_MESSAGE
             : analysis.reasons.some((reason) => reason.startsWith("catalog_") || reason.startsWith("semantic_") || reason === "package_alternative_unresolved")
               ? STUDIES_UNRESOLVED_MESSAGE
               : instant ? NO_QUOTE_MESSAGE_INSTANT : NO_QUOTE_MESSAGE);
-          if (options) deps.log("quote_possible_studies", { messageId: image.messageId, count: Math.min(possible.length, DOUBTFUL_LIMIT), withoutQuote: true });
+          if (options) deps.log("quote_possible_studies", { messageId: image.messageId, count: Math.min(possible.length || confirmation.length, DOUBTFUL_LIMIT), withoutQuote: true });
           result = "no_quote";
           quiet = analysis.reasons.includes("not_a_request") || !looksLikeRequest;
         }
