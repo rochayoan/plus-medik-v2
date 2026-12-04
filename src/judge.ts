@@ -50,7 +50,7 @@ Reglas estrictas:
   - confirmed: se ve claramente en la imagen que ese estudio fue solicitado, tal como está descrito en la disputa.
   - rejected: se ve claramente que ese estudio NO fue solicitado (por ejemplo, el texto visible es otro).
   - unresolved: si no es claro visualmente, o la imagen no permite demostrarlo.
-- En "reason" explica brevemente qué se ve en la imagen.
+- Evalúa la legibilidad de CADA estudio y su marca, no la de toda la foto. Un doblez, sello, sombra o desenfoque en otra zona no vuelve dudoso un texto que se lee completo.\n- Si los lectores separaron una enumeración de maneras distintas, inspecciona todos los fragmentos visibles y sus renglones contiguos. Confirma cada elemento explícito que corresponda a una disputa, sin exigir que la segmentación de las dos lecturas sea idéntica. No traslades un calificador a otro elemento si no es inequívoco.\n- En "reason" explica brevemente qué se ve en la imagen y, si no resuelves, qué letra, marca, variante o relación concreta falta comprobar.
 - "reader": en las disputas con reason "same_row_different_text" los dos lectores leyeron la MISMA línea pero la transcribieron
   distinto. Si el estudio fue solicitado, responde confirmed y en "reader" indica cuál transcripción coincide EXACTAMENTE con lo
   que se ve ("readerA" o "readerB"). Si ninguna coincide exactamente, o no se puede distinguir, responde unresolved. No escribas
@@ -67,6 +67,8 @@ export async function judgeDisputesWithOpenAI(args: {
   apiKey?: string;
   // Avisos generales de la foto (girada, en espejo, poca resolución) leídos de sus metadatos: photo-quality.ts. Sin avisos, el prompt es el de siempre.
   hints?: readonly string[];
+  // Nombres del catálogo identificados en el texto del paciente, nunca transcripción visual.
+  captionNames?: readonly string[];
 }): Promise<SimpleJudgement> {
   const { imageBase64, mimeType, gemini, openai, disputes } = args;
   if (disputes.length === 0) return { resolvedStudies: [], unresolvedDisputes: [] };
@@ -77,7 +79,8 @@ export async function judgeDisputesWithOpenAI(args: {
 
   const client = new OpenAI({ apiKey });
   const { $schema: _ignored, ...schema } = z.toJSONSchema(decisionsSchema);
-  const promptText = `${judgeInstructions}${hintsBlock(args.hints ?? [])}\nLectura readerA (Gemini):\n${JSON.stringify(gemini)}\n\n` +
+  const captionContext = args.captionNames?.length ? `\nEl paciente escribió una lista que el catálogo identifica así: ${JSON.stringify(args.captionNames)}. Úsala únicamente para localizar y revisar fragmentos de la imagen. No la trates como texto visible ni confirmes una letra tapada porque aparece en esa lista. La cotización del mensaje escrito se decide por separado.\n` : "";
+  const promptText = `${judgeInstructions}${hintsBlock(args.hints ?? [])}${captionContext}\nLectura readerA (Gemini):\n${JSON.stringify(gemini)}\n\n` +
     `Lectura readerB (OpenAI):\n${JSON.stringify(openai)}\n\nDisputas a resolver:\n${JSON.stringify(disputes)}`;
   const params = {
     model,
@@ -132,9 +135,11 @@ export function applyJudgeDecisions(disputes: SimpleDispute[], rawDecisions: unk
     const forDispute = rawDecisions.filter(
       (candidate) => typeof candidate === "object" && candidate !== null && (candidate as { key?: unknown }).key === dispute.key
     );
-    const decision = forDispute
-      .map((candidate) => decisionSchema.safeParse(candidate))
-      .find((parsed) => parsed.success)?.data;
+    const parsed = forDispute.map((candidate) => decisionSchema.safeParse(candidate));
+    const valid = parsed.flatMap((item) => item.success ? [item.data] : []);
+    // Una respuesta duplicada y contradictoria no se resuelve tomando arbitrariamente la primera.
+    const contradictory = new Set(valid.map((item) => `${item.verdict}:${item.reader}`)).size > 1;
+    const decision = contradictory ? undefined : valid[0];
     // En una transcripción parcial, el estudio que se confirma es la lectura más completa (nunca la truncada). En la misma fila con distinta
     // transcripción, la que el juez dice que se ve (una de las dos: nunca otra).
     const sameRow = dispute.reason === "same_row_different_text";
