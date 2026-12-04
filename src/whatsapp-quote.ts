@@ -5,7 +5,7 @@ import { withAiCallObserver, type AiCallEvent } from "./cache.js";
 import { buildVisionDiagnostic, visionDiagnosticKeyFor } from "./vision-diagnostics.js";
 import type { MessageHistory } from "./message-history.js";
 import { runGuardedTurn, type Produced, type TurnContext, type TurnProducer, type TurnsConfig } from "./guarded-turn.js";
-import type { PublicQuote } from "./partial-auto.js";
+import { buildPublicQuote, type PublicQuote } from "./partial-auto.js";
 import { summarizeAiFailures } from "./provider-error.js";
 import { DOUBTFUL_LIMIT, formatDoctorConfirms, formatDoubtfulOptions, possibleStudiesFromAnalysis, unlistedStudiesFromAnalysis } from "./quote-options.js";
 import type { CatalogStudy } from "./types.js";
@@ -290,21 +290,23 @@ export function imageProducer(image: IncomingImage, deps: QuoteDeps): TurnProduc
         evidenceAttempted = true;
         await ctx.persist("evidence", (audit, runId, lease) => audit.recordEvidence(runId, { analysis, aiCalls, catalog: catalogFingerprint(catalog) }, lease));
         // Memoria en sombra (memoria del agente): la receta leída, solo con ids de estudios y cuántos puntos quedaron pendientes (nunca precios ni texto). Mejor esfuerzo: no espera ni lanza.
-        const readIds = (analysis.internal?.quoted.lines ?? analysis.quote?.lines ?? []).map((line) => line.id);
+        const effectiveLines = analysis.captionQuote?.lines ?? analysis.internal?.quoted.lines ?? analysis.quote?.lines ?? [];
+        const effectiveQuote = analysis.captionQuote ? buildPublicQuote(effectiveLines) : analysis.publicQuote;
+        const readIds = effectiveLines.map((line) => line.id);
         deps.turns?.convState?.artifact({ from: image.from, key: image.messageId, kind: "RECIPE", studyIds: readIds, unrecognized: analysis.internal?.pending.length ?? 0 });
-        if (analysis.publicQuote && analysis.outcome !== "HUMAN_REVIEW") {
+        if (effectiveQuote && (analysis.captionQuote || analysis.outcome !== "HUMAN_REVIEW")) {
           // Tiempo de entrega de cada estudio mostrado, junto a su precio (del catálogo, por el id de la línea cotizada).
           const turnaroundById = new Map(catalog.map((study) => [study.id, study.turnaroundText ?? null]));
-          const idByLine = new Map((analysis.internal?.quoted.lines ?? analysis.quote?.lines ?? []).map((line) => [`${line.name}|${line.priceBs}`, line.id]));
-          const shown = { ...analysis.publicQuote, studies: analysis.publicQuote.studies.map((study) => {
+          const idByLine = new Map(effectiveLines.map((line) => [`${line.name}|${line.priceBs}`, line.id]));
+          const shown = { ...effectiveQuote, studies: effectiveQuote.studies.map((study) => {
             const id = idByLine.get(`${study.name}|${study.priceBs}`);
             return id && turnaroundById.has(id) ? { ...study, turnaroundText: turnaroundById.get(id) } : study;
           }) };
-          reply = formatQuoteMessage(shown, { partial: analysis.outcome === "AUTO_PARTIAL", instant });
+          reply = formatQuoteMessage(shown, { partial: analysis.outcome === "AUTO_PARTIAL" || Boolean(analysis.captionQuote), instant, ...(analysis.captionQuote ? { title: "Cotización de tu solicitud" } : {}) });
           if (deps.quotePreparations) {
             // Solo los estudios realmente MOSTRADOS al paciente (AUTO parcial puede excluir otros).
-            const visible = new Set(analysis.publicQuote.studies.map((item) => `${item.name}|${item.priceBs}`));
-            const ids = [...new Set((analysis.internal?.quoted.lines ?? analysis.quote?.lines ?? [])
+            const visible = new Set(effectiveQuote.studies.map((item) => `${item.name}|${item.priceBs}`));
+            const ids = [...new Set(effectiveLines
               .filter((item) => visible.has(`${item.name}|${item.priceBs}`))
               .map((item) => item.id))];
             try {
@@ -314,7 +316,8 @@ export function imageProducer(image: IncomingImage, deps: QuoteDeps): TurnProduc
             }
           }
           // Lo que la receta pide y no se pudo confirmar, pero el catálogo tiene: debajo, con su precio y fuera del total, para que el paciente confirme (no se rechaza en silencio).
-          const possible = possibleStudiesFromAnalysis(analysis, catalog);
+          const confirmationIds = new Set(analysis.confirmationStudyIds ?? []);
+          const possible = [...new Map([...possibleStudiesFromAnalysis(analysis, catalog), ...catalog.filter((study) => study.active && confirmationIds.has(study.id))].filter((study) => !readIds.includes(study.id)).map((study) => [study.id, study])).values()];
           const options = formatDoubtfulOptions(possible, true, catalog);
           if (options) {
             reply = `${reply}\n\n${options}`;
@@ -323,7 +326,7 @@ export function imageProducer(image: IncomingImage, deps: QuoteDeps): TurnProduc
           // Lo que se leyó con claridad y el catálogo no tiene se nombra: lo confirma la doctora (antes desaparecía de la respuesta).
           const unlisted = formatDoctorConfirms(unlistedStudiesFromAnalysis(analysis));
           if (unlisted) reply = `${reply}\n\n${unlisted}`;
-          else if (!options && analysis.outcome === "AUTO_PARTIAL") reply = `${reply}\n\n${MISSING_STUDY_PROMPT}`;
+          else if (!options && (analysis.outcome === "AUTO_PARTIAL" || analysis.captionQuote)) reply = `${reply}\n\n${MISSING_STUDY_PROMPT}`;
           result = "quoted";
           deps.turns?.convState?.artifact({ from: image.from, key: image.messageId, kind: "QUOTE", studyIds: readIds });
         } else {
