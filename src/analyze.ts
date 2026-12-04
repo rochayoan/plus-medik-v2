@@ -192,7 +192,7 @@ export interface AnalysisResult {
   // Solo para solicitar confirmación: nunca interviene en el consenso ni en el AUTO.
   confirmationStudyIds?: string[];
   // Cotización de una lista escrita por el paciente (fuente distinta de la evidencia visual).
-  captionQuote?: AnalysisQuote;
+  captionQuote?: AnalysisQuote & { captionStudyIds: string[] };
   matches: StudyMatch[];
   // Resumen de lo que no se pudo resolver; el detalle completo está en matches.
   unmatched: string[];
@@ -889,7 +889,7 @@ export function assembleAnalysis(args: {
   // La lista escrita puede cotizarse aunque la foto no se pueda leer entera. Se conserva la auditoría visual original.
   // Una discrepancia de identidad, un rechazo explícito, otro estudio de la misma familia o un paquete que solape
   // exige aclaración: nunca se usa el pie para anular lo que dice la receta.
-  let captionQuote: AnalysisQuote | undefined;
+  let captionQuote: AnalysisResult["captionQuote"];
   if (args.partialAuto && document?.agreement !== false && document &&
       (document.documentType === "TEXT_EXPLICIT_REQUEST" || document.documentType === "MARK_DEPENDENT_FORM" ||
        (document.documentType === "HANDWRITTEN_REQUEST" && args.handwrittenAllowed)) &&
@@ -916,7 +916,7 @@ export function assembleAnalysis(args: {
       return aa && bb && !(ids.has(a.id) && ids.has(b.id)) && !(photoIds.has(a.id) && photoIds.has(b.id)) && conflicts(aa, bb);
     }));
     if (explicit.length > 0 && explicit.some((study) => !photoIds.has(study.id)) && !differs && !catalogOverlap) {
-      captionQuote = { lines: combined, totalBs: Math.round(combined.reduce((sum, line) => sum + line.priceBs, 0) * 100) / 100, tariff: "PACIENTE" };
+      captionQuote = { lines: combined, totalBs: Math.round(combined.reduce((sum, line) => sum + line.priceBs, 0) * 100) / 100, tariff: "PACIENTE", captionStudyIds: [...ids] };
     }
   }
 
