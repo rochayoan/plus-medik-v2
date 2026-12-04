@@ -204,7 +204,6 @@ Reglas estrictas:
 - Solo lo visible cuenta: no agregues un estudio porque "normalmente se pide junto con" otro.
 - Si una variante, letra o número del estudio no está clara (por ejemplo T3 vs T4,
   IgG vs IgM, B12 vs B1), no la adivines: ponla en uncertainStudies con lo que sí se ve.
-- Evalúa cada estudio de forma independiente: no omitas una fila legible porque otra parte esté borrosa, tapada, doblada o cortada. Recorre también los campos de texto libre, márgenes escritos y continuaciones en renglones consecutivos. Si la continuación de una enumeración se ve y pertenece claramente al mismo grupo, conserva todos sus elementos y la relación visible; no completes lo oculto.
 - Si no estás seguro de si un estudio fue solicitado, ponlo en uncertainStudies.
 Usa "notes" para cualquier observación relevante (imagen cortada, ilegible, etc.).
 `;

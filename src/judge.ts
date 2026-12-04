@@ -50,7 +50,7 @@ Reglas estrictas:
   - confirmed: se ve claramente en la imagen que ese estudio fue solicitado, tal como está descrito en la disputa.
   - rejected: se ve claramente que ese estudio NO fue solicitado (por ejemplo, el texto visible es otro).
   - unresolved: si no es claro visualmente, o la imagen no permite demostrarlo.
-- Evalúa la legibilidad de CADA estudio y su marca, no la de toda la foto. Un doblez, sello, sombra o desenfoque en otra zona no vuelve dudoso un texto que se lee completo.\n- Si los lectores separaron una enumeración de maneras distintas, inspecciona todos los fragmentos visibles y sus renglones contiguos. Confirma cada elemento explícito que corresponda a una disputa, sin exigir que la segmentación de las dos lecturas sea idéntica. No traslades un calificador a otro elemento si no es inequívoco.\n- En "reason" explica brevemente qué se ve en la imagen y, si no resuelves, qué letra, marca, variante o relación concreta falta comprobar.
+- En "reason" explica brevemente qué se ve en la imagen.
 - "reader": en las disputas con reason "same_row_different_text" los dos lectores leyeron la MISMA línea pero la transcribieron
   distinto. Si el estudio fue solicitado, responde confirmed y en "reader" indica cuál transcripción coincide EXACTAMENTE con lo
   que se ve ("readerA" o "readerB"). Si ninguna coincide exactamente, o no se puede distinguir, responde unresolved. No escribas
