@@ -1,5 +1,6 @@
 import { fold, plain } from "./text-normalize.js";
 import { mentionsQuoting } from "./typo.js";
+import { STUDY_NEEDS } from "./study-needs.js";
 
 // Recibos, accesos e interpretación de resultados corresponden al personal.
 // La decisión se toma ANTES de cualquier modelo. Los pedidos de cotización,
@@ -184,12 +185,50 @@ const wholeNameTokens = (text: string): number => {
 // (29-nov) El carnet de identidad junto al nombre («JUANA GARCIA 9988920sc», «Juana García CI 9988920 SC») es parte del dato, no impide reconocer el nombre. Se quita para contar las palabras del nombre.
 const CARNET = /\b(?:c\.?\s?i\.?|ci|carnet|cedula)?\s*(?:n(?:ro|°|º)?\.?\s*)?\d{5,10}(?:\s?-?\s?\d[a-z])?(?:\s?(?:sc|lp|cb|or|pt|tj|ch|bn|pd|be|pa))?\b/gi;
 const withoutCarnet = (text: string): string => text.replace(CARNET, " ").replace(/\s+/g, " ").trim();
-export function patientDataIn(texts: readonly string[], hasImage: boolean): PatientData {
+// (04-dic) El nombre en la misma pregunta: «¿Ya salieron los resultados de Jeremías Gonzales?» (caso real; se le volvían a pedir los datos). Va tras «resultado/estudio/examen/análisis/informe de|del»,
+// con o sin parentesco antes («de mi esposa Ana Rojas»). Un estudio no es un nombre («resultados de colesterol y triglicéridos»): cuenta solo con 2 o más palabras de nombre y al menos una que NO esté en
+// los nombres ni alias del catálogo. Sin las palabras del catálogo esta regla no se usa (queda como antes).
+const RESULT_OF = /\b(?:resultado|estudio|examen|analisis|informe)\w*\s+de(?:l| la| los| las)?\s+([^\n,.;:!?¿¡()]+)/g;
+const RELATION = new Set(["mi", "mis", "su", "sus", "esposo", "esposa", "hijo", "hija", "hijito", "hijita", "mama", "mami", "madre", "papa", "papi", "padre", "hermano", "hermana", "abuelo", "abuela", "abuelita", "abuelito", "nieto", "nieta", "tio", "tia", "sobrino", "sobrina", "primo", "prima", "bebe", "nene", "nena", "suegro", "suegra", "cunado", "cunada", "novio", "novia", "pareja", "amigo", "amiga", "esposito"]);
+const nameAfterResult = (span: string, studyWords: ReadonlySet<string>): number => {
+  const tokens = plain(span).split(" ").filter(Boolean);
+  while (tokens.length > 0 && (TITLES.has(tokens[0]!) || RELATION.has(tokens[0]!))) tokens.shift();
+  const name: string[] = [];
+  for (const token of tokens.slice(0, 6)) {
+    if (!/^[a-zñ]+$/.test(token) || (NOT_NAME.test(token) && !PARTICLES.has(token)) || RELATION.has(token)) break;
+    if (!PARTICLES.has(token)) name.push(token);
+  }
+  return name.length >= 2 && name.some((token) => !isStudyWord(token, studyWords)) ? name.length : 0;
+};
+// ¿Puede traer un nombre tras «resultado de…»? (2 o más palabras que no son de la lista fija). Solo entonces se cargan las palabras del catálogo: un lote de resultados común no toca el catálogo.
+const NO_WORDS: ReadonlySet<string> = new Set();
+export const mayNameAfterResult = (text: string): boolean => [...plain(text.slice(0, 1000)).matchAll(RESULT_OF)].some((match) => nameAfterResult(match[1]!, NO_WORDS) > 0);
+// Una palabra es «de estudio» si está en el catálogo o comparte raíz (5 letras) con una de él: «prostático» ~ «prostática», «triglicéridos» ~ «triglicérido».
+const isStudyWord = (token: string, studyWords: ReadonlySet<string>): boolean => studyWords.has(token) || (token.length >= 5 && studyWords.has(`~${token.slice(0, 5)}`));
+// Palabras de los nombres y alias del catálogo (para no confundir un estudio con un nombre), con sus raíces («~xxxxx»). Se calcula una vez por catálogo.
+const studyWordsCache = new WeakMap<object, ReadonlySet<string>>();
+export function studyWordsOf(catalog: ReadonlyArray<{ readonly normalizedName?: string; readonly name: string; readonly normalizedAliases?: readonly string[] }>): ReadonlySet<string> {
+  const cached = studyWordsCache.get(catalog);
+  if (cached) return cached;
+  const words = new Set<string>();
+  // Además del catálogo, las palabras de las necesidades de salud: «antígeno prostático» es PSA aunque el catálogo no diga «prostático».
+  const texts = [...catalog.flatMap((study) => [study.normalizedName ?? study.name, ...(study.normalizedAliases ?? [])]), ...STUDY_NEEDS.flatMap((need) => need.triggers)];
+  for (const text of texts) for (const word of plain(text).split(" ")) {
+    if (!word) continue;
+    words.add(word);
+    if (word.length >= 5) words.add(`~${word.slice(0, 5)}`);
+  }
+  studyWordsCache.set(catalog, words);
+  return words;
+}
+
+export function patientDataIn(texts: readonly string[], hasImage: boolean, studyWords?: ReadonlySet<string>): PatientData {
   if (hasImage) return "COMPLETE";
   let best = 0;
   for (const text of texts) {
     const folded = fold(text.slice(0, 1000));
     if (ORDER.test(folded)) return "COMPLETE";
+    if (studyWords) for (const match of plain(text.slice(0, 1000)).matchAll(RESULT_OF)) best = Math.max(best, nameAfterResult(match[1]!, studyWords));
     best = Math.max(best, wholeNameTokens(text));
     // Cada renglón por separado y sin el carnet: «te paso los datos del paciente para los resultados» + «JUANA GARCIA 9988920sc» en el renglón siguiente (caso real 29-nov).
     for (const line of text.slice(0, 1000).split(/\r?\n/)) best = Math.max(best, wholeNameTokens(withoutCarnet(line)));
