@@ -6,7 +6,7 @@ import { plain as plainText } from "./text-normalize.js";
 import { HUMAN_REQUEST_MESSAGE, HUMAN_REQUEST_SIGNATURE, isHumanRequest } from "./human-request.js";
 import { isCorrectionFollowUp, isResultCorrection, RESULT_CORRECTION_MESSAGE, RESULT_CORRECTION_SIGNATURE } from "./result-correction.js";
 import { HOME_VISIT_SIGNATURE, HOME_VISIT_THANKS, looksLikeHomeVisitData } from "./home-visit.js";
-import { asksOtherPersonPickup, decideResultsAction, isCourtesy, looksLikeIdentification, patientDataIn, RESULTS_NAME_ASK, RESULTS_SIGNATURES, resultsReplyBody, routeResultsMessage, type ResultsAction } from "./results-silence.js";
+import { asksOtherPersonPickup, decideResultsAction, isCourtesy, looksLikeIdentification, mayNameAfterResult, patientDataIn, RESULTS_NAME_ASK, RESULTS_SIGNATURES, resultsReplyBody, routeResultsMessage, studyWordsOf, type ResultsAction } from "./results-silence.js";
 import { audioFailureProducer, resolveAudioTurns } from "./audio-turns.js";
 import type { AudioFailureCode } from "./audio/types.js";
 import { engineCanDecide, engineReply, instantPhotoReply, photoOutcomeOf, shadowAfter, shadowBefore } from "./batch-engine.js";
@@ -480,7 +480,9 @@ export async function processTurns(input: IncomingTurn[], deps: QuoteDeps): Prom
     const stage = resultsStage ? await resultsStage({ from, messageId: turns[indices[0]!]!.messageId, excludeIds: indices.map((index) => turns[index]!.messageId) }).catch(() => undefined) : undefined;
     // Un lote que es SOLO un número del menú («3»): mientras se esperan los datos se ofrece cambiar a esa opción (revisión del 23-nov).
     const menuNumber = indices.length === 1 && texts.length === 1 ? menuNumberOf(texts[0]!) : undefined;
-    const action = decideResultsAction({ stage, query, data: patientDataIn(texts, hasImage), courtesy: !hasImage && texts.length > 0 && texts.every(isCourtesy), pickup: texts.some(asksOtherPersonPickup), ...(menuNumber !== undefined ? { menuNumber } : {}) });
+    // El nombre en la misma pregunta («resultados de Jeremías Gonzales», 04-dic) se distingue de un estudio con las palabras del catálogo; si el catálogo no carga, se piden los datos como antes.
+    const studyWords = query && !hasImage && texts.some(mayNameAfterResult) ? await Promise.resolve().then(() => deps.loadCatalog()).then(studyWordsOf, () => undefined) : undefined;
+    const action = decideResultsAction({ stage, query, data: patientDataIn(texts, hasImage, studyWords), courtesy: !hasImage && texts.length > 0 && texts.every(isCourtesy), pickup: texts.some(asksOtherPersonPickup), ...(menuNumber !== undefined ? { menuNumber } : {}) });
     if (!action) continue;
     deps.log("results_path", { action, stage: stage ?? "NONE" });
     if (action === "SILENT") {
