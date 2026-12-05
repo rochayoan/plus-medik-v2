@@ -160,3 +160,18 @@ describe("instrucciones: criterio general, no una lista de frases", () => {
     expect(PLAN_INSTRUCTIONS).toContain("no vuelvas a llamar a quote_studies por eso");
   });
 });
+
+describe("guarda de repeticiones: la firma de una respuesta del agente depende de su contenido", () => {
+  it("respuestas distintas tienen firmas distintas; la misma respuesta con otro emoji, mayúsculas o signos, la misma firma", async () => {
+    const { answerFingerprint } = await import("../src/agent/pilot.js");
+    const { guardSignature } = await import("../src/guarded-turn.js");
+    const a = answerFingerprint("ANSWER", "Atendemos las 24 horas 😊");
+    const b = answerFingerprint("ANSWER", "Sí, puedes venir mañana sin cita previa.");
+    expect(a).not.toBe(b);
+    expect(answerFingerprint("ANSWER", "¡ATENDEMOS las 24 horas!")).toBe(a);
+    expect(answerFingerprint("QUOTE", "Atendemos las 24 horas")).not.toBe(a);
+    // Formato que acepta la base (^[A-Z0-9_.:-]{1,64}$) y que la guarda no altera.
+    expect(a).toMatch(/^AGENT:ANSWER:[0-9A-F]{12}$/);
+    expect(guardSignature(a)).toBe(a);
+  });
+});

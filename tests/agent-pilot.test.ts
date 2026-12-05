@@ -111,7 +111,7 @@ describe("la decisión", () => {
   it("entrega la respuesta verificada con su resultado, firma y calidad; los registros llevan solo códigos", async () => {
     const { pilot, logs } = make({}, { text: "¡Hola! Cuéntame qué necesitas y te ayudo." });
     const reply = await pilot.produce({ from: PHONE, turns: [turn("wamid.A", "hola, soy Maria Perez 71234567")] });
-    expect(reply).toMatchObject({ body: "¡Hola! Cuéntame qué necesitas y te ayudo.", result: "conversation", processingStatus: "COMPLETED", stale: "NEWER_TURN", signature: "AGENT:ANSWER", quality: "ANSWER", quotedStudyIds: [] });
+    expect(reply).toMatchObject({ body: "¡Hola! Cuéntame qué necesitas y te ayudo.", result: "conversation", processingStatus: "COMPLETED", stale: "NEWER_TURN", signature: expect.stringMatching(/^AGENT:ANSWER:[0-9A-F]{12}$/), quality: "ANSWER", quotedStudyIds: [] });
     expect(reply).not.toHaveProperty("closes");
     expect(reply).not.toHaveProperty("cap");
     expect(pilotLogs(logs)[0]).toMatchObject({ status: "VERIFIED", model: "modelo-x", utterances: 1 });
@@ -121,7 +121,7 @@ describe("la decisión", () => {
   it("una cotización sale como «quoted» con los precios del catálogo agregados por el sistema y los ids de estudios para la memoria", async () => {
     const { pilot, model } = make({}, { calls: [{ tool: "quote_studies", input: { studies: ["hemograma", "glucosa"] } }], text: "¡Claro! Abajo tienes el detalle de tu cotización." });
     const reply = await pilot.produce({ from: PHONE, turns: [turn("w1", "cuanto cuesta un hemograma y una glucosa?")] });
-    expect(reply).toMatchObject({ result: "quoted", quality: "QUOTE", signature: "AGENT:QUOTE" });
+    expect(reply).toMatchObject({ result: "quoted", quality: "QUOTE", signature: expect.stringMatching(/^AGENT:QUOTE:[0-9A-F]{12}$/) });
     expect(reply!.body).toMatch(/HEMOGRAMA COMPLETO[\s\S]*GLUCOSA EN AYUNAS[\s\S]*75[.,]5/);
     expect(reply!.quotedStudyIds.sort()).toEqual(["00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002"]);
     expect(JSON.stringify(model.responds)).not.toMatch(/\b45\b|Bs/);
@@ -249,7 +249,7 @@ describe("la derivación humana al CRM", () => {
     order.push("entregar");
     expect(order).toEqual(["registrar:HUMAN_REQUEST", "entregar"]);
     expect(handoff).toHaveBeenCalledTimes(1);
-    expect(reply).toMatchObject({ body: "Claro, te paso con una persona del laboratorio.", signature: "AGENT:HANDOFF" });
+    expect(reply).toMatchObject({ body: "Claro, te paso con una persona del laboratorio.", signature: expect.stringMatching(/^AGENT:HANDOFF:[0-9A-F]{12}$/) });
     expect(pilotLogs(logs)[0]).toMatchObject({ status: "VERIFIED", handoff: "REGISTERED" });
     expect(model.responds[0]!.capabilities.handoff).toBe(true);
     expect(model.responds[0]!.handoff).toBe(true);
