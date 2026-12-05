@@ -8,6 +8,7 @@ import { BATCH_TEXTS } from "../src/batch-compose.js";
 import { normalizeStudyKey } from "../src/consensus.js";
 import { beginTurn, runGuardedTurn, type TurnOutcome } from "../src/guarded-turn.js";
 import { contactKeyOf, createAttentionRepository } from "../src/human-control.js";
+import { detectTopics } from "../src/knowledge-answers.js";
 import { QUOTE_TEXTS } from "../src/quote-session.js";
 import { resolveQuoteSessionsConfig, sessionImageProducer } from "../src/quote-session-turns.js";
 import { BLOCKED_HANDOFF, createTextHandler, DRAFT_TEXTS } from "../src/text-handler.js";
@@ -489,5 +490,18 @@ describe.skipIf(!bin)("ejecutores del plan de un lote contra PostgreSQL real", (
     const serialized = JSON.stringify(w.logs);
     for (const forbidden of ["hemograma", "me duele", p.phone, "0000-4000", "Bs 45"]) expect(serialized, forbidden).not.toContain(forbidden);
     expect(logsOf(w, "batch_plan")[0]).toMatchObject({ core: "QUOTE", safety: ["MEDICAL"] });
+  });
+
+  it("PREGUNTA PARTIDA (caso real 04-dic): «¿qué tipo de muestra se necesita?» + «para hemograma completo» se delega CON el mensaje que nombra el estudio, en su orden; un pedido de precio no se suma", async () => {
+    const asked: string[][] = [];
+    const spy = (w: World, messages: readonly string[]): BatchTurnInput["delegate"] => async (request) => { if (request.kind === "QUESTION") asked.push([...request.fragmentIds]); return delegateFor(w, messages)(request); };
+    const w = setup();
+    const split = ["Que tipo de muestra se necesita", "Tipo de muestra", "Para hemograma completo"];
+    const config = { ...w.config, isInfoQuestion: (text: string) => detectTopics(text, true).length > 0 };
+    await batch(w, patient().phone, split, { delegate: spy(w, split), config });
+    expect(asked.at(-1)).toEqual(["f0", "f1", "f2"]);
+    const priced = ["cotízame el hemograma completo", "¿cuánto demora?"];
+    await batch(w, patient().phone, priced, { delegate: spy(w, priced), config });
+    for (const ids of asked.slice(1)) expect(ids).not.toContain("f0");
   });
 });

@@ -1,4 +1,4 @@
-import { homeVisitMessage } from "../home-visit.js";
+import { HOME_VISIT_THANKS, homeVisitMessage, homeVisitStageOf } from "../home-visit.js";
 import { asksPreparation, guidanceFacts, guidanceFor, withPreparationNote } from "./clinical-guidance.js";
 import { isCourtesyOnly } from "./courtesy.js";
 import { stripPaymentTalk } from "../payment-talk.js";
@@ -229,6 +229,17 @@ export async function runAgentTurn(deps: AgentDeps, input: AgentTurnInput): Prom
   // solo se agrega si el caso QUEDÓ registrado.
   // El aviso al CRM ya NO sale aquí: sale cuando el paciente manda sus datos (src/turns.ts, dueño 21-nov), para que la alarma llegue con todo listo.
   if (plan.handoff === "HOME_VISIT") {
+    // (04-dic) El pedido de datos YA se envió: no se repite (caso real: tras mandar fotos y «Confirmado, mañana 08:30», recibió otra vez el mismo texto). Si se pidieron los datos, lo que manda ahora es la
+    // coordinación de la visita: se agradece UNA vez y el caso va al CRM (como cuando llegan los datos, src/turns.ts). Si ya se agradeció, lo atiende la Dra: silencio. Una cotización pedida sale igual.
+    const stage = homeVisitStageOf(recent);
+    if (stage !== undefined) {
+      const quoteOnly = hasQuoteBlock ? { quoted: true, ...(quotePartial ? { quotePartial: true } : {}) } : {};
+      if (stage === "THANKED" && blocks.length === 0) return done({ status: "SILENT", ...base, planFallback: "home_visit_thanked" });
+      const attempt = stage === "ASKED" && capabilities.handoff && deps.handoff && !deps.cancelled?.();
+      const registered = attempt ? await deps.handoff!("HOME_VISIT").catch(() => false) : false;
+      const reply = [...(stage === "ASKED" ? [HOME_VISIT_THANKS] : []), ...blocks].join("\n\n");
+      return done({ status: "VERIFIED", ...base, reply, ...quoteOnly, handoffRequested: true, ...(registered ? { handoffRegistered: true } : {}) });
+    }
     const reply = [homeVisitMessage(false), ...blocks].join("\n\n");
     return done({ status: "VERIFIED", ...base, reply, ...(hasQuoteBlock ? { quoted: true, ...(quotePartial ? { quotePartial: true } : {}) } : {}), handoffRequested: true });
   }

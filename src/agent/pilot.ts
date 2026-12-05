@@ -1,11 +1,10 @@
-import { createHash } from "node:crypto";
 import { auditErrorFields, createSupabaseRpc } from "../audit.js";
-import { plain } from "../text-normalize.js";
 import type { ObservedTurn } from "../conversation-state-store.js";
 import type { ReplyQuality } from "../conversation-state.js";
 import type { AgentModel, Capabilities, HandoffReason, RecentEntry } from "./contracts.js";
 import { MAPS_LINK } from "../location-photo.js";
 import { greetingMenu, isMenuMessage, lastAssistantMessage, MENU_CLOSING, MENU_LINES, MENU_OPTIONS, menuNumberOf, shouldShowGreetingMenu } from "../greeting-menu.js";
+import { answerFingerprint } from "./answer-fingerprint.js";
 import { homeVisitMessage, runAgentTurn } from "./pipeline.js";
 import { asksPersonOnly, isOpeningOnly, isOpeningText, isQuoteAskOnly, isUnhelpfulReply, prepareAgentTurn, QUOTE_ASK_MESSAGE, summarizeDecision, type AgentContextOptions } from "./shadow.js";
 
@@ -16,6 +15,7 @@ import { asksPersonOnly, isOpeningOnly, isOpeningText, isQuoteAskOnly, isUnhelpf
 // (guarded-turn: claim con lease, reserva de envío, comprobación de pausa humana, un solo envío por lote, idempotencia, guarda de respuestas, tope diario). Si el piloto no puede o no debe responder (interruptor
 // apagado o ilegible, modelo caído, verificación fallida, derivación no completada, plazo vencido, lote con fotos), devuelve `undefined` y responde la ruta de siempre COMO SI EL PILOTO NO EXISTIERA.
 
+export { answerFingerprint } from "./answer-fingerprint.js";
 export const PILOT_LIMITS = { maxPhones: 5, maxExcluded: 20, switchTtlMs: 5000, switchTimeoutMs: 2000, deadlineMs: 40_000, dailyMax: 40, recentLimit: 7, recentWindowMs: 24 * 3600 * 1000, breakerFailures: 3, breakerOpenMs: 60_000 } as const;
 
 // ───────────────────────────── interruptor (desactivación inmediata) ─────────────────────────────
@@ -257,14 +257,6 @@ export function withMapLink(body: string, facts: Awaited<ReturnType<typeof runAg
   if (MAPS_LINK.test(body)) return body;
   const link = facts.filter((fact) => fact.source === "LAB_INFO").map((fact) => MAPS_LINK.exec(fact.text)?.[0]).find((found): found is string => found !== undefined);
   return link ? `${body}\n\n📍 Mapa: ${link}` : body;
-}
-
-// Firma de una respuesta redactada por el modelo para la guarda de repeticiones (04-dic). Antes era solo el tipo («AGENT:ANSWER»): TODAS las respuestas libres tenían la misma firma, y una
-// persona que recibía 3 respuestas distintas en 15 min quedaba marcada como bucle y silenciada (Cinthya, 17:27). Ahora la firma lleva una huella del CONTENIDO (sin mayúsculas, tildes,
-// signos ni emojis): solo cuenta como repetición dar de verdad la misma respuesta, que es lo que pasa con un bot. Es una huella de NUESTRO texto (no del paciente) y no se puede revertir.
-export function answerFingerprint(kind: "QUOTE" | "HANDOFF" | "ANSWER", reply: string): string {
-  const essence = plain(reply).replace(/[^a-z0-9]+/g, " ").trim();
-  return `AGENT:${kind}:${createHash("sha256").update(essence).digest("hex").slice(0, 12).toUpperCase()}`;
 }
 
 function replyOf(decision: Awaited<ReturnType<typeof runAgentTurn>>): PilotReply {

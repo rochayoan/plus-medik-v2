@@ -9,7 +9,7 @@ import {
 } from "./quote-session.js";
 import { namesOf, needs, SessionUnavailableError, withSession } from "./quote-session-turns.js";
 import { looksAutomated, looksLikeOwnReply } from "./reply-guard.js";
-import { DRAFT_TEXTS } from "./text-handler.js";
+import { asksForPrice, DRAFT_TEXTS } from "./text-handler.js";
 import type { CatalogStudy } from "./types.js";
 import { maskPhone, TECHNICAL_ISSUE_MESSAGE, type QuoteDeps } from "./whatsapp-quote.js";
 
@@ -101,12 +101,23 @@ export async function runBatchTurn(input: BatchTurnInput): Promise<{ produced: P
   let delegationsDone = false;
 
   // Atiende lo delegado (urgencias, atención humana, preguntas) UNA vez. Un fallo del manejador no deja al paciente sin su aviso de seguridad.
-  const delegateAll = async (plan: ReplyPlan): Promise<void> => {
+  // (04-dic) Una pregunta partida entre mensajes («¿qué tipo de muestra se necesita?» + «para gonorrea igg igm», caso real) se delega CON los mensajes del lote que nombran estudios: son el sujeto de la
+  // pregunta. Antes el manejador veía solo la pregunta y pedía «el nombre del estudio» que el paciente ya había escrito. Van en el orden en que el paciente los escribió.
+  const questionIds = (plan: ReplyPlan, understood?: BatchUnderstanding): string[] => {
+    if (plan.delegatedQuestionIds.length === 0) return [];
+    // Un mensaje que pide precio («cotízame el hemograma») no se suma: llevaría la pregunta al camino de cotización en vez de a los datos del estudio. La cotización la arma el motor igual.
+    const textOf = new Map(fragments.map((fragment) => [fragment.id, fragment.text]));
+    const subject = new Set((understood?.groups ?? []).filter((group) => group.kind !== "TALK").flatMap((group) => group.fragmentIds).filter((id) => !asksForPrice(textOf.get(id) ?? "")));
+    const wanted = new Set([...plan.delegatedQuestionIds, ...subject]);
+    return fragments.map((fragment) => fragment.id).filter((id) => wanted.has(id));
+  };
+  const delegateAll = async (plan: ReplyPlan, understood?: BatchUnderstanding): Promise<void> => {
     if (delegationsDone) return;
     delegationsDone = true;
+    const asked = questionIds(plan, understood);
     const requests: DelegationRequest[] = [
       ...plan.safety.map((block): DelegationRequest => ({ kind: block.kind, fragmentIds: block.fragmentIds })),
-      ...(plan.delegatedQuestionIds.length > 0 ? [{ kind: "QUESTION" as const, fragmentIds: plan.delegatedQuestionIds }] : [])
+      ...(asked.length > 0 ? [{ kind: "QUESTION" as const, fragmentIds: asked }] : [])
     ];
     for (const request of requests) await delegateOne(request);
   };
@@ -157,7 +168,7 @@ export async function runBatchTurn(input: BatchTurnInput): Promise<{ produced: P
     });
 
     // 3. Lo delegado se atiende ANTES de tocar nada más: la seguridad no depende de que la sesión o el cierre funcionen.
-    await delegateAll(plan);
+    await delegateAll(plan, understanding);
     if (input.delegatePrompts && plan.core.kind === "PROMPT") {
       // Lo genérico lo contesta el manejador de siempre sobre el texto del lote; el bloque principal queda vacío para no repetirlo.
       await delegateOne({ kind: "QUESTION", fragmentIds: fragments.map((fragment) => fragment.id) });
