@@ -13,7 +13,11 @@ const PICKUP = /\b(recoger\w*|recojo|retirar\w*|retiro|buscar\w*)\b/;
 const OTHER_INTENT = /\b(cotiz\w*|cotic\w*|precio\w*|cuesta\w*|costo\w*|presupuesto\w*|tarifa\w*|cuanto (sale|cuesta|cuestan|vale|valen)|ayuno\w*|preparacion\w*|muestra\w*|direccion\w*|ubicacion\w*|sucursal\w*|turno\w*|cita\w*|agendar\w*|reserva\w*|pago\w*|pagar\w*|factura\w*|receta\w*|orden medica|persona|asesor\w*|recepcion|humano|hablar con|llamenme|llamame|dolor\w*|fiebre\w*|sangrad\w*|sangrand\w*|medicamento\w*)\b/;
 const OFFICE_HOURS = /\b(horario\w* (de )?(atencion|apertura|la sucursal|laboratorio)|horario\w* del laboratorio|a que hora (abren|abre|atienden|atiende|cierran|cierra)|hasta que hora (abren|atienden|atiende|estan abiertos)|desde que hora (abren|atienden)|cuando (abren|atienden)|a que hora abre el laboratorio)\b/;
 const PICKUP_HOURS = /\bpuedo pasar\b.*\b(recoger\w*|retirar\w*|buscar\w*)\b|\b(recoger\w*|retirar\w*)\b.*\bpuedo pasar\b/;
-const RESULTS_HOURS = /\b(horario\w* (de )?(entrega|retiro|recogida) (de )?resultado\w*|a que hora (entregan|salen|estan) (los |mis )?resultado\w*)\b/;
+// (04-dic) Pedir permiso para venir o recoger en un MOMENTO dado («me dijeron que mis resultados estaría para las 7, ¿será que lo puedo recoger mañana?», caso real: salió el menú): la pregunta es si
+// puede venir ese día, se responde con el horario (como recepción: «claro, puede pasar mañana, atendemos 24 horas»). Si además pregunta si YA está listo, es consulta de estado (READY_CHECK).
+const VISIT_WHEN = /\b(?:(?:lo|la|los|las) )?(?:puedo|podria|podre|puede|podemos|podriamos|se puede) (?:pasar\w* (?:a |por )?|ir\w* (?:a |por )?|venir\w* (?:a |por )?)?(?:recoger\w*|retirar\w*|buscar\w*|pasar\w*|ir|venir)\b.*\b(?:manana|hoy|pasado manana|esta (?:noche|tarde)|en la (?:noche|tarde|manana)|el (?:lunes|martes|miercoles|jueves|viernes|sabado|domingo|fin de semana)|a las? \d{1,2}|domingo|sabado|feriado)\b/;
+const STATUS_ASKED = /\b(?:ya (?:esta|estan|salio|salieron|estara|estaran)|estan? listos?|esta lista|estan listas)\b/;
+const RESULTS_HOURS =/\b(horario\w* (de )?(entrega|retiro|recogida) (de )?resultado\w*|a que hora (entregan|salen|estan) (los |mis )?resultado\w*)\b/;
 
 // Consultas sobre un resultado YA realizado (¿ya está?, ¿puedo recogerlo?, enviarlo, contraseña, acceso): una persona verifica con el nombre del paciente o el comprobante. Se distinguen de preguntar
 // cuánto TARDA un resultado (información para hacerse un estudio), que sigue el flujo normal con los tiempos del catálogo.
@@ -66,7 +70,7 @@ export function routeResultsMessage(text: string): ResultsRouting {
   if (asksOtherPersonPickup(message)) return "READY_CHECK";
   // «ya me tomaron la muestra», «dejé una muestra anoche»: la muestra YA se entregó (no es una pregunta sobre cómo tomarla).
   if (OTHER_INTENT.test(message.replace(SAMPLE_DONE, " ")) || mentionsQuoting(message)) return "NORMAL";
-  if ((OFFICE_HOURS.test(message) || (PICKUP_HOURS.test(message) && !/\b(resultado\w*|informe\w*|patologia|a que hora|ya (esta|estan|salio|salieron)|estan? listos?)\b/.test(message))) && !RESULTS_HOURS.test(message)) return "OFFICE_HOURS";
+  if ((OFFICE_HOURS.test(message) || (VISIT_WHEN.test(message) && !STATUS_ASKED.test(message)) || (PICKUP_HOURS.test(message) && !/\b(resultado\w*|informe\w*|patologia|a que hora|ya (esta|estan|salio|salieron)|estan? listos?)\b/.test(message))) && !RESULTS_HOURS.test(message)) return "OFFICE_HOURS";
   // Interpretación de un resultado («¿es normal?», «salió alto»): silencio, lo ve la Dra. Una URGENCIA no: se piden los datos como en cualquier consulta de resultados (decisión del dueño, 21-nov).
   if (INTERPRET.test(message)) return "SILENT";
   // Cuánto tarda un resultado, sin hablar de uno propio: información para hacerse el estudio (flujo normal).
@@ -222,6 +226,22 @@ export function studyWordsOf(catalog: ReadonlyArray<{ readonly normalizedName?: 
   return words;
 }
 
+// (04-dic) El nombre al COMIENZO del mensaje, seguido de lo demás: «Katherine Milenka Porcel Banegas, hoy día me hice Procalcitonina me dijeron en 1 hora sale» (caso real: se le volvió a pedir el nombre).
+// Cuenta el tramo hasta la primera coma, punto o salto de renglón, si TODO él es nombre: 3 o más palabras, o 2 escritas con mayúscula inicial («Ana Rojas, …»). Así «muy bien, …», «entonces nada, …» no
+// pasan por nombre. Una cortesía nunca es nombre y, si hay palabras del catálogo, al menos una palabra no debe ser de estudio («Colesterol Triglicéridos, …»).
+const LEADING_SPAN = /^\s*([^\n,.;:!?¿¡()]+)[,.;:!?\n]/;
+const leadingName = (text: string, studyWords?: ReadonlySet<string>): number => {
+  // El punto de un título abreviado («Sra. María Quispe, …») no corta el nombre.
+  const span = LEADING_SPAN.exec(text.slice(0, 300).replace(/^\s*(?:sr|sra|srta|dr|dra|lic|don|doña|dona|señor|señora|senor|senora)\.?\s+/i, ""))?.[1];
+  if (!span || isCourtesy(span)) return 0;
+  const words = span.trim().split(/\s+/).filter((word) => !TITLES.has(plain(word)));
+  const count = wholeNameTokens(words.join(" "));
+  if (count < 2) return 0;
+  const nameWords = words.filter((word) => !PARTICLES.has(plain(word)));
+  if (studyWords && nameWords.every((word) => isStudyWord(plain(word), studyWords))) return 0;
+  return count >= 3 || nameWords.every((word) => /^\p{Lu}/u.test(word)) ? count : 0;
+};
+
 export function patientDataIn(texts: readonly string[], hasImage: boolean, studyWords?: ReadonlySet<string>): PatientData {
   if (hasImage) return "COMPLETE";
   let best = 0;
@@ -229,7 +249,7 @@ export function patientDataIn(texts: readonly string[], hasImage: boolean, study
     const folded = fold(text.slice(0, 1000));
     if (ORDER.test(folded)) return "COMPLETE";
     if (studyWords) for (const match of plain(text.slice(0, 1000)).matchAll(RESULT_OF)) best = Math.max(best, nameAfterResult(match[1]!, studyWords));
-    best = Math.max(best, wholeNameTokens(text));
+    best = Math.max(best, wholeNameTokens(text), leadingName(text, studyWords));
     // Cada renglón por separado y sin el carnet: «te paso los datos del paciente para los resultados» + «JUANA GARCIA 9988920sc» en el renglón siguiente (caso real 29-nov).
     for (const line of text.slice(0, 1000).split(/\r?\n/)) best = Math.max(best, wholeNameTokens(withoutCarnet(line)));
     for (const match of folded.matchAll(NAME_MARKER)) best = Math.max(best, nameTokens(match[1]!));

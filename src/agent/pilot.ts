@@ -4,6 +4,7 @@ import type { ReplyQuality } from "../conversation-state.js";
 import type { AgentModel, Capabilities, HandoffReason, RecentEntry } from "./contracts.js";
 import { MAPS_LINK } from "../location-photo.js";
 import { greetingMenu, isMenuMessage, lastAssistantMessage, MENU_CLOSING, MENU_LINES, MENU_OPTIONS, menuNumberOf, shouldShowGreetingMenu } from "../greeting-menu.js";
+import { answerFingerprint } from "./answer-fingerprint.js";
 import { homeVisitMessage, runAgentTurn } from "./pipeline.js";
 import { asksPersonOnly, isOpeningOnly, isOpeningText, isQuoteAskOnly, isUnhelpfulReply, prepareAgentTurn, QUOTE_ASK_MESSAGE, summarizeDecision, type AgentContextOptions } from "./shadow.js";
 
@@ -14,6 +15,7 @@ import { asksPersonOnly, isOpeningOnly, isOpeningText, isQuoteAskOnly, isUnhelpf
 // (guarded-turn: claim con lease, reserva de envío, comprobación de pausa humana, un solo envío por lote, idempotencia, guarda de respuestas, tope diario). Si el piloto no puede o no debe responder (interruptor
 // apagado o ilegible, modelo caído, verificación fallida, derivación no completada, plazo vencido, lote con fotos), devuelve `undefined` y responde la ruta de siempre COMO SI EL PILOTO NO EXISTIERA.
 
+export { answerFingerprint } from "./answer-fingerprint.js";
 export const PILOT_LIMITS = { maxPhones: 5, maxExcluded: 20, switchTtlMs: 5000, switchTimeoutMs: 2000, deadlineMs: 40_000, dailyMax: 40, recentLimit: 7, recentWindowMs: 24 * 3600 * 1000, breakerFailures: 3, breakerOpenMs: 60_000 } as const;
 
 // ───────────────────────────── interruptor (desactivación inmediata) ─────────────────────────────
@@ -267,8 +269,8 @@ function replyOf(decision: Awaited<ReturnType<typeof runAgentTurn>>): PilotReply
     result: quoted ? "quoted" : "conversation",
     processingStatus: "COMPLETED",
     stale: "NEWER_TURN",
-    // Firma de la respuesta (código cerrado para la guarda de repeticiones).
-    signature: `AGENT:${quoted ? "QUOTE" : decision.handoffRegistered ? "HANDOFF" : "ANSWER"}`,
+    // Firma de la respuesta para la guarda de repeticiones: QUÉ se respondió (huella del texto), no solo el tipo (04-dic, ver answerFingerprint).
+    signature: answerFingerprint(quoted ? "QUOTE" : decision.handoffRegistered ? "HANDOFF" : "ANSWER", decision.reply!),
     quality,
     quotedStudyIds
   };

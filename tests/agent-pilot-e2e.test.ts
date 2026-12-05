@@ -257,6 +257,30 @@ describe.skipIf(!bin)("piloto del nuevo agente de extremo a extremo contra Postg
       expect(w.logs.filter(([event]) => event === "audit_unavailable")).toEqual([]);
     });
 
+    // 04-dic (Cinthya, 17:27): todas las respuestas libres del agente tenían la firma «AGENT:ANSWER»; con 3 respuestas DISTINTAS en 15 min la guarda la tomó por un bot y dejó sin respuesta sus
+    // siguientes mensajes. La firma ahora lleva una huella del contenido.
+    it("GUARDA: una persona que recibe varias respuestas DISTINTAS seguidas no se toma por un bot", async () => {
+      const p = patient();
+      const answers = ["Atendemos las 24 horas 😊", "Sí, puedes venir mañana sin cita previa.", "Claro, también el lunes.", "Con gusto, te esperamos."];
+      let turn = 0;
+      const model = { ...fakeAgentModel(), async respond() { return { text: answers[turn++ % answers.length]! }; } };
+      const w = setup({ pilot: { phones: [p.phone], model }, guard: true });
+      await switchTo(true);
+      for (const body of ["¿me podrían hacer todo mañana?", "podría estar tipo 7 de la mañana", "o podría ser el lunes?", "¿y el domingo también?"]) await say(w, p.phone, body);
+      expect(w.sends.map((s) => s.body)).toEqual(answers);
+      expect(await db.ok(`select count(*) from public.plusmedik_reply_guard_events where contact_key = '${p.key}'`)).toBe("0");
+    });
+
+    it("GUARDA: si el agente da de verdad la MISMA respuesta una y otra vez (bucle con un bot), se corta tras el tope", async () => {
+      const p = patient();
+      const model = fakeAgentModel({ text: "¡Hola! ¿En qué te puedo ayudar?" });
+      const w = setup({ pilot: { phones: [p.phone], model }, guard: true });
+      await switchTo(true);
+      for (let i = 0; i < 6; i++) await say(w, p.phone, `Mensaje automático de otra empresa número ${i}`);
+      expect(w.sends).toHaveLength(DEFAULT_REPLY_GUARD.repeat.max);
+      expect(await db.ok(`select kind from public.plusmedik_reply_guard_events where contact_key = '${p.key}' order by created_at limit 1`)).toBe("REPEAT_SUSPECTED");
+    });
+
     it("MÉTODOS DE PAGO IGNORADOS en un lote: «hola», «quiero cotizar…» y «voy a pagar por QR» → se cotiza y del QR no se dice nada; el modelo ni siquiera recibe el mensaje de pago", async () => {
       const p = patient();
       const model = fakeAgentModel({
