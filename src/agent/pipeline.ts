@@ -11,6 +11,8 @@ import { addToPreviousQuote, applyOptionChoice, keepPreviousQuote, lastOffer } f
 import { resultsStageOf } from "../results-silence.js";
 import { verifyReply } from "./verify.js";
 import { directQuoteNeed } from "../study-needs.js";
+import { standingHoursFact } from "../business-answers.js";
+import { lastQuotePreparation } from "./visit-facts.js";
 
 // Tubería FIJA y corta del agente conversacional (no un bucle libre del modelo): 1) el modelo decide qué consultar (a veces nada: saludos, agradecimientos, charla) → 2) herramientas de solo lectura →
 // 3) el modelo redacta en TEXTO LIBRE con lo que devolvieron → 4) verificación por procedencia (cifras, dinero, promesas de una persona), con un segundo intento si algo se rechaza.
@@ -39,6 +41,13 @@ export interface AgentDeps {
   handoff?: (reason: HandoffReason) => Promise<boolean>;
   // true si el turno ya no puede producir efectos (venció el plazo y el modo esencial tomó el relevo): antes de derivar se comprueba, para no registrar un caso tardío.
   cancelled?: () => boolean;
+  // Datos que el redactor tiene SIEMPRE, sin depender de que el plan los pida (04-dic): el horario general confirmado y la preparación ya indicada en la última cotización. Sin esto, por defecto,
+  // salen de src/system-prompt.ts y de los mensajes recientes. El modelo decide si la conversación los necesita.
+  standingFacts?: (input: { now: Date; recent: readonly RecentEntry[] }) => Array<Omit<Fact, "id">>;
+}
+
+export function defaultStandingFacts(input: { now: Date; recent: readonly RecentEntry[] }): Array<Omit<Fact, "id">> {
+  return [standingHoursFact(input.now), lastQuotePreparation(input.recent)].filter((fact): fact is NonNullable<typeof fact> => fact !== undefined);
 }
 
 const EMPTY_USAGE: ModelUsage = { inputTokens: 0, outputTokens: 0, reasoningTokens: 0, calls: 0 };
@@ -200,7 +209,11 @@ export async function runAgentTurn(deps: AgentDeps, input: AgentTurnInput): Prom
       : [];
   const toolFacts = [...tooled.facts, ...preparationFacts, ...choiceFacts];
   const guidance = guidanceFor(patientText, toolFacts);
-  const facts = guidance.length > 0 ? [...toolFacts, ...guidanceFacts(guidance)] : toolFacts;
+  // Lo que ya trajeron las herramientas no se repite (p. ej. lab_info ya devolvió el horario).
+  const standing: Fact[] = (deps.standingFacts ?? defaultStandingFacts)({ now, recent })
+    .filter((fact) => !toolFacts.some((other) => other.text.includes(fact.text) || fact.text.includes(other.text)))
+    .map((fact, index) => ({ ...fact, id: `standing:${index + 1}` }));
+  const facts = [...(guidance.length > 0 ? [...toolFacts, ...guidanceFacts(guidance)] : toolFacts), ...standing];
   const preparationFigures = guidance.includes("PREPARATION") || facts.some((fact) => fact.refs.some((ref) => ref.startsWith("preparation:")));
   const notes = guidance.length > 0 || preparationFacts.length > 0 ? tooled.notes.filter((note) => !note.startsWith("lab_info:")) : tooled.notes;
   const guidanceInfo = guidance.length > 0 ? { guidance } : {};

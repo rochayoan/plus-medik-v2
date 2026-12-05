@@ -31,9 +31,11 @@ describe("src/system-prompt.ts real de PlusMedik", () => {
     for (const section of report.sections.filter((item) => !["NEGOCIO", "SUCURSALES", "HORARIOS", "SERVICIOS"].includes(item.id))) {
       expect(section, section.id).toMatchObject({ status: "PENDING", text: "", source: null, validUntil: null });
     }
-    for (const id of ["NEGOCIO", "SUCURSALES", "HORARIOS", "SERVICIOS"]) {
+    for (const id of ["NEGOCIO", "SUCURSALES", "SERVICIOS"]) {
       expect(report.sections.find((section) => section.id === id)).toMatchObject({ status: "CONFIRMED", validUntil: "2026-12-31" });
     }
+    // El responsable extendió el horario general hasta fin de 2027 (04-dic).
+    expect(report.sections.find((section) => section.id === "HORARIOS")).toMatchObject({ status: "CONFIRMED", validUntil: "2027-12-31" });
     expect(report.sections.find((section) => section.id === "HORARIOS")?.text).toContain("las 24 horas, todos los días");
     expect(report.sections.find((section) => section.id === "HORARIOS")?.text).toContain("No es necesario sacar cita previa");
   });
@@ -71,7 +73,9 @@ describe("src/system-prompt.ts real de PlusMedik", () => {
     expect(facts.block).toContain("Calle Cuellar casi esquina Santa Bárbara");
     expect(guardModelReply("Abrimos a las 08:00.", facts.context)).toMatchObject({ ok: false });
     expect(guardModelReply("El resultado del hemograma tarda 24 horas.", facts.context)).toMatchObject({ ok: false });
-    expect(renderFacts(report.sections, new Date("2027-01-01T12:00:00Z")).included).not.toContain("HORARIOS");
+    // El horario vale hasta fin de 2027 (04-dic); después deja de usarse.
+    expect(renderFacts(report.sections, new Date("2027-01-01T12:00:00Z")).included).toContain("HORARIOS");
+    expect(renderFacts(report.sections, new Date("2028-01-01T12:00:00Z")).included).not.toContain("HORARIOS");
   });
 
   it("orienta cotización escrita o por foto sin ceder la cotización al modelo", () => {

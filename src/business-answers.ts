@@ -11,6 +11,15 @@ const HOURS_SECTIONS = ["HORARIOS"] as const;
 
 const sections = (): readonly DataSection[] => validateBusinessData(BUSINESS_DATA).sections;
 
+// El horario GENERAL confirmado, como dato SIEMPRE a mano del agente (04-dic). Antes solo llegaba si una regla de palabras reconocía la pregunta como «de horario»: «¿me podrían hacer todo mañana?» o
+// «podría estar tipo 7» no la activaban, el agente no tenía el dato y respondía «no tengo confirmado el horario». Ahora el modelo lo tiene siempre y decide él si la conversación lo necesita.
+// Solo con la sección CONFIRMADA y vigente; vencida o pendiente, no se entrega nada (y el agente vuelve a no saberlo, como corresponde).
+export function standingHoursFact(now: Date = new Date(), source: readonly DataSection[] = sections()): { source: "LAB_INFO"; text: string; refs: string[]; scope: "HOURS" } | undefined {
+  const hours = availableSections(source, now).usable.find((section) => section.id === "HORARIOS");
+  if (!hours) return undefined;
+  return { source: "LAB_INFO", text: `Horario general confirmado del laboratorio (úsalo cuando el paciente quiera saber si puede venir, cuándo o a qué hora):\n${hours.text}`, refs: [`business:HORARIOS@${hours.validUntil}`], scope: "HOURS" };
+}
+
 export function answerFromBusinessData(question: string, now: Date = new Date(), source: readonly DataSection[] = sections()): KnowledgeAnswer | undefined {
   const topics = detectTopics(question);
   const wantsLocation = topics.some((topic) => topic.kind === "LOCATION");
