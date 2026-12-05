@@ -29,6 +29,10 @@ import { resolveDailyReplyCap } from "../../src/daily-reply-cap.js";
 import { resolveMessageHistory } from "../../src/message-history.js";
 import { createPauseExpiry, resolvePauseExpiryHours } from "../../src/pause-expiry.js";
 import { createNewerTurnCheck, resolvePhotoContextWaitMs } from "../../src/photo-context-wait.js";
+import { createMediaRunsReader } from "../../src/photo-in-progress.js";
+import { onlyAsksWhatThePhotoAnswers } from "../../src/agent/photo-followup.js";
+import { studiesNamedIn } from "../../src/agent/tools.js";
+import { fold } from "../../src/text-normalize.js";
 import { resolveStudyInterpreter } from "../../src/study-interpreter-openai.js";
 import { resolveCrmOutbox } from "../../src/crm-outbox/config.js";
 import { createCrmHandoffSink } from "../../src/crm-outbox/handoff-sink.js";
@@ -133,7 +137,20 @@ let pauseExpiryFn: ((contactKey: string) => Promise<unknown>) | undefined;
 const pauseExpiry = pauseExpiryHours === undefined ? undefined : (contactKey: string) => (pauseExpiryFn ??= createPauseExpiry({ hours: pauseExpiryHours, attention: { resume: (...args) => attentionProxy.resume(...args) }, log: (event, fields) => logLine(event, fields) }))(contactKey);
 // Tras pedir el nombre/comprobante de un resultado el agente calla ante el dato que llega (hasta 6 h); y una foto dudosa espera N segundos (45 por defecto) a que llegue el texto del paciente.
 const photoWaitMs = resolvePhotoContextWaitMs(process.env);
-const photoContextWait = photoWaitMs > 0 ? { waitMs: photoWaitMs, newerTurn: createNewerTurnCheck() } : undefined;
+// (05-dic) La respuesta de una foto dudosa solo se descarta si lo que el paciente escribió DESPUÉS nombra estudios; «1», «¿cuánto sale?», «¿solo es de sangre?» no la descartan. Lee el historial reciente
+// (ya existe) y el catálogo; ante cualquier error responde «sí nombra» (= el comportamiento de antes).
+const SAMPLE_WORDS = /\b(?:sangre|orina|heces|suero|plasma|hisopado|muestra|muestras|ayuno|ayunas|sangre venosa)\b/g;
+const newerNamesStudies = async (from: string, afterSeconds: number): Promise<boolean> => {
+  const contactKey = contactKeyFor(from);
+  if (!contactKey) return true;
+  const recent = await createRecentProvider({ withTimes: true })({ from, messageId: "", contactKey, excludeIds: [] });
+  const written = recent.filter((entry) => entry.from === "PATIENT" && entry.at !== undefined && Date.parse(entry.at) > afterSeconds * 1000).map((entry) => fold(entry.text).replace(SAMPLE_WORDS, " ")).join("\n");
+  if (written.trim() === "") return false;
+  return studiesNamedIn(written, await loadActiveCatalog()).length > 0;
+};
+const photoContextWait = photoWaitMs > 0 ? { waitMs: photoWaitMs, newerTurn: createNewerTurnCheck(), newerNamesStudies } : undefined;
+// (05-dic) Un texto que llega mientras una foto del mismo contacto se está leyendo la espera (src/photo-in-progress.ts). Solo lectura de la base.
+const photoInProgress = { reader: createMediaRunsReader(), onlyAsksWhatThePhotoAnswers };
 // Menú del saludo: espera FIJA (src/greeting-menu.ts, sin variable) antes de enviarlo por si el paciente sigue escribiendo. Se suma a la agrupación de mensajes de Kapso.
 // Antes de enviarlo se pregunta también a Kapso por lo que el paciente ya escribió y Kapso todavía retiene (src/kapso-pending.ts).
 const greetingWait = {
@@ -407,7 +424,7 @@ const realDeps: QuoteDeps = {
       }
     : {}),
   scopedControl: scopedContactControl ? { contactKeyFor, covers: scopedContactControl.covers } : undefined,
-  turns: turnsEnabled ? { contactKeyFor, ...(pauseExpiry ? { pauseExpiry } : {}), resultsStage, homeVisitStage, waitingForPerson: waitingForPersonCheck, correctionAcked: correctionAckedCheck, ...(photoContextWait ? { photoContextWait } : {}), replyGuard: replyGuardConfig, attention: attentionConfig, instantPhotoQuotes: instantPhotoQuotesEnabled, dailyCap: dailyReplyCap, ...(convState ? { convState } : {}), ...(agentPilot ? { agentPilot } : {}), ...(agentPilot ? { menuChoice, afterMenu, menuEvents } : {}), ...(agentPilot && greetingWait ? { greetingWait } : {}), ...(agentPilot ? { replyDefer } : {}),
+  turns: turnsEnabled ? { contactKeyFor, ...(pauseExpiry ? { pauseExpiry } : {}), resultsStage, homeVisitStage, waitingForPerson: waitingForPersonCheck, correctionAcked: correctionAckedCheck, ...(photoContextWait ? { photoContextWait } : {}), replyGuard: replyGuardConfig, attention: attentionConfig, instantPhotoQuotes: instantPhotoQuotesEnabled, dailyCap: dailyReplyCap, ...(convState ? { convState } : {}), ...(agentPilot ? { agentPilot } : {}), ...(agentPilot ? { menuChoice, afterMenu, menuEvents } : {}), ...(agentPilot && greetingWait ? { greetingWait } : {}), ...(agentPilot ? { replyDefer, photoInProgress } : {}),
     crmHandoff: crmOutbox,
     // Métodos de pago ignorados hasta que se implementen (decisión del dueño): ni agente de siempre ni agente nuevo dicen nada de pagos; el resto del mensaje se atiende.
     ignorePayment: true,

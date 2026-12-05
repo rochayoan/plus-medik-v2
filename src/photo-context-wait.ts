@@ -3,6 +3,7 @@ import type { Produced, TurnProducer } from "./guarded-turn.js";
 // Espera de contexto para una foto DUDOSA. Una foto que parece solicitud pero no se pudo cotizar (estudios sin identificar con certeza, borrosa) suele ir seguida, al rato, del texto con lo que el paciente
 // pedía («amonio sérico», «panel respiratorio»). Antes de decir «no pude identificar…» se espera hasta N segundos: si el paciente escribe de nuevo, ese mensaje lo atiende por su cuenta (con contexto) y la
 // respuesta de la foto se descarta; si no escribe nada, la foto responde como siempre. Una foto que sí se cotizó, o que se calla, no espera.
+// (05-dic) Solo se descarta si ese mensaje nuevo NOMBRA estudios: casi siempre es sobre la foto («1», «¿cuánto sale?», «¿realizan?») y entonces la foto responde.
 
 export const DEFAULT_PHOTO_CONTEXT_WAIT_SECONDS = 45;
 const MAX_SECONDS = 120;
@@ -40,6 +41,10 @@ export interface PhotoContextWaitOptions {
   pollMs?: number;
   contactKeyFor(phone: string): string | undefined;
   newerTurn(contactKey: string, seq: number): Promise<boolean>;
+  // (05-dic) ¿Lo que el paciente escribió después de la foto nombra estudios? Solo entonces se descarta la respuesta de la foto. Sin la función (o sin la hora de la foto), como antes: cualquier mensaje la descarta.
+  newerNamesStudies?(from: string, afterSeconds: number): Promise<boolean>;
+  // Hora de la foto (segundos), para leer solo lo que escribió DESPUÉS.
+  writtenAt?: number;
   sleep?(ms: number): Promise<void>;
   log?(event: string, fields: Record<string, unknown>): void;
 }
@@ -61,6 +66,12 @@ export function withPhotoContextWait(producer: TurnProducer, from: string, optio
       await sleep(step);
       waited += step;
       if (await options.newerTurn(contactKey, ctx.seq)) {
+        // (05-dic) «1», «¿cuánto sale?», «¿realizan?», «¿tengo que ir en ayunas?» son SOBRE esta foto: su respuesta sale (el texto espera a la foto, ver src/photo-in-progress.ts). Solo si escribió
+        // nombres de estudios, ese texto se cotiza por su cuenta y esta respuesta se descarta.
+        if (options.newerNamesStudies && options.writtenAt !== undefined && !(await options.newerNamesStudies(from, options.writtenAt).catch(() => true))) {
+          options.log?.("photo_context_wait", { outcome: "TEXT_ABOUT_PHOTO", waitedMs: waited });
+          return produced;
+        }
         options.log?.("photo_context_wait", { outcome: "TEXT_ARRIVED", waitedMs: waited });
         // El mensaje nuevo lo atiende con su contexto: esta respuesta se descarta (la corrida se cierra sin respuesta).
         return { ...produced, quiet: true };

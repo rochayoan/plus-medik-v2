@@ -1,6 +1,7 @@
 import { MENU_OPTIONS, menuNumberOf, menuSwitchOffer, mightBeMenuChoice } from "./greeting-menu.js";
 import { repeatCandidate } from "./attention-filter.js";
 import { withPhotoContextWait } from "./photo-context-wait.js";
+import { waitForPhotoInProgress, type PhotoWaitOutcome } from "./photo-in-progress.js";
 import { AT_DOOR_MESSAGE, isAtClosedDoor } from "./at-door.js";
 import { plain as plainText } from "./text-normalize.js";
 import { HUMAN_REQUEST_MESSAGE, HUMAN_REQUEST_SIGNATURE, isHumanRequest } from "./human-request.js";
@@ -664,7 +665,7 @@ export async function processTurns(input: IncomingTurn[], deps: QuoteDeps): Prom
         const base = door !== undefined ? (door === index ? doorProducer(turn) : silenceProducer) : person !== undefined ? (person === index ? personProducer(turn) : silenceProducer) : correction !== undefined ? (correction === index ? correctionProducer(turn) : silenceProducer) : home !== undefined ? (home === index ? homeThanksProducer(turn) : silenceProducer) : homeSilent.has(turn.from) ? silenceProducer : results ? (results.responder === index ? resultsProducer(turn, results.action, results.option) : silenceProducer) : resultsOnly.has(turn.from) ? silenceProducer : producerFor(turn, deps)!;
         // Una foto que se atiende SOLA y que no se pudo cotizar espera un rato a que llegue el texto del paciente (ver src/photo-context-wait.ts); sin la configuración, responde de inmediato.
         const photoWait = deps.turns?.photoContextWait;
-        const producer = turn.kind === "IMAGE" && !atDoor.has(turn.from) && !personReply.has(turn.from) && !correctionReply.has(turn.from) && !homeSilent.has(turn.from) && !resultsReply.has(turn.from) && !resultsOnly.has(turn.from) && photoWait ? withPhotoContextWait(base, turn.from, { ...photoWait, contactKeyFor: deps.turns!.contactKeyFor, log: deps.log }) : base;
+        const producer = turn.kind === "IMAGE" && !atDoor.has(turn.from) && !personReply.has(turn.from) && !correctionReply.has(turn.from) && !homeSilent.has(turn.from) && !resultsReply.has(turn.from) && !resultsOnly.has(turn.from) && photoWait ? withPhotoContextWait(base, turn.from, { ...photoWait, contactKeyFor: deps.turns!.contactKeyFor, log: deps.log, ...(turn.timestamp !== undefined ? { writtenAt: turn.timestamp } : {}) }) : base;
         const result = await claimed.run(producer);
         reports[index] = { messageId: turn.messageId, result };
         if (resultsOnly.has(turn.from)) deps.log("results_query_silenced", { kind: "RESULTS_ONLY", sent: false });
@@ -910,6 +911,21 @@ async function processContactBatch(
           deps.log("agent_menu", { event: "CROSSED_SILENT" });
           deps.turns?.convState?.agentReply({ from, messageId: `silent:${leadId}`, replyTo: leadId, reply: { body: "", result: "silent", quality: "ANSWER" } });
           return closeSilent();
+        }
+        // FOTO EN CURSO (05-dic, src/photo-in-progress.ts): si una foto de este contacto todavía se está leyendo, el texto la espera. Si la foto ya respondió y el texto solo pedía eso («1», «¿cuánto sale?»,
+        // «¿realizan?», «gracias»), no se repite; si pregunta otra cosa, el agente responde con la respuesta de la foto ya en el historial.
+        const photoInProgress = deps.turns?.photoInProgress;
+        const ownKey = deps.turns?.contactKeyFor(from);
+        const firstWrittenAt = contactTurns.reduce<number | undefined>((earliest, turn) => (turn.timestamp !== undefined && (earliest === undefined || turn.timestamp < earliest) ? turn.timestamp : earliest), undefined);
+        if (photoInProgress && ownKey && firstWrittenAt !== undefined) {
+          const outcome = await waitForPhotoInProgress(photoInProgress, ownKey, firstWrittenAt * 1000).catch((): PhotoWaitOutcome => ({ kind: "NO_PHOTO" }));
+          if (outcome.kind !== "NO_PHOTO") deps.log("photo_in_progress", { outcome: outcome.kind, waitedMs: outcome.waitedMs, ...(outcome.kind === "PHOTO_DONE" ? { answered: outcome.answered } : {}) });
+          if (outcome.kind === "PHOTO_DONE" && outcome.answered && photoInProgress.onlyAsksWhatThePhotoAnswers && contactTurns.every((turn) => photoInProgress.onlyAsksWhatThePhotoAnswers!(turn.text!))) {
+            await Promise.all(drafts.map((draft) => draft.claimed.skip().catch(() => undefined)));
+            included = runnable.map(() => true);
+            deps.turns?.convState?.agentReply({ from, messageId: `silent:${leadId}`, replyTo: leadId, reply: { body: "", result: "silent", quality: "ANSWER" } });
+            return closeSilent();
+          }
         }
         const piloted = await pilot.produce({
           from,
