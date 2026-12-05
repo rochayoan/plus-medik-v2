@@ -141,6 +141,10 @@ const greetingWait = {
   newerTurn: createNewerTurnCheck(),
   pendingInbound: createPendingInboundCheck({ query: (input) => kapsoClient().messages.query(input) as Promise<{ data?: unknown[] }>, phoneNumberId: () => phoneNumberId(), log: (event, data) => logLine(event, data) })
 };
+// Respuestas duplicadas (04-dic): antes de enviar una respuesta del agente se pregunta a Kapso si el paciente ya escribió otro texto o audio que todavía retiene; si es así, contesta la tanda siguiente.
+const replyDefer = {
+  pendingInbound: createPendingInboundCheck({ query: (input) => kapsoClient().messages.query(input) as Promise<{ data?: unknown[] }>, phoneNumberId: () => phoneNumberId(), log: (event, data) => logLine(event, data), kinds: ["text", "audio"] })
+};
 const contactKeyFor = (phone: string) => contactKeyOf({ hmacKey: process.env.PLUSMEDIK_CONTACT_HMAC_KEY, labPhoneNumberId: process.env.KAPSO_PHONE_NUMBER_ID, contactPhone: phone });
 // Historial de TODOS los mensajes (ENCENDIDO por defecto, sin variables nuevas; ver docs/g6/05-historial-de-mensajes.md y src/message-history.ts): guarda en Supabase lo que escriben los pacientes, las respuestas del agente
 // y los mensajes de la recepción humana, para conservarlos y usarlos desde otros proyectos. Exige las migraciones 21 y 22 aplicadas (sin ellas la escritura falla sin afectar al agente), PLUSMEDIK_CONTACT_HMAC_KEY y
@@ -403,7 +407,7 @@ const realDeps: QuoteDeps = {
       }
     : {}),
   scopedControl: scopedContactControl ? { contactKeyFor, covers: scopedContactControl.covers } : undefined,
-  turns: turnsEnabled ? { contactKeyFor, ...(pauseExpiry ? { pauseExpiry } : {}), resultsStage, homeVisitStage, waitingForPerson: waitingForPersonCheck, correctionAcked: correctionAckedCheck, ...(photoContextWait ? { photoContextWait } : {}), replyGuard: replyGuardConfig, attention: attentionConfig, instantPhotoQuotes: instantPhotoQuotesEnabled, dailyCap: dailyReplyCap, ...(convState ? { convState } : {}), ...(agentPilot ? { agentPilot } : {}), ...(agentPilot ? { menuChoice, afterMenu, menuEvents } : {}), ...(agentPilot && greetingWait ? { greetingWait } : {}),
+  turns: turnsEnabled ? { contactKeyFor, ...(pauseExpiry ? { pauseExpiry } : {}), resultsStage, homeVisitStage, waitingForPerson: waitingForPersonCheck, correctionAcked: correctionAckedCheck, ...(photoContextWait ? { photoContextWait } : {}), replyGuard: replyGuardConfig, attention: attentionConfig, instantPhotoQuotes: instantPhotoQuotesEnabled, dailyCap: dailyReplyCap, ...(convState ? { convState } : {}), ...(agentPilot ? { agentPilot } : {}), ...(agentPilot ? { menuChoice, afterMenu, menuEvents } : {}), ...(agentPilot && greetingWait ? { greetingWait } : {}), ...(agentPilot ? { replyDefer } : {}),
     crmHandoff: crmOutbox,
     // Métodos de pago ignorados hasta que se implementen (decisión del dueño): ni agente de siempre ni agente nuevo dicen nada de pagos; el resto del mensaje se atiende.
     ignorePayment: true,

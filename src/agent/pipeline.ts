@@ -11,6 +11,8 @@ import { addToPreviousQuote, applyOptionChoice, keepPreviousQuote, lastOffer } f
 import { resultsStageOf } from "../results-silence.js";
 import { verifyReply } from "./verify.js";
 import { directQuoteNeed } from "../study-needs.js";
+import { unansweredRecent } from "./unanswered.js";
+import { asksVisit, VISIT_GUIDE } from "./visit-intent.js";
 import { standingHoursFact } from "../business-answers.js";
 import { lastQuotePreparation } from "./visit-facts.js";
 
@@ -122,8 +124,10 @@ export async function runAgentTurn(deps: AgentDeps, input: AgentTurnInput): Prom
   const done = (decision: Omit<AgentDecision, "usage" | "toolRuns" | "facts" | "violations"> & Partial<Pick<AgentDecision, "toolRuns" | "facts" | "violations">>): AgentDecision =>
     ({ toolRuns: [], facts: [], violations: [], ...decision, usage });
   if (input.utterances.length === 0) return done({ status: "VERIFIED" });
-  // Solo agradecimientos, despedidas o «ya me atendieron»: no se responde (sin llamar al modelo). Un mensaje con algo más sigue el camino de siempre.
-  if (input.utterances.every((utterance) => isCourtesyOnly(utterance.text))) return done({ status: "SILENT", planFallback: "courtesy_only" });
+  // Mensajes del paciente de los últimos minutos que quedaron sin respuesta (04-dic: la respuesta no sale si el paciente sigue escribiendo; esta tanda los contesta junto con lo nuevo).
+  const unanswered = unansweredRecent(recent, input.now ?? new Date()).filter((entry) => !isCourtesyOnly(entry.text));
+  // Solo agradecimientos, despedidas o «ya me atendieron»: no se responde (sin llamar al modelo). Un mensaje con algo más sigue el camino de siempre (también si antes quedó una pregunta sin responder).
+  if (input.utterances.every((utterance) => isCourtesyOnly(utterance.text)) && unanswered.length === 0) return done({ status: "SILENT", planFallback: "courtesy_only" });
   // Convenio o laboratorio aliado detectado por formato/regla: se registra y el agente calla siempre sin gastar modelo ni cotizar.
   if (input.utterances.some((utterance) => isAlliedLabMessage(utterance.text))) {
     const attempt = capabilities.handoff && deps.handoff && !deps.cancelled?.();
@@ -196,7 +200,7 @@ export async function runAgentTurn(deps: AgentDeps, input: AgentTurnInput): Prom
   }
 
   // 2. Herramientas de solo lectura. «Sin datos» pasa al modelo como una nota, no como un fallo.
-  const patientText = input.utterances.map((utterance) => utterance.text).join("\n");
+  const patientText = [...unanswered.map((entry) => entry.text), ...input.utterances.map((utterance) => utterance.text)].join("\n");
   const tooled = await runToolCalls(deps.tools, plan.toolCalls, { now, patientText });
   const { runs, blocks } = tooled;
   // Orientación general (src/agent/clinical-guidance.ts): preparación o valores de referencia sin dato del laboratorio. Reemplaza el «sin datos» del conocimiento (no se le dice al modelo que no lo invente).
@@ -213,7 +217,17 @@ export async function runAgentTurn(deps: AgentDeps, input: AgentTurnInput): Prom
   const standing: Fact[] = (deps.standingFacts ?? defaultStandingFacts)({ now, recent })
     .filter((fact) => !toolFacts.some((other) => other.text.includes(fact.text) || fact.text.includes(other.text)))
     .map((fact, index) => ({ ...fact, id: `standing:${index + 1}` }));
-  const facts = [...(guidance.length > 0 ? [...toolFacts, ...guidanceFacts(guidance)] : toolFacts), ...standing];
+  // Arregla su visita y su última cotización trae preparación (04-dic): indicación explícita de invitarlo y recordarle esa preparación (con los datos solos casi nunca la recordaba).
+  // Si la cotización salió sin el bloque de preparación (p. ej. sin preparaciones aprobadas agregadas), se busca la aprobada de esos estudios con la herramienta de siempre.
+  const visiting = asksVisit(patientText);
+  const quotePreparationShown = standing.some((fact) => fact.source === "QUOTE_ENGINE" && /Preparación que ya se le indicó/.test(fact.text));
+  const lastQuoteText = visiting && !quotePreparationShown ? [...recent].reverse().find((entry) => entry.from === "ASSISTANT" && /Total de los estudios cotizados/.test(entry.text))?.text : undefined;
+  const fetchedPreparation: Fact[] =
+    lastQuoteText && !toolFacts.some((fact) => fact.refs.some((ref) => ref.startsWith("preparation:"))) && deps.tools.get("study_preparation")
+      ? (await runToolCalls(deps.tools, [{ tool: "study_preparation", input: { text: lastQuoteText.slice(0, 1500) } }], { now, patientText: lastQuoteText.slice(0, 1500) }).catch(() => ({ facts: [] as Fact[] }))).facts.map((fact) => ({ ...fact, id: `visit:${fact.id}` }))
+      : [];
+  const visitGuide: Fact[] = visiting && (quotePreparationShown || fetchedPreparation.length > 0) ? [{ ...VISIT_GUIDE, id: "visit:guide" }] : [];
+  const facts = [...(guidance.length > 0 ? [...toolFacts, ...guidanceFacts(guidance)] : toolFacts), ...standing, ...fetchedPreparation, ...visitGuide];
   const preparationFigures = guidance.includes("PREPARATION") || facts.some((fact) => fact.refs.some((ref) => ref.startsWith("preparation:")));
   const notes = guidance.length > 0 || preparationFacts.length > 0 ? tooled.notes.filter((note) => !note.startsWith("lab_info:")) : tooled.notes;
   const guidanceInfo = guidance.length > 0 ? { guidance } : {};

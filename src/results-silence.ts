@@ -39,6 +39,7 @@ const SAMPLE_DONE =/\b(ya )?(me (tomaron|sacaron)|le (tomaron|sacaron)|deje|traj
 const PORTAL = /\b(contrasena|clave)\b.*\b(orden|entrar|ingresar|resultado\w*|sistema|pagina)\b|\b(orden|entrar|ingresar)\b.*\b(contrasena|clave)\b|\b(entrar|ingresar|acceder|abrir)\b.*\b(sistema|pagina|portal|plataforma)\b/;
 const HYPOTHETICAL = /\b(entregarian|entregaria|estaria|estarian|saldria|saldrian|tendria|tendrian|demoraria|demorarian|tardaria|tardarian)\b/;
 const HOW_LONG = /\b(en cuanto( tiempo)?|cuantas horas|cuantos dias|en que tiempo|que tiempo)\b/;
+const NEED_BY = /\b(?:necesito|necesitaria|debo tener|tengo que tener|tendria que tener|me hace falta|los necesito|lo necesito|los requiero)\b[^.?!\n]{0,50}\bpara (?:el|la|mi|este|esta|el dia) ?(?:lunes|martes|miercoles|jueves|viernes|sabado|domingo|manana|pasado manana|consulta|cita|control|viaje|trabajo|operacion|cirugia|\d{1,2})\b/;
 const ALREADY = /\b(ya|listos?|salio|salieron|ayer|anoche|esta manana|hace \d+ dias|el (lunes|martes|miercoles|jueves|viernes|sabado|domingo))\b/;
 
 // Pedir que SU resultado salga antes («el panel mixto… ¿será que no puede salir lo más antes posible?», caso real 30-nov, sin decir «resultado»): es de resultados (el agente lo cotizaba).
@@ -78,6 +79,9 @@ export function routeResultsMessage(text: string): ResultsRouting {
   // «¿En cuánto salen?», «¿cuándo me entregarían?» sin nada que diga que el estudio YA se hizo: es cuánto TARDA (para hacérselo; suele venir justo después de una cotización). Lo responde el agente
   // con el tiempo de entrega del catálogo, no se piden datos de un resultado que no existe.
   if ((HYPOTHETICAL.test(message) || HOW_LONG.test(message)) && !ALREADY.test(message) && !DONE_ALREADY.test(message) && !new RegExp(SAMPLE_DONE.source).test(message) && !PORTAL.test(message)) return "NORMAL";
+  // Para CUÁNDO necesita los resultados de algo que todavía no se hizo («Debo tener los resultados para mi consulta del martes», caso real 04-dic tras una cotización): es preventa, lo responde el agente con
+  // el tiempo de entrega. Si algo dice que el estudio YA se hizo («me hice el examen ayer…»), sigue siendo una consulta de su resultado. El día después de «para» no cuenta como «ya se hizo el lunes».
+  if (NEED_BY.test(message) && !ALREADY.test(message.replace(/\bpara (?:el|la|mi|este|esta) \w+/g, " ")) && !DONE_ALREADY.test(message) && !new RegExp(SAMPLE_DONE.source).test(message) && !PORTAL.test(message) && !PENDING_DELIVERY.test(message)) return "NORMAL";
   // Cualquier otra consulta sobre un resultado propio («quiero consultar mis resultados», «resultado de Juan Pérez»): recepción verifica con los datos del paciente (decisión del dueño, 19-nov: ya no se calla).
   return "READY_CHECK";
 }
