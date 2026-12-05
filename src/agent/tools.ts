@@ -11,7 +11,7 @@ import type { CatalogStudy } from "../types.js";
 import { emojiFor, formatBs, turnaroundSuffix } from "../whatsapp-quote.js";
 import type { Fact, ToolCall, ToolContext, ToolDef, ToolErrorCode, ToolRun } from "./contracts.js";
 import { isOnlyAsking, needOf, restOfNeed } from "../study-needs.js";
-import { combinedStudyFor, isExactCatalogName, isOnlyMethod, truncatedCatalogName, withoutDiseaseWords, withoutSampleSite, withoutUnavailableMethod } from "../mention-cleanup.js";
+import { antibodyClassClash, combinedStudyFor, isExactCatalogName, isOnlyMethod, truncatedCatalogName, withoutDiseaseWords, withoutSampleSite, withoutUnavailableMethod } from "../mention-cleanup.js";
 import { chooseAmong, knownNamesOf, reviewFuzzy, sampleAsAdjective, typoSuggestions, coreOfMention, allNameWords, namedChoice, namesWord, IG_WORDS, FORM_WORDS, STOP_WORDS, isPanel, hasWord, versionBase, withVersionSiblings, chooseVersions, withJoinedAcronyms, groupOf, plainMention, textDecisionFor } from "../study-choice.js";
 export { chooseVersions, coreOfMention, sampleAsAdjective, withVersionSiblings } from "../study-choice.js";
 
@@ -227,6 +227,7 @@ export function quoteStudiesTool(options: { loadCatalog: () => Promise<readonly 
       const groupNotes = new Set<string>();
       const doubt = (mention: string, list: readonly CatalogStudy[]) => {
         for (const study of list) {
+          if (antibodyClassClash(mention, study.name)) continue;
           doubtful.set(study.id, study);
           const group = doubtGroups.get(mention) ?? [];
           if (!group.some((item) => item.id === study.id)) group.push(study);

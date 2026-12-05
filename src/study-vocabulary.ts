@@ -18,7 +18,8 @@ export const withoutListMarker = (text: string): string => text.replace(LIST_MAR
 
 // Abreviaturas con que se escriben los pedidos, sobre texto en minúsculas y sin tildes: «Sol.» (solicito) delante del nombre, y «ac.» delante del nombre de un ácido.
 // «Ac» delante de otra cosa significa «anticuerpos»: no se toca.
-export const REQUEST_PREFIX = /^(?:se\s+)?(?:solicitud\s+de|solicit[oa]|sol\.?)\s+(?=\S)/;
+// (05-dic) «proceder por IFI…», «realizar por ELISA…» también son la forma de pedir, no parte del estudio.
+export const REQUEST_PREFIX = /^(?:(?:se\s+)?(?:solicitud\s+de|solicit[oa]|sol\.?)|(?:proceder|procesar|realizar|hacer)\s+(?:por|con|el|la)?)\s+(?=\S)/;
 export const ACID_ABBREVIATION = /\bac\.?\s+(?=(?:urico|folico|valproico|lactico|biliares)\b)/g;
 // «Ig M» escrito separado es «IgM».
 export const joinIsotypes = (text: string): string => text.replace(/\big ([gmae])\b/g, "ig$1");
