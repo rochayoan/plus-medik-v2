@@ -4,6 +4,7 @@ import type { CatalogStudy } from "./types.js";
 import { typoCandidates } from "./catalog-search.js";
 import { isTypoOf } from "./typo.js";
 import { splitStudyMentions } from "./study-mentions.js";
+import { synonymsOf } from "./study-synonyms.js";
 import { ambiguousQuantification, onlyDescriptive, reliesOnDescriptive } from "./mention-guards.js";
 import { ACID_ABBREVIATION, joinIsotypes, REQUEST_PREFIX } from "./study-vocabulary.js";
 
@@ -346,9 +347,49 @@ const withoutBloodWords = (text: string): string => text.replace(/\b(?:serico|se
 // Pruebas moleculares (carga viral, detección por PCR): nunca por defecto; solo si la línea las nombra («CMV» → IgG + IgM, no la carga viral de Bs 600).
 const MOLECULAR_NAME = /\b(?:carga viral|deteccion|biologia molecular)\b|\bqpcr\b/;
 const MOLECULAR_ASKED = /\b(?:carga|viral|deteccion|pcr|qpcr|adn|arn|genotipo|genotipificacion|molecular)\b/;
+// (05-dic) «LIPIDOS (PERFIL LIPIDICO)»: un nombre de grupo del laboratorio fuera o dentro del paréntesis, y la otra parte solo lo aclara. Se elige ese grupo solo si la otra parte NO es
+// otro estudio del catálogo («LIPIDOS TOTALES (…)»), ni otro grupo distinto, ni una lista de estudios («(colesterol, triglicéridos)»: se cotizaría lo que no se pidió).
+const LIST_SEPARATOR = /[,;+/]|\s(?:y|e)\s/;
+function groupFromParenthesis(text: string, catalog: readonly CatalogStudy[]): ReadingChoice | undefined {
+  const parts = /^([^()]*)\(([^()]+)\)([^()]*)$/.exec(text.trim());
+  if (!parts) return undefined;
+  const outerRaw = `${parts[1]} ${parts[3]}`;
+  const outer = normalizeStudyKey(outerRaw);
+  const inner = normalizeStudyKey(parts[2]!);
+  if (outer === "" || inner === "") return undefined;
+  const groupFor = (key: string) => STUDY_GROUPS.find((item) => item.phrases.includes(key));
+  const outerGroup = groupFor(outer);
+  const innerGroup = groupFor(inner);
+  if (outerGroup && innerGroup && outerGroup !== innerGroup) return undefined;
+  const group = outerGroup ?? innerGroup;
+  if (!group || group.pending) return undefined;
+  if (!(outerGroup && innerGroup)) {
+    const [otherKey, otherRaw] = outerGroup ? [inner, parts[2]!] : [outer, outerRaw];
+    if (LIST_SEPARATOR.test(` ${otherRaw.toLowerCase()} `)) return undefined;
+    if (catalog.some((study) => study.active && (normalizeStudyKey(study.name) === otherKey || (study.normalizedAliases ?? []).includes(otherKey)))) return undefined;
+  }
+  const found = groupOf(outerGroup ? outer : inner, catalog);
+  if (!found || found.pending || found.studies.length !== group.components.length || !found.studies.every((study) => study.active)) return undefined;
+  return { studies: found.studies, rule: "LAB_GROUP", ...(found.note ? { note: found.note } : {}) };
+}
+// La línea con cada tramo de palabras que es un sinónimo aprobado cambiado por sus otras formas: «cmv igg» → «citomegalovirus igg». Sin la línea original.
+function withSynonyms(text: string): string[] {
+  const words = normalizeStudyKey(text).split(" ").filter((word) => word !== "");
+  const forms = new Set<string>();
+  for (let start = 0; start < words.length; start++) {
+    for (let end = Math.min(words.length, start + 4); end > start; end--) {
+      for (const other of synonymsOf(words.slice(start, end).join(" "))) forms.add([...words.slice(0, start), other, ...words.slice(end)].join(" "));
+    }
+  }
+  return [...forms];
+}
 export function decideFromReading(text: string, candidateIds: readonly string[], catalog: readonly CatalogStudy[], options: { bloodDefault?: boolean } = {}): ReadingChoice | undefined {
+  const fromParenthesis = groupFromParenthesis(text, catalog);
+  if (fromParenthesis) return fromParenthesis;
   const keys = [...new Set([normalizeStudyKey(text), normalizeStudyKey(coreOfMention(text))])].filter((key) => key !== "");
-  for (const key of keys) {
+  // (05-dic) «Galactomanano sérico», «… en sangre»: la sangre es la muestra de siempre, así que es el mismo grupo del laboratorio que «galactomanano». No si el documento declara otra muestra.
+  const groupKeys = options.bloodDefault === false ? keys : [...new Set([...keys, ...keys.map(withoutBloodWords)])].filter((key) => key !== "");
+  for (const key of groupKeys) {
     const group = STUDY_GROUPS.find((item) => item.phrases.includes(key));
     if (!group || group.pending) continue;
     const found = groupOf(key, catalog);
@@ -395,9 +436,13 @@ export function decideFromReading(text: string, candidateIds: readonly string[],
   // 1) Lo que cotizaría el TEXTO con esa misma línea (nombres, alias, sinónimos: «toxoplasma» = «toxo»), si lo resuelve entero y sin dudas.
   const text_ = textDecisionFor(text, catalog);
   if (!text_.unresolved && text_.doubt.length === 0 && related(text_.sure)) return { studies: text_.sure, rule: "VERSION" };
-  // 2) Si no, la regla de versiones sobre las opciones del modelo.
-  const chosen = chooseAmong(candidates, text, catalog);
-  return chosen && related(chosen) ? { studies: chosen, rule: "VERSION" } : undefined;
+  // 2) Si no, la regla de versiones sobre las opciones del modelo. (05-dic) Si la línea es una sigla o un sinónimo aprobado (study-synonyms.ts) que no aparece en los nombres («CMV» y
+  // «CITOMEGALOVIRUS IgG / IgM»), se prueba con sus sinónimos. Solo vale si lo elegido sigue siendo una versión del mismo estudio que las opciones del modelo.
+  for (const form of [text, ...withSynonyms(coreOfMention(text))]) {
+    const chosen = chooseAmong(candidates, form, catalog);
+    if (chosen && related(chosen)) return { studies: chosen, rule: "VERSION" };
+  }
+  return undefined;
 }
 
 // Lo que la cotización por texto haría con una línea: la misma separación de nombres («toxoplasma igg e igm» → dos; «toxoplasma» → «toxo»), el mismo motor (quote-session.ts) y la misma decisión
