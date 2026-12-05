@@ -347,6 +347,14 @@ function contrastWithExact(
   const reasonText = outcome.kind === "MATCH" ? "" : outcome.reason;
 
   if (!result.agreement) {
+    // (04-dic) El texto leído ES el nombre exacto de un estudio del catálogo («GLUCOSA» impreso) y una de las dos pasadas lo respalda: la otra pasada (glucosuria, caso real 26ae4c38) no lo
+    // contradice de verdad, es ruido del modelo. Gana el exacto, como la regla «línea igual al nombre de una opción» del laboratorio. Solo por NOMBRE (no por alias) y solo con respaldo de una pasada.
+    const exactStudy = exactId ? catalogById.get(exactId) : undefined;
+    const isExactName = exactStudy !== undefined && exactStudy.active && normalizeStudyKey(match.matchedText) === exactStudy.normalizedName;
+    const passSupports = (pass: ShadowBatch["results"][number]["passes"][number]) => pass.kind === "MATCH" && pass.studyId === exactId;
+    if (isExactName && result.passes.some(passSupports)) {
+      return { info: { ...base, kind: "MATCH", studyIds: [exactId!], contrast: "CONFIRMS_EXACT", reason: "nombre exacto del catálogo respaldado por una pasada" }, reasons: [] };
+    }
     return {
       info: { ...base, studyIds: ids, contrast: exactId ? "CONTRADICTS_EXACT" : "NO_SEMANTIC_MATCH", reason: reasonText },
       reasons: ["semantic_passes_disagree", ...(exactId ? ["semantic_contradicts_exact" as const] : [])]

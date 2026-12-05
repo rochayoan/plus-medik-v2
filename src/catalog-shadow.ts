@@ -82,9 +82,27 @@ function impliedSample(category?: string | null): string[] {
   return [];
 }
 
+// Muestras que declara el propio laboratorio en lab_tests.sample_type («Orina 20 ml», «Suero 500 ul», «Heces fecales»). Suero y plasma son sangre.
+const SAMPLE_SYNONYMS: Record<string, string> = { suero: "sangre", plasma: "sangre", sanguinea: "sangre" };
+function declaredSamples(sampleType?: string | null): string[] {
+  if (!sampleType) return [];
+  const out = new Set<string>();
+  for (const token of identityTokens(normalizeStudyKey(sampleType))) {
+    const sample = SAMPLE_SYNONYMS[token] ?? (DIM_TOKENS.muestra.has(token) ? token : undefined);
+    if (sample) out.add(sample);
+  }
+  return [...out];
+}
+
 export function studyQualifiers(study: CatalogStudy): Qualifiers {
   const q = qualifiersOf(identityTokens(study.normalizedName));
-  if (q.muestra.size === 0) for (const sample of impliedSample(study.category)) q.muestra.add(sample);
+  if (q.muestra.size === 0) {
+    // La categoría solo ADIVINA la muestra (OXIDOLOGIA → sangre). Si el laboratorio declara otra en sample_type, manda lo declarado: TEST DE INDICAN es de «Orina 20 ml» (caso real 04-dic, 5e49d77d:
+    // «Test de Indican en orina» se rechazaba por «contradicción en muestra»). Sin muestra adivinada no se agrega nada (no cambia a qué estudios se les exige muestra).
+    const implied = impliedSample(study.category);
+    const declared = implied.length > 0 ? declaredSamples(study.sampleType) : [];
+    for (const sample of declared.length > 0 ? declared : implied) q.muestra.add(sample);
+  }
   return q;
 }
 

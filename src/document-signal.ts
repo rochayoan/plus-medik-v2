@@ -77,10 +77,10 @@ export type Edge = "top" | "bottom" | "left" | "right";
 const EDGE_NAMES: Record<Edge, string> = { top: "superior", bottom: "inferior", left: "izquierdo", right: "derecho" };
 
 const definitions: Record<(typeof DOCUMENT_TYPES)[number], string> = {
-  TEXT_EXPLICIT_REQUEST: "TEXT_EXPLICIT_REQUEST: solicitud impresa o digitada que nombra explícitamente los estudios pedidos.",
+  TEXT_EXPLICIT_REQUEST: "TEXT_EXPLICIT_REQUEST: solicitud impresa o digitada que nombra explícitamente los estudios pedidos (también una lista o cotización impresa de estudios por realizar, aunque no tenga firma de médico).",
   MARK_DEPENDENT_FORM: "MARK_DEPENDENT_FORM: formulario impreso con una lista de estudios donde los pedidos se indican con una marca (X, check, círculo, subrayado, tachado, rayón...). Los datos manuscritos del paciente, del diagnóstico o del médico NO lo convierten en manuscrito: lo que importa es cómo se piden los estudios.",
   HANDWRITTEN_REQUEST: "HANDWRITTEN_REQUEST: el pedido clínico depende de texto manuscrito (los estudios están escritos a mano como texto libre).",
-  NOT_A_REQUEST: "NOT_A_REQUEST: el documento no es una solicitud de estudios de laboratorio.",
+  NOT_A_REQUEST: "NOT_A_REQUEST: el documento no pide estudios por realizar (resultados con valores medidos, comprobantes de pago, documentos de identidad, trámites).",
   UNKNOWN: "UNKNOWN: no se puede determinar el tipo de documento."
 };
 

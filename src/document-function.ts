@@ -78,10 +78,10 @@ export function derivationCues(texts: string[], options: { objects?: boolean } =
 
 // Definiciones compartidas: las usa la comprobación enfocada y la señal de documento (documentFunction), para que ambas clasifiquen igual.
 export const FUNCTION_DEFINITIONS: string[] = [
-    "- MEDICAL_REQUEST: una solicitud, orden o receta emitida por un médico o centro para que se realicen estudios de laboratorio a un paciente (puede estar escrita a mano, impresa o en un formulario con casillas). Una orden de un paciente 'derivado a laboratorio', con los estudios por realizar, es MEDICAL_REQUEST.",
+    "- MEDICAL_REQUEST: una solicitud, orden o receta emitida por un médico o centro para que se realicen estudios de laboratorio a un paciente (puede estar escrita a mano, impresa o en un formulario con casillas). Una orden de un paciente 'derivado a laboratorio', con los estudios por realizar, es MEDICAL_REQUEST. También lo es una LISTA de estudios de laboratorio POR REALIZAR aunque no tenga firma ni sello de médico: una cotización o presupuesto de este u otro laboratorio (con o sin precios), una lista impresa o escrita a mano, o una captura con los nombres de los estudios. El paciente la envía para que se le coticen esos estudios.",
     "- SAMPLE_DERIVATION: tarjeta o formulario de DERIVACIÓN o ENVÍO de una muestra YA TOMADA, de un laboratorio u hospital de origen a otro laboratorio. Suele nombrar el origen y el destino, traer un código y la prueba escrita, y a menudo el tubo o la jeringa con la muestra delante.",
     "- SAMPLE_LABEL: la etiqueta o rótulo de un tubo o contenedor de muestra.",
-    "- OTHER_NON_REQUEST: cualquier otro documento que no pide estudios a cotizar (resultados, informes, facturas, trámites administrativos).",
+    "- OTHER_NON_REQUEST: cualquier otro documento que no pide estudios a cotizar: resultados o informes con valores ya medidos, comprobantes de pago, recibos o facturas de algo ya pagado, documentos de identidad, trámites administrativos. Una lista de estudios por realizar NO es OTHER_NON_REQUEST aunque tenga columnas de precio o se titule «cotización».",
     "- UNCLEAR: no puedes decidir con lo que se ve."
 ];
 
