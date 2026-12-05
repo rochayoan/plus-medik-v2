@@ -25,6 +25,8 @@ const REFUSAL = /\b(no (puedo|podemos|es posible|tengo|disponemos|cuento|contamo
 const LIST_MARKER = /^[ 	]*[1-5](?:️?⃣|[.)])[ 	]+/gm;
 // Voseo (el laboratorio trata de «tú»): formas verbales inequívocas del voseo, CON su tilde (sin tilde, «pasame» o «mira» también son de «tú»). Se pide reescribir.
 const VOSEO = /(?<![\p{L}])(querés|podés|tenés|sabés|venís|decís|hacés|necesitás|preferís|decime|contame|escribime|avisá|mirá|tratá)(?![\p{L}])/iu;
+// Una oración sobre resultados, entregas, plazos o respuestas: ahí una cifra del horario general NO sirve de respaldo.
+const ABOUT_DELIVERY = /\b(resultado\w*|entreg\w*|list[oa]s?|demor\w*|tard\w*|respond\w*|respuesta\w*|plazo\w*|sale|salen|saldra\w*|estara\w*|informe\w*)\b/;
 // Cortesías que parecen datos pero no lo son.
 const COURTESY = /\bbuen(os|as)? (dias?|tardes?|noches?)\b/g;
 
@@ -38,10 +40,21 @@ export function verifyReply(input: { text: string; facts: readonly Fact[]; patie
   if (body.length > MAX_AGENT_REPLY_CHARS) problems.push({ code: "REPLY_TOO_LONG" });
   // Pueden aparecer las cifras del paciente y las de lo que devolvieron las herramientas (los nombres de estudios del catálogo, que pueden llevar números como «vitamina B12», no llevan precios).
   const allowed = new Set<string>(extractTokens(input.patientText ?? ""));
-  for (const fact of input.facts) for (const token of extractTokens(fact.text)) allowed.add(token);
+  for (const fact of input.facts) if (fact.scope !== "HOURS") for (const token of extractTokens(fact.text)) allowed.add(token);
+  // Las cifras del horario general respaldan solo oraciones sobre la atención, no sobre resultados ni plazos.
+  const hoursAllowed = new Set<string>();
+  for (const fact of input.facts) if (fact.scope === "HOURS") for (const token of extractTokens(fact.text)) hoursAllowed.add(token);
   const folded = fold(body.replace(LIST_MARKER, "- ")).replace(COURTESY, " ");
   if (CURRENCY.test(folded)) problems.push({ code: "PRICE_OUTSIDE_QUOTE" });
-  const loose = [...extractTokens(input.guidanceFigures ? folded.replace(GUIDANCE_FIGURES, " ") : folded)].filter((token) => !allowed.has(token));
+  const checked = input.guidanceFigures ? folded.replace(GUIDANCE_FIGURES, " ") : folded;
+  // Oraciones: se cortan en un punto SEGUIDO de espacio (no dentro de un enlace ni de «7.30»), y en ! ? ; o salto de línea.
+  const sentences = checked.split(/(?<=[.!?])\s+|[!?¡¿;\n]+/);
+  const loose = [...extractTokens(checked)].filter((token) => {
+    if (allowed.has(token)) return false;
+    if (!hoursAllowed.has(token)) return true;
+    const where = sentences.filter((sentence) => extractTokens(sentence).has(token));
+    return where.length === 0 || where.some((sentence) => ABOUT_DELIVERY.test(sentence));
+  });
   if (loose.length > 0) problems.push({ code: "UNGROUNDED_FIGURE", detail: loose.slice(0, 5).map((token) => token.split(":")[0]).join(",") });
   if (VOSEO.test(body)) problems.push({ code: "VOSEO" });
   if (!input.handoff && folded.split(/[.!?¡¿\n,;]+|\bpero\b/).some((sentence) => HUMAN_PROMISE.test(sentence) && !REFUSAL.test(sentence))) problems.push({ code: "UNREGISTERED_HANDOFF_PROMISE" });

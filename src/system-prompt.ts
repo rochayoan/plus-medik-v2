@@ -115,8 +115,8 @@ export const BUSINESS_DATA: BusinessData = {
   HORARIOS: {
     // Horario GENERAL confirmado; no extiende a cada servicio ni a tiempos de entrega.
     estado: "CONFIRMADO",
-    fuente: "confirmacion_responsable_2026-10-30/precio_igual_a_toda_hora_dueno_2026-11-21",
-    vigenteHasta: "2026-12-31",
+    fuente: "confirmacion_responsable_2026-10-30/precio_igual_a_toda_hora_dueno_2026-11-21/vigencia_2027_responsable_2026-12-04",
+    vigenteHasta: "2027-12-31",
     datos: `
 - Atención general del laboratorio: las 24 horas, todos los días del año (lunes a domingo, los 365 días).
 - No es necesario sacar cita previa.

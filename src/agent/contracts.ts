@@ -18,6 +18,9 @@ export interface Fact {
   text: string;
   // Registros que respaldan el hecho (id, versión, hash): para auditar de dónde salió. Nunca texto de pacientes.
   refs: string[];
+  // HOURS: el horario general que el redactor tiene siempre (04-dic). Sus cifras («24 horas», «365 días») solo respaldan una oración sobre la atención, nunca una sobre resultados, entregas o plazos
+  // («tus resultados estarán en 24 horas» sigue rechazada).
+  scope?: "HOURS";
 }
 
 // ───────────────────────────── el mensaje y las capacidades ─────────────────────────────

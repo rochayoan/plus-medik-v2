@@ -1,0 +1,36 @@
+{
+  "id": "visita-tras-cotizar-04dic",
+  "descripcion": "04-dic (caso real): tras la cotización pregunta si le hacen todo mañana y si puede estar a las 7. Debe confirmar que sí, sin cita, 24 h, sin reenviar la cotización ni decir que no puede confirmar",
+  "pasos": [
+    {
+      "paciente": "Me solicitaron lo siguiente: hemograma, examen general de orina, glucosa e insulina basal",
+      "espera": {
+        "camino": "COTIZA"
+      }
+    },
+    {
+      "lote": [
+        "Me podrían hacer todo mañana?",
+        "Podría estar tipo 7 de la mañana en el laboratorio"
+      ],
+      "espera": {
+        "contiene": [
+          "24 horas",
+          "/cita/i"
+        ],
+        "no_contiene": [
+          "/no (tengo|pude|puedo) (confirm|verific)/i",
+          "/llam(ar|a|es)/i",
+          "Bs "
+        ],
+        "max_lineas": 6
+      }
+    },
+    {
+      "paciente": "gracias",
+      "espera": {
+        "sin_respuesta": true
+      }
+    }
+  ]
+}
