@@ -58,6 +58,19 @@ const SEND_OWN_RESULT = new RegExp(
     String.raw`|\bpor (?:este medio|whatsapp|aqui|aca)\b.*\b(?:envi\w*|mand\w*|entreg\w*|${OWN_LAB})\b`
 );
 
+// (05-dic, caso real 3) «el resultado del paciente <nombre y apellidos>, ¿a qué hora saldría?»: el condicional («saldría») parecía preventa y el agente terminó mostrando el menú. Si el mensaje
+// NOMBRA al paciente del resultado («del paciente …», «de la paciente …», o nombre y apellido con mayúscula después de «resultado de»), ese estudio ya se hizo: es una consulta de resultado.
+const PATIENT_WORD = /\bresultados?\s+(?:del|de\s+la|de\s+el)\s+paciente\b/i;
+const CAPITALIZED_NAME = /\b[Rr]esultados?\s+(?:[Dd]e|[Dd]el)\s+(?:(?:la|el)\s+)?(?:[Pp]aciente\s+|[Ss]e[ñn]ora?\s+|[Ss]ra?\.?\s+|[Dd]o[ñn]a?\s+)?([A-ZÁÉÍÓÚÑ][a-záéíóúñ]+)\s+([A-ZÁÉÍÓÚÑ][a-záéíóúñ]+)/;
+// Un estudio escrito con mayúsculas («el resultado de Hemograma Completo») no es un nombre de persona.
+const STUDY_WORDS = new Set(["hemograma", "glucosa", "vitamina", "perfil", "examen", "prueba", "pruebas", "cultivo", "urocultivo", "coprocultivo", "panel", "orina", "heces", "colesterol", "trigliceridos", "creatinina", "urea", "acido", "insulina", "ferritina", "hepatitis", "chagas", "dengue", "covid", "pcr", "curva", "tolerancia", "beta", "hcg", "antigeno", "anticuerpo", "anticuerpos", "factor", "proteina", "hemoglobina", "electrolitos", "ionograma", "sodio", "potasio", "calcio", "magnesio", "fosforo", "bilirrubina", "transaminasa", "transaminasas", "tiempo", "grupo", "embarazo", "toxoplasma", "rubeola", "citomegalovirus", "helicobacter", "procalcitonina", "lipidos", "lipidico", "completo", "completa", "general", "tiroides", "hormona", "hormonas", "testosterona", "estradiol", "progesterona", "prolactina", "cortisol", "psa", "plaquetas", "glicosilada", "sangre", "analisis", "laboratorio", "laboratorios", "estudio", "estudios", "test", "antigenos", "igg", "igm"]);
+function namesThePatient(raw: string): boolean {
+  const clipped = raw.slice(0, 600);
+  if (PATIENT_WORD.test(plain(clipped))) return true;
+  const match = CAPITALIZED_NAME.exec(clipped);
+  return Boolean(match && !STUDY_WORDS.has(plain(match[1]!)) && !STUDY_WORDS.has(plain(match[2]!)));
+}
+
 // Se analiza el lote completo. Solo las consultas inequívocas se redirigen.
 // La frase de horario es canónica: jamás se traslada la parte privada de
 // resultados a las herramientas, al LLM ni a la respuesta.
@@ -75,10 +88,10 @@ export function routeResultsMessage(text: string): ResultsRouting {
   // Interpretación de un resultado («¿es normal?», «salió alto»): silencio, lo ve la Dra. Una URGENCIA no: se piden los datos como en cualquier consulta de resultados (decisión del dueño, 21-nov).
   if (INTERPRET.test(message)) return "SILENT";
   // Cuánto tarda un resultado, sin hablar de uno propio: información para hacerse el estudio (flujo normal).
-  if (TURNAROUND_INFO.test(message) && !MINE.test(message)) return "NORMAL";
+  if (TURNAROUND_INFO.test(message) && !MINE.test(message) && !namesThePatient(text)) return "NORMAL";
   // «¿En cuánto salen?», «¿cuándo me entregarían?» sin nada que diga que el estudio YA se hizo: es cuánto TARDA (para hacérselo; suele venir justo después de una cotización). Lo responde el agente
   // con el tiempo de entrega del catálogo, no se piden datos de un resultado que no existe.
-  if ((HYPOTHETICAL.test(message) || HOW_LONG.test(message)) && !ALREADY.test(message) && !DONE_ALREADY.test(message) && !new RegExp(SAMPLE_DONE.source).test(message) && !PORTAL.test(message)) return "NORMAL";
+  if ((HYPOTHETICAL.test(message) || HOW_LONG.test(message)) && !ALREADY.test(message) && !namesThePatient(text) && !DONE_ALREADY.test(message) && !new RegExp(SAMPLE_DONE.source).test(message) && !PORTAL.test(message)) return "NORMAL";
   // Para CUÁNDO necesita los resultados de algo que todavía no se hizo («Debo tener los resultados para mi consulta del martes», caso real 04-dic tras una cotización): es preventa, lo responde el agente con
   // el tiempo de entrega. Si algo dice que el estudio YA se hizo («me hice el examen ayer…»), sigue siendo una consulta de su resultado. El día después de «para» no cuenta como «ya se hizo el lunes».
   if (NEED_BY.test(message) && !ALREADY.test(message.replace(/\bpara (?:el|la|mi|este|esta) \w+/g, " ")) && !DONE_ALREADY.test(message) && !new RegExp(SAMPLE_DONE.source).test(message) && !PORTAL.test(message) && !PENDING_DELIVERY.test(message)) return "NORMAL";
