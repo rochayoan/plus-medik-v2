@@ -43,7 +43,12 @@ export interface TurnsConfig {
   // Corrección de un dato del resultado (src/result-correction.ts): ¿se le envió el texto fijo en los mensajes recientes (24 h)? Entonces lo que manda sobre la corrección se deja a la Dra. Nunca lanza.
   correctionAcked?(input: { from: string; messageId: string; excludeIds: readonly string[] }): Promise<boolean>;
   // Espera de contexto de una foto dudosa que se atiende sola (src/photo-context-wait.ts): sin ella, la foto responde de inmediato.
-  photoContextWait?: { waitMs: number; pollMs?: number; newerTurn(contactKey: string, seq: number): Promise<boolean>; sleep?(ms: number): Promise<void> };
+  // `newerNamesStudies` (05-dic): si llegó un mensaje nuevo, ¿lo que escribió después de la foto nombra estudios? Solo entonces la respuesta de la foto se descarta (ese texto se cotiza con su contexto);
+  // un «1», «¿cuánto sale?», «¿realizan?» o una pregunta sobre la foto NO la descartan. Sin esta función, cualquier mensaje nuevo la descarta (como antes).
+  photoContextWait?: { waitMs: number; pollMs?: number; newerTurn(contactKey: string, seq: number): Promise<boolean>; newerNamesStudies?(from: string, afterSeconds: number): Promise<boolean>; sleep?(ms: number): Promise<void> };
+  // FOTO EN CURSO (05-dic, src/photo-in-progress.ts): un texto del agente que llega mientras una foto del mismo contacto se está leyendo espera a que termine; si la foto ya respondió lo que el texto pedía,
+  // no se repite. Sin esto, el texto se responde enseguida (como antes).
+  photoInProgress?: import("./photo-in-progress.js").PhotoInProgressWait;
   // MENÚ del saludo: antes de enviarlo se espera hasta `waitMs` por si el paciente escribe algo más (suele hacerlo en segundos); si llega otro mensaje, el menú no sale y ese mensaje se atiende con su contexto.
   // Sin esto el menú sale de inmediato.
   // `pendingInbound`: al terminar la espera, ¿el paciente ya escribió algo más DESPUÉS del saludo que Kapso todavía no entregó? (Kapso agrupa los mensajes ~20 s antes de mandarlos al webhook: sin esta
