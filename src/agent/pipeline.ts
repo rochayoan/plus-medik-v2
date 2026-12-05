@@ -7,7 +7,7 @@ import { describeProviderError } from "../provider-error.js";
 import type { AgentDecision, AgentModel, Capabilities, Fact, HandoffReason, ModelUsage, RecentEntry, Utterance, Violation } from "./contracts.js";
 import { runToolCalls, type ToolRegistry } from "./tools.js";
 import { filterAdministrativeQuoteCalls } from "./intent-guard.js";
-import { addToPreviousQuote, applyOptionChoice, keepPreviousQuote, lastOffer } from "./option-choice.js";
+import { addToPreviousQuote, applyOptionChoice, ASK_WHICH_OPTIONS, isBareYesToOptions, keepPreviousQuote, lastOffer } from "./option-choice.js";
 import { resultsStageOf } from "../results-silence.js";
 import { verifyReply } from "./verify.js";
 import { directQuoteNeed } from "../study-needs.js";
@@ -134,6 +134,9 @@ export async function runAgentTurn(deps: AgentDeps, input: AgentTurnInput): Prom
     const registered = attempt ? await deps.handoff!("ALLIED_LAB").catch(() => false) : false;
     return done({ status: "SILENT", planFallback: "allied_lab_rule", handoffRequested: true, ...(registered ? { handoffRegistered: true } : {}) });
   }
+
+  // «sí» / «ok» solo ante una lista de VARIAS opciones (p. ej. «🔎 Falta confirmar … ¿Es esto lo que falta?»): se pregunta cuáles, sin modelo y sin adivinar (05-dic).
+  if (isBareYesToOptions(input.utterances.map((utterance) => utterance.text).join(" "), recent)) return done({ status: "VERIFIED", reply: ASK_WHICH_OPTIONS, planFallback: "options_which" });
 
   // 1. El modelo decide qué consultar. Una salida del plan que no se puede leer NO tumba el turno: se responde sin herramientas (y el motivo queda en el registro).
   const availableTools = deps.tools.list();

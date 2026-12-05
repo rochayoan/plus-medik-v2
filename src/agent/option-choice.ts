@@ -126,40 +126,102 @@ const YES = /^(si+|sip|claro|ese|esa|eso|dale|ok|okey|correcto|exacto|perfecto|a
 // Palabras que NO distinguen una opción (pedir, precio, tiempo, cortesía).
 const IGNORE = new Set(["precio", "precios", "cuanto", "cuesta", "cuestan", "sale", "salen", "tiempo", "demora", "tarda", "resultado", "resultados", "favor", "porfa", "porfavor", "xfavor", "gracias", "quiero", "quisiera", "agrega", "agregame", "agregalo", "agregala", "agregar", "anade", "anademe", "suma", "sumame", "sumar", "pon", "ponme", "incluye", "tambien", "ese", "esa", "esos", "esas", "este", "esta", "estos", "estas", "opcion", "numero", "examen", "estudio", "para", "por", "con", "los", "las", "del", "una", "uno", "que", "cual", "mejor", "barato", "barata", "cotiza", "cotizame", "cotizar", "hola", "buenas", "buenos", "dias", "tardes", "noches", "disculpe", "bien", "dale", "claro", "nomas", "solo"]);
 
-// Qué opciones eligió el paciente (números de la lista). [] = ninguna.
-export function chosenOptions(patientText: string, offer: Offer): number[] {
-  const text = normalizeStudyKey(patientText.slice(0, 400));
+// (05-dic, dueño: «agregar al pre-carrito tiene que ser robusto») La respuesta se lee POR PARTES: «2, 3 y 4», «el sodio y la glucosa», «el 2 y el 4 no», «todos menos el 3». Cada parte elige
+// por número, ordinal o nombre (con erratas); lo que va después de «menos / excepto / salvo / sin / quita» o una parte con «no» se EXCLUYE. Entre opciones que comparten palabras gana la
+// que el paciente nombró COMPLETA («glucosa» → GLUCOSA, no GLUCOSURIA - GLUCOSA EN ORINA; «el de sodio» → SODIO, no el ionograma que lo incluye).
+const FILLER = new Set(["el", "la", "lo", "los", "las", "de", "del", "y", "o", "a", "al", "en"]);
+const EXCLUDE = /\b(?:menos|excepto|salvo|quita\w*|saca\w*|sin)\b/;
+const PART_SPLIT = /[,;/+\n]|\s+y\s+|\s+e\s+(?=\d)/i;
+const fuzzyMatch = (word: string, known: string): boolean =>
+  word.length < 3 ? known === word : known === word || (word.length >= 4 && known.length >= 4 && known.startsWith(word)) || (word.length >= 5 && isTypoOf(word, known));
+// Palabras de un nombre sin lo que va entre paréntesis (método, detalle) ni números sueltos: lo que alguien escribe para nombrarlo.
+const coreWords = (name: string): string[] => normalizeStudyKey(name.replace(/\([^)]*\)/g, " ")).split(" ").filter((word) => word !== "" && !FILLER.has(word) && !/^\d+$/.test(word));
+
+function pickFromPart(part: string, offer: Offer): number[] {
   const numbers = offer.options.map((option) => option.n);
-  if (ALL.test(text)) return numbers;
+  const tokens = part.split(" ").filter(Boolean);
+  if (ALL.test(part)) return numbers;
   const picked = new Set<number>();
-  for (const match of text.matchAll(/\b(\d{1,2})\b/g)) {
-    const value = Number(match[1]);
-    if (numbers.includes(value)) picked.add(value);
-  }
-  for (const word of text.split(" ")) {
-    const value = ORDINALS[word];
-    if (value !== undefined && numbers.includes(value)) picked.add(value);
+  // Un número pegado a la palabra que lo lleva en un nombre («ionograma 2», «orina 24») es parte del nombre, no el número de una opción.
+  const nameNumber = (index: number): boolean =>
+    index > 0 && offer.options.some((option) => {
+      const words = normalizeStudyKey(option.name).split(" ");
+      return words.some((word, at) => at > 0 && word === tokens[index] && fuzzyMatch(tokens[index - 1]!, words[at - 1]!));
+    });
+  tokens.forEach((word, index) => {
+    if (/^\d{1,2}$/.test(word) && !nameNumber(index) && numbers.includes(Number(word))) picked.add(Number(word));
+    const ordinal = ORDINALS[word];
+    if (ordinal !== undefined && numbers.includes(ordinal)) picked.add(ordinal);
     if ((word === "ultimo" || word === "ultima") && numbers.length > 0) picked.add(numbers[numbers.length - 1]!);
-  }
-  if (picked.size > 0) return [...picked].sort((a, b) => a - b);
-  if (offer.options.length === 1 && YES.test(text)) return numbers;
-  // Palabras que solo tienen ALGUNAS opciones («rapida», «eclia», «cuantitativa», «antigeno e»), aunque vengan con erratas. Gana la opción con MÁS palabras en común con lo que escribió
-  // («el antígeno e» → la del antígeno E, no las tres que dicen «antígeno»).
+  });
+  if (picked.size > 0) return [...picked];
+  // Nombres: palabras que solo tienen ALGUNAS opciones («rapida», «eclia», «cuantitativa», «antigeno e»), aunque vengan con erratas. Gana la opción con MÁS palabras en común.
   const optionWords = offer.options.map((option) => new Set(normalizeStudyKey(option.name).split(" ").filter(Boolean)));
   const shared = new Set([...(optionWords[0] ?? [])].filter((word) => optionWords.every((set) => set.has(word))));
-  const written = text.split(" ").filter((word) => word !== "" && !IGNORE.has(word) && !["el", "la", "lo", "de", "y", "o", "a", "en"].includes(word));
-  const matches = (word: string, known: string): boolean => known === word || (word.length >= 4 && known.length >= 4 && known.startsWith(word)) || (word.length >= 5 && isTypoOf(word, known));
+  const written = tokens.filter((word) => !IGNORE.has(word) && !FILLER.has(word) && !/^\d+$/.test(word));
   const scores = optionWords.map((set) => {
     const distinctive = [...set].filter((word) => !shared.has(word) || offer.options.length === 1);
-    return written.filter((word) => distinctive.some((known) => (word.length < 3 ? known === word : matches(word, known)))).length;
+    return written.filter((word) => distinctive.some((known) => fuzzyMatch(word, known))).length;
   });
   const best = Math.max(0, ...scores);
   if (best === 0) return [];
-  for (const [index, score] of scores.entries()) if (score === best) picked.add(offer.options[index]!.n);
+  const tied = offer.options.filter((_, index) => scores[index] === best);
+  // Entre las empatadas, la que nombró completa.
+  const complete = tied.filter((option) => { const core = coreWords(option.name); return core.length > 0 && core.every((known) => written.some((word) => fuzzyMatch(word, known))); });
+  const chosen = complete.length > 0 ? complete : tied;
   // Si TODAS empatan, no distinguió nada (salvo que haya una sola).
-  if (picked.size === offer.options.length && offer.options.length > 1) return [];
-  return [...picked].sort((a, b) => a - b);
+  if (chosen.length === offer.options.length && offer.options.length > 1) return [];
+  return chosen.map((option) => option.n);
 }
+
+// Qué opciones eligió el paciente (números de la lista). [] = ninguna.
+export function chosenOptions(patientText: string, offer: Offer): number[] {
+  const raw = patientText.slice(0, 400).replace(/([1-9])️?⃣/g, " $1 ");
+  const numbers = offer.options.map((option) => option.n);
+  const text = normalizeStudyKey(raw);
+  // «234» solo (sin nada más que cortesía) con menos de 10 opciones: son la 2, la 3 y la 4.
+  const bare = text.split(" ").filter((word) => word !== "" && !IGNORE.has(word) && !FILLER.has(word));
+  if (bare.length === 1 && /^\d{2,}$/.test(bare[0]!) && !numbers.includes(Number(bare[0])) && numbers.length < 10) {
+    const digits = [...bare[0]!].map(Number);
+    if (new Set(digits).size === digits.length && digits.every((digit) => numbers.includes(digit))) return digits.sort((a, b) => a - b);
+  }
+  // Lo que va después de «menos / excepto / salvo / sin / quita» se excluye.
+  const folded = raw.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  const cut = EXCLUDE.exec(folded);
+  const includeRaw = cut ? folded.slice(0, cut.index) : folded;
+  const excludeRaw = cut ? folded.slice(cut.index + cut[0].length) : "";
+  const picked = new Set<number>();
+  const excluded = new Set<number>();
+  for (const piece of includeRaw.split(PART_SPLIT)) {
+    const part = normalizeStudyKey(piece ?? "");
+    if (!part) continue;
+    // «el 4 no», «no el 3», «sodio no»: esa parte se excluye.
+    const negated = /(?:^|\s)no(?:\s|$)/.test(part);
+    const rest = negated ? part.replace(/(?:^|\s)no(?:\s|$)/g, " ").trim() : part;
+    if (!rest) continue;
+    for (const n of pickFromPart(rest, offer)) (negated ? excluded : picked).add(n);
+  }
+  for (const piece of excludeRaw.split(PART_SPLIT)) {
+    const part = normalizeStudyKey(piece ?? "");
+    if (part && !ALL.test(part)) for (const n of pickFromPart(part, offer)) excluded.add(n);
+  }
+  if (picked.size === 0 && offer.options.length === 1 && YES.test(text)) return numbers;
+  return [...picked].filter((n) => !excluded.has(n)).sort((a, b) => a - b);
+}
+
+// «sí», «ok», «eso es», «confirmo» SOLOS ante VARIAS opciones: no se sabe cuáles (a veces son alternativas del mismo estudio, como sodio e ionograma). Se pregunta, sin adivinar.
+// Solo cuando el ÚLTIMO mensaje del asistente es esa lista y pide confirmar o elegir («¿Es esto lo que falta? Confírmamelo», «¿Agrego alguno?»). Un «ok» suelto tras «También suelen
+// pedirse» es un acuse, no una elección: no cuenta («ok», «ya», «bueno» no están en la lista).
+const BARE_YES = /^(?:si+|sip|dale|claro|correcto|exacto|confirmo|confirmado|asi es|eso es|eso|esos|esas|si eso es|si esos|si esas|si correcto|si confirmo|si claro|si es eso|si son esos|si eso)(?: (?:por favor|porfa|porfavor|gracias|doctora|dra))?$/;
+const ASKS_TO_PICK = /conf[ií]rma(?:me|melo|mela|melos)\b|¿?agrego alguno|es esto lo que falta|cu[aá]l(?:es)? (?:agrego|quieres|deseas)/i;
+export function isBareYesToOptions(patientText: string, recent: readonly RecentEntry[]): boolean {
+  const last = [...recent].reverse().find((entry) => entry.from !== "PATIENT");
+  if (!last || last.from !== "ASSISTANT" || !ASKS_TO_PICK.test(last.text)) return false;
+  const offer = lastOffer([last]);
+  if (!offer || offer.options.length < 2) return false;
+  return BARE_YES.test(normalizeStudyKey(patientText.slice(0, 80)));
+}
+export const ASK_WHICH_OPTIONS = "¿Cuáles agrego? 😊 Respóndeme con los números (por ejemplo «1 y 3») o escribe «todos».";
 
 const sameName = (a: string, b: string): boolean => {
   const x = normalizeStudyKey(a.replace(/(?:…|\.\.\.)$/, ""));
