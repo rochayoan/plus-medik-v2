@@ -952,6 +952,14 @@ async function processContactBatch(
             return closeSilent();
           }
         }
+        // Respuestas DUPLICADAS (04-dic): si el paciente ya escribió otro texto que Kapso todavía retiene (agrupa ~20 s), esta respuesta no sale; la tanda siguiente lo contesta todo junto con estos
+        // mensajes en su contexto (src/agent/pipeline.ts, mensajes sin respuesta). El menú tiene su propia espera (arriba).
+        const replyDefer = deps.turns?.replyDefer;
+        const lastWrittenAt = contactTurns.reduce<number | undefined>((latest, turn) => (turn.timestamp !== undefined && (latest === undefined || turn.timestamp > latest) ? turn.timestamp : latest), undefined);
+        if (!piloted.menu && replyDefer && lastWrittenAt !== undefined && (await replyDefer.pendingInbound(from, lastWrittenAt).catch(() => false))) {
+          deps.log("agent_reply_deferred", { reason: "PATIENT_KEPT_WRITING_KAPSO", messages: contactTurns.length });
+          return closeSilent();
+        }
         // Medición del menú: salió el menú, eligió una opción con palabras, o escribió un número que no está en el menú.
         if (contactKey && deps.turns?.menuEvents) {
           if (piloted.menu) void deps.turns.menuEvents(contactKey, { event: "SHOWN" });

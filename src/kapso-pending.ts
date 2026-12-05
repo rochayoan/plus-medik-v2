@@ -17,6 +17,8 @@ export function createPendingInboundCheck(options: {
   phoneNumberId: () => string;
   timeoutMs?: number;
   log?: (event: string, data: Record<string, unknown>) => void;
+  // Solo cuentan estos tipos de mensaje («text», «audio»…). Sin esto cuenta cualquiera (como el menú del saludo). Un mensaje sin tipo cuenta (ante duda, el paciente sigue escribiendo).
+  kinds?: readonly string[];
 }): (from: string, afterSeconds: number) => Promise<boolean> {
   const timeoutMs = options.timeoutMs ?? 3000;
   return async (from, afterSeconds) => {
@@ -36,8 +38,9 @@ export function createPendingInboundCheck(options: {
       const rows = Array.isArray(result.data) ? result.data : [];
       return rows.some((row) => {
         if (typeof row !== "object" || row === null) return false;
-        const message = row as { from?: unknown; timestamp?: unknown; kapso?: { phoneNumber?: unknown; phone_number?: unknown; direction?: unknown } };
+        const message = row as { from?: unknown; timestamp?: unknown; type?: unknown; kapso?: { phoneNumber?: unknown; phone_number?: unknown; direction?: unknown } };
         if (message.kapso?.direction !== undefined && message.kapso.direction !== "inbound") return false;
+        if (options.kinds && typeof message.type === "string" && !options.kinds.includes(message.type.toLowerCase())) return false;
         const sender = digits(message.from) || digits(message.kapso?.phoneNumber) || digits(message.kapso?.phone_number);
         return sender === patient && Number(message.timestamp) > afterSeconds;
       });
