@@ -1,0 +1,27 @@
+{
+    "descripcion":  "glucosa: debo tener resultados para el martes → llega a tiempo",
+    "id":  "hor-plazo-martes",
+    "pasos":  [
+                  {
+                      "espera":  {
+                                     "camino":  "COTIZA"
+                                 },
+                      "paciente":  "glucosa"
+                  },
+                  {
+                      "espera":  {
+                                     "no_contiene":  [
+                                                         "/no tengo confirmad|no pude verificar|volver a llamar|confirmar si puedes|disponibilidad/i",
+                                                         "/Para verificar tu resultado/"
+                                                     ]
+                                 },
+                      "paciente":  "Debo tener los resultados para mi consulta del martes"
+                  },
+                  {
+                      "espera":  {
+
+                                 },
+                      "paciente":  "gracias"
+                  }
+              ]
+}

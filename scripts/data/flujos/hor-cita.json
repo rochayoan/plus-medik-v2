@@ -1,0 +1,29 @@
+{
+    "descripcion":  "urocultivo: ¿necesito cita? → no",
+    "id":  "hor-cita",
+    "pasos":  [
+                  {
+                      "espera":  {
+                                     "camino":  "COTIZA"
+                                 },
+                      "paciente":  "urocultivo"
+                  },
+                  {
+                      "espera":  {
+                                     "no_contiene":  [
+                                                         "/no tengo confirmad|no pude verificar|volver a llamar|confirmar si puedes|disponibilidad/i"
+                                                     ],
+                                     "contiene":  [
+                                                      "/sin cita|no (necesitas|hace falta|es necesari)/i"
+                                                  ]
+                                 },
+                      "paciente":  "¿necesito cita?"
+                  },
+                  {
+                      "espera":  {
+
+                                 },
+                      "paciente":  "gracias"
+                  }
+              ]
+}

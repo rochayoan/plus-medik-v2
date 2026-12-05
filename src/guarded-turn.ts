@@ -49,6 +49,10 @@ export interface TurnsConfig {
   // `pendingInbound`: al terminar la espera, ¿el paciente ya escribió algo más DESPUÉS del saludo que Kapso todavía no entregó? (Kapso agrupa los mensajes ~20 s antes de mandarlos al webhook: sin esta
   // consulta, un «necesito cotizar» escrito 35 s después del «buen día» llegaba con el menú ya enviado). `afterSeconds` = hora del saludo (segundos). Nunca lanza; ante duda responde false.
   greetingWait?: { waitMs: number; pollMs?: number; newerTurn(contactKey: string, seq: number): Promise<boolean>; pendingInbound?(from: string, afterSeconds: number): Promise<boolean>; sleep?(ms: number): Promise<void> };
+  // Respuestas DUPLICADAS (04-dic, caso real: dos mensajes con 21 s de diferencia → Kapso los entregó en dos tandas → dos respuestas seguidas, la segunda contradiciendo a la primera). Antes de enviar una
+  // respuesta del agente se pregunta a Kapso si el paciente ya escribió otro TEXTO (o audio) que todavía retiene: si es así, esta respuesta no sale y la tanda siguiente contesta todo junto (los mensajes que
+  // quedaron sin respuesta van en su contexto). Una foto pendiente no frena la respuesta. Ante cualquier duda o error, la respuesta sale como siempre.
+  replyDefer?: { pendingInbound(from: string, afterSeconds: number): Promise<boolean> };
   // Elección del menú por NÚMERO («2» justo después del menú): devuelve la frase canónica de esa opción para que siga su camino de siempre (resultados, derivación, agente). Nunca lanza; sin esto el número
   // llega tal cual. `sentAt` (segundos) = hora en que el paciente lo escribió: el menú cuenta si era lo último que VEÍA, aunque después saliera otra respuesta. `alreadyAnswered`: esa respuesta que se cruzó ya
   // atiende la opción elegida → no se responde de nuevo.

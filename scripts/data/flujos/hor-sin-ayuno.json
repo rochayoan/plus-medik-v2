@@ -1,0 +1,30 @@
+{
+    "descripcion":  "hemograma: ¿puedo ir hoy en la noche? → sí, sin hablar de ayuno",
+    "id":  "hor-sin-ayuno",
+    "pasos":  [
+                  {
+                      "espera":  {
+                                     "camino":  "COTIZA"
+                                 },
+                      "paciente":  "hemograma"
+                  },
+                  {
+                      "espera":  {
+                                     "no_contiene":  [
+                                                         "/no tengo confirmad|no pude verificar|volver a llamar|confirmar si puedes|disponibilidad/i",
+                                                         "/ayun/i"
+                                                     ],
+                                     "contiene":  [
+                                                      "/24 horas|s[ií],? puedes|claro/i"
+                                                  ]
+                                 },
+                      "paciente":  "¿puedo ir hoy en la noche?"
+                  },
+                  {
+                      "espera":  {
+
+                                 },
+                      "paciente":  "gracias"
+                  }
+              ]
+}
