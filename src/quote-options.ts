@@ -116,18 +116,47 @@ export function doubtfulLinesFromAnalysis(analysis: AnalysisResult, catalog: rea
   const quoted = new Set((internal.quoted?.lines ?? []).map((line) => line.id));
   const out: Array<{ text: string; studies: CatalogStudy[]; asksPatient: boolean }> = [];
   for (const item of internal.pending) {
-    if (item.kind !== "STUDY" || !Array.isArray(item.candidates) || item.candidates.length === 0) continue;
-    // Más de 4 opciones solo si son las de UN estudio que depende de un dato del paciente (cultivo de secreción: 6 zonas; biopsia: 6 tamaños).
-    const asksPatient = Boolean(askGroupFor(item.text ?? "", item.candidates.map((candidate) => candidate.id), catalog));
-    if (item.candidates.length > MAX_CANDIDATES_PER_LINE && !asksPatient) continue;
-    if (!Array.isArray(item.uncertainty) || item.uncertainty.length === 0 || item.uncertainty.some((kind) => kind !== "READING" && kind !== "IDENTITY" && kind !== "DOCUMENT")) continue;
-    if (Array.isArray(item.blockers) && item.blockers.includes("document_may_alter_study")) continue;
-    const studies: CatalogStudy[] = [];
-    for (const candidate of item.candidates) {
-      const study = byId.get(candidate.id);
-      if (study && priced(study) && !quoted.has(study.id) && !studies.some((other) => other.id === study.id)) studies.push(study);
-    }
-    if (studies.length > 0) out.push({ text: typeof item.text === "string" ? item.text : "", studies, asksPatient });
+    const line = doubtfulLineOf(item, catalog, byId, quoted);
+    if (line) out.push(line);
+  }
+  return out;
+}
+
+type PendingLine = NonNullable<AnalysisResult["internal"]>["pending"][number];
+
+// Una línea pendiente de la receta convertida en «duda con opciones» (o undefined si no se puede ofrecer: sin candidatos, demasiados, o algo que podría cambiar el estudio).
+function doubtfulLineOf(item: PendingLine, catalog: readonly CatalogStudy[], byId: ReadonlyMap<string, CatalogStudy>, quoted: ReadonlySet<string>): { text: string; studies: CatalogStudy[]; asksPatient: boolean } | undefined {
+  if (item.kind !== "STUDY" || !Array.isArray(item.candidates) || item.candidates.length === 0) return undefined;
+  // Más de 4 opciones solo si son las de UN estudio que depende de un dato del paciente (cultivo de secreción: 6 zonas; biopsia: 6 tamaños).
+  const asksPatient = Boolean(askGroupFor(item.text ?? "", item.candidates.map((candidate) => candidate.id), catalog));
+  if (item.candidates.length > MAX_CANDIDATES_PER_LINE && !asksPatient) return undefined;
+  if (!Array.isArray(item.uncertainty) || item.uncertainty.length === 0 || item.uncertainty.some((kind) => kind !== "READING" && kind !== "IDENTITY" && kind !== "DOCUMENT")) return undefined;
+  if (Array.isArray(item.blockers) && item.blockers.includes("document_may_alter_study")) return undefined;
+  const studies: CatalogStudy[] = [];
+  for (const candidate of item.candidates) {
+    const study = byId.get(candidate.id);
+    if (study && priced(study) && !quoted.has(study.id) && !studies.some((other) => other.id === study.id)) studies.push(study);
+  }
+  return studies.length > 0 ? { text: typeof item.text === "string" ? item.text : "", studies, asksPatient } : undefined;
+}
+
+// Líneas de la receta que quedaron SIN confirmar y sin ninguna opción que ofrecer: ni dudas con candidatos (doubtfulLinesFromAnalysis), ni estudios que el catálogo no tiene (unlistedStudiesFromAnalysis),
+// ni algo ya cotizado. Solo el texto de la línea. Es lo que el cotizador web muestra para que el médico no pierda una línea en silencio (la receta tenía más líneas de las que se ofrecen).
+export function unconfirmedLinesFromAnalysis(analysis: AnalysisResult, catalog: readonly CatalogStudy[]): string[] {
+  const internal = analysis.internal;
+  if (!internal || !Array.isArray(internal.pending) || !Array.isArray(internal.recipeStops) || internal.recipeStops.length > 0) return [];
+  const byId = new Map(catalog.map((study) => [study.id, study]));
+  const quoted = new Set((internal.quoted?.lines ?? []).map((line) => line.id));
+  const unlisted = new Set(unlistedStudiesFromAnalysis(analysis));
+  const out: string[] = [];
+  for (const item of internal.pending) {
+    if (item.kind !== "STUDY" || typeof item.text !== "string") continue;
+    const text = item.text.replace(/\s+/g, " ").trim();
+    if (!text || unlisted.has(text) || out.includes(text)) continue;
+    const candidates = Array.isArray(item.candidates) ? item.candidates : [];
+    if (candidates.length > 0 && candidates.every((candidate) => quoted.has(candidate.id))) continue;
+    if (doubtfulLineOf(item, catalog, byId, quoted)) continue;
+    out.push(text);
   }
   return out;
 }

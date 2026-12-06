@@ -127,7 +127,7 @@ describe("lo que se devuelve", () => {
     expect(webPhotoResult(analysis({ outcome: "HUMAN_REVIEW", publicQuote: false, quoted: [] }), CATALOG).status).toBe("NOTHING_RECOGNIZED");
   });
   it("un análisis incompleto o inesperado no tumba la respuesta", () => {
-    expect(webPhotoResult({} as AnalysisResult, CATALOG)).toEqual({ status: "NOTHING_RECOGNIZED", complete: false, sure: [], possible: [], unlisted: [], pendingCount: 0 });
+    expect(webPhotoResult({} as AnalysisResult, CATALOG)).toEqual({ status: "NOTHING_RECOGNIZED", complete: false, sure: [], possible: [], doubts: [], unlisted: [], unresolved: [], pendingCount: 0 });
   });
   it("un estudio seguro que ya no está en el catálogo no se devuelve", () => {
     const result = webPhotoResult(analysis({ quoted: [A] }), [study(B, "GLUCOSA", 20)]);
