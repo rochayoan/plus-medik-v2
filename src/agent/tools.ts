@@ -12,7 +12,7 @@ import { emojiFor, formatBs, turnaroundSuffix } from "../whatsapp-quote.js";
 import type { Fact, ToolCall, ToolContext, ToolDef, ToolErrorCode, ToolRun } from "./contracts.js";
 import { isOnlyAsking, needOf, restOfNeed } from "../study-needs.js";
 import { combinedStudyFor, isExactCatalogName, isOnlyMethod, truncatedCatalogName, withoutDiseaseWords, withoutSampleSite, withoutUnavailableMethod } from "../mention-cleanup.js";
-import { chooseAmong, knownNamesOf, reviewFuzzy, sampleAsAdjective, typoSuggestions, coreOfMention, allNameWords, namedChoice, namesWord, IG_WORDS, FORM_WORDS, STOP_WORDS, isPanel, hasWord, versionBase, withVersionSiblings, chooseVersions, withJoinedAcronyms, groupOf, plainMention, textDecisionFor } from "../study-choice.js";
+import { chooseAmong, knownNamesOf, reviewFuzzy, sampleAsAdjective, typoSuggestions, coreOfMention, allNameWords, namedChoice, namesWord, IG_WORDS, FORM_WORDS, STOP_WORDS, isPanel, hasWord, versionBase, withVersionSiblings, chooseVersions, withJoinedAcronyms, groupOf, plainMention, textDecisionFor, asksMolecular, isMolecular, synonymForms, usableBySynonym } from "../study-choice.js";
 export { chooseVersions, coreOfMention, sampleAsAdjective, withVersionSiblings } from "../study-choice.js";
 
 // Herramientas del agente conversacional: SOLO LECTURA y deterministas. Envuelven lo que ya funciona (conocimiento aprobado, catálogo, motor de cotización, memoria); no inventan datos, no envían y no derivan.
@@ -233,7 +233,44 @@ export function quoteStudiesTool(options: { loadCatalog: () => Promise<readonly 
           doubtGroups.set(mention, group);
         }
       };
-      const resolve = (text: string): { matched: CatalogStudy[]; groups: string[][]; unresolved: boolean; forms: string[]; fuzzy: Set<string> } => {
+      type Resolved = { matched: CatalogStudy[]; groups: string[][]; unresolved: boolean; forms: string[]; fuzzy: Set<string> };
+      // (05-dic) Una sigla que el catálogo solo usa en la carga viral («CMV» → Bs 600; «CMV IgG» → ToRCH): sin pedir una prueba molecular, se prueba con su sinónimo aprobado
+      // (cmv = citomegalovirus) y se usa si da estudios que no son moleculares ni paneles. La misma regla que la cotización por texto (study-choice.ts, mentionDecision).
+      const resolve = (text: string): Resolved => {
+        const first = resolveAsWritten(text);
+        const key = normalizeStudyKey(text);
+        if (asksMolecular(text, written.filter((line) => normalizeStudyKey(line).includes(key)))) return first;
+        const found = studiesOf(first);
+        // Nada encontrado («hemograma glucosa» entero: lo separa el paso siguiente) o nada que corregir: como siempre.
+        if (found.length === 0 || (!found.some(isMolecular) && found.some(usableBySynonym))) return first;
+        // Entre las opciones elige la regla de versiones; si con la sigla no decide, con el NOMBRE del sinónimo («citomegalovirus» → IgG + IgM).
+        const settle = (result: Resolved, forms: readonly string[], keep: (study: CatalogStudy | undefined) => study is CatalogStudy): Resolved | undefined => {
+          const matched = result.matched.filter(keep);
+          const groups: string[][] = [];
+          for (const ids of result.groups) {
+            const options = ids.map((id) => byId.get(id)).filter(keep);
+            if (options.length === 0) continue;
+            // Queda una sola (la otra era la carga viral o un combo) y no salió por parecido: esa («giardia» sin el panel qPCR).
+            const single = options.length === 1 && !result.fuzzy.has(options[0]!.name) ? options : undefined;
+            const chosen = single ?? forms.map((form) => chooseAmong(options, form, catalog)).find((choice) => choice !== undefined && choice.length > 0);
+            if (chosen) matched.push(...chosen.filter((study) => !matched.some((item) => item.id === study.id)));
+            else groups.push(options.map((study) => study.id));
+          }
+          return matched.length > 0 || groups.length > 0 ? { ...result, matched, groups } : undefined;
+        };
+        const synonyms = synonymForms(coreOfMention(text));
+        // 1) Lo encontrado sin la carga viral / detección, si queda algo que no sea combo ni panel («cmv» → IgG + IgM; «tuberculosis» → sin la qPCR).
+        const notMolecular = (study: CatalogStudy | undefined): study is CatalogStudy => study !== undefined && !isMolecular(study);
+        if (found.some(usableBySynonym)) return settle(first, [text, ...synonyms], notMolecular) ?? first;
+        // 2) Solo combos, paneles o la carga viral («cmv igg» → ToRCH): se busca con el sinónimo.
+        for (const form of synonyms) {
+          const other = resolveAsWritten(form);
+          const settled = !other.unresolved ? settle(other, [form], usableBySynonym) : undefined;
+          if (settled) return settled;
+        }
+        return first;
+      };
+      const resolveAsWritten = (text: string): Resolved => {
         // «prueba de vih», «dosaje de ácido valproico», «examen de orina»: también se prueba el nombre sin la palabra de relleno (la que no es parte del estudio).
         // «zinc sérico o plasmático»: la muestra en sangre no cambia el estudio; también se prueba sin esas palabras.
         const core = coreOfMention(text);
