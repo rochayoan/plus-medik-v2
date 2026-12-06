@@ -4,7 +4,8 @@ import type { CatalogStudy } from "./types.js";
 // Clases de palabras que el paciente agrega y que NO deben impedir cotizar (dueño, 01-dic: «tener reglas por clase para no preguntar uno por uno»). Solo se usan cuando lo escrito, tal cual, no
 // resolvió a un estudio seguro: así nunca tapan un nombre que el catálogo sí tiene («vih elisa» → la 4ta generación por ELISA, que existe).
 
-const METHOD = new Set(["elisa", "elisas", "eliza", "elizas", "eclia", "clia", "fia", "qpcr", "quimioluminiscencia", "inmunocromatografia", "fluorescencia", "metodo"]);
+// (05-dic, caso real 4) «IFI» suelto («proceder por IFI ELISA CHAGAS IgG y IgM») se buscaba como estudio y ofrecía ANA, ANCA y Anti-DNA, que no tienen nada que ver: es un MÉTODO.
+const METHOD = new Set(["elisa", "elisas", "eliza", "elizas", "eclia", "clia", "cmia", "fia", "ifi", "inmunofluorescencia", "qpcr", "quimioluminiscencia", "inmunocromatografia", "fluorescencia", "metodo"]);
 const CLASS_OR_QUANT = new Set(["igg", "igm", "iga", "ige", "total", "libre", "rapida", "rapido", "cuantitativa", "cuantitativo", "cualitativa", "cualitativo", "semicuantitativa", "semicuantitativo"]);
 const CONNECTORS = new Set(["para", "de", "del", "por", "en", "el", "la", "los", "las", "con", "un", "una", "y", "e", "o", "u"]);
 // «PCR» es también un estudio (proteína C reactiva): solo cuenta como MÉTODO si va pegado a otro estudio («pcr para sífilis», «sífilis por pcr»).
@@ -32,7 +33,15 @@ export function withoutUnavailableMethod(text: string, catalog: readonly Catalog
 }
 
 // Solo un MÉTODO o CLASE sin estudio («es la elisa, no la normal», «Eliza igg y Igm me dice su costo»): no es un pedido; mostrar todo lo que es ELISA no ayuda.
-const METHOD_FILLER = new Set(["es", "por", "metodo", "no", "normal", "solo", "sino", "me", "dice", "su", "costo", "precio", "cuanto", "cuesta", "sale", "vale", "porfa", "porfavor", "favor", "gracias"]);
+const METHOD_FILLER = new Set(["es", "por", "metodo", "no", "normal", "solo", "sino", "me", "dice", "su", "costo", "precio", "cuanto", "cuesta", "sale", "vale", "porfa", "porfavor", "favor", "gracias", "proceder", "procesar", "procesarlo", "realizar", "realizarlo", "hacer", "hacerlo", "favor"]);
+
+// (05-dic, caso real 4) La CLASE de anticuerpo pedida manda: a «chagas igm» no se le ofrece CHAGAS IgG ELISA (ni al revés). Solo cuando los dos la dicen y no coinciden en ninguna.
+const ANTIBODY_CLASSES = ["igg", "igm", "iga", "ige"] as const;
+export function antibodyClassClash(mention: string, studyName: string): boolean {
+  const asked = new Set(normalizeStudyKey(mention).split(" ").filter((word) => (ANTIBODY_CLASSES as readonly string[]).includes(word)));
+  const offered = new Set(normalizeStudyKey(studyName).split(" ").filter((word) => (ANTIBODY_CLASSES as readonly string[]).includes(word)));
+  return asked.size > 0 && offered.size > 0 && ![...asked].some((klass) => offered.has(klass));
+}
 export function isOnlyMethod(text: string): boolean {
   const tokens = normalizeStudyKey(text).split(" ").filter(Boolean);
   return tokens.length > 0 && tokens.some((token) => METHOD.has(token) || CLASS_OR_QUANT.has(token)) && tokens.every((token) => METHOD.has(token) || CLASS_OR_QUANT.has(token) || CONNECTORS.has(token) || METHOD_FILLER.has(token));

@@ -164,7 +164,11 @@ function pickFromPart(part: string, offer: Offer): number[] {
     return written.filter((word) => distinctive.some((known) => fuzzyMatch(word, known))).length;
   });
   const best = Math.max(0, ...scores);
-  if (best === 0) return [];
+  if (best === 0) {
+    // (05-dic, caso 8) La palabra que escribió la tienen TODAS las opciones («glucosa» en GLUCOSA y en GLUCOSURIA - GLUCOSA EN ORINA): gana la que nombró COMPLETA, si no son todas.
+    const named = offer.options.filter((option) => { const core = coreWords(option.name); return core.length > 0 && core.every((known) => written.some((word) => fuzzyMatch(word, known))); });
+    return named.length > 0 && named.length < offer.options.length ? named.map((option) => option.n) : [];
+  }
   const tied = offer.options.filter((_, index) => scores[index] === best);
   // Entre las empatadas, la que nombró completa.
   const complete = tied.filter((option) => { const core = coreWords(option.name); return core.length > 0 && core.every((known) => written.some((word) => fuzzyMatch(word, known))); });
@@ -219,7 +223,18 @@ export function isBareYesToOptions(patientText: string, recent: readonly RecentE
   if (!last || last.from !== "ASSISTANT" || !ASKS_TO_PICK.test(last.text)) return false;
   const offer = lastOffer([last]);
   if (!offer || offer.options.length < 2) return false;
-  return BARE_YES.test(normalizeStudyKey(patientText.slice(0, 80)));
+  const text = normalizeStudyKey(patientText.slice(0, 80));
+  return BARE_YES.test(text) || CONFIRMS_MISSING.test(text);
+}
+// (05-dic, caso 8) «sí, eso me hace falta», «eso es lo que falta», «sí, me faltan esos»: confirmar SIN decir cuál.
+const CONFIRMS_MISSING = /^(?:si+ )?(?:eso|esos|esas|esa|ese)? ?(?:es lo que |son los que |son las que )?(?:me )?(?:hace|hacen)? ?(?:falta|faltan|faltaba|faltaban)(?: (?:eso|esos|esas))?(?: (?:por favor|porfa|gracias))?$/;
+
+// ¿La respuesta es SOLO elegir de la lista? (números, «sí», «eso», nombres de las opciones, cortesía). Entonces se cotiza lo que ya estaba más lo elegido, y nada que el modelo haya agregado por su cuenta.
+const CONFIRM_WORDS = new Set(["si", "sip", "eso", "esos", "esas", "esa", "ese", "es", "son", "me", "hace", "hacen", "falta", "faltan", "faltaba", "faltaban", "lo", "que", "confirmo", "correcto", "claro", "dale", "ok", "okey", "exacto", "perfecto", "nomas", "solo", "solamente", "tambien", "agrega", "agregame", "agregalo", "agregala", "sumale", "sumalo", "ponle", "y", "e", "con", "mas", "el", "la", "los", "las", "de", "del", "numero", "opcion", "todos", "todas", "ambos", "ambas", "ultimo", "ultima"]);
+function isPureChoice(patientText: string, offer: Offer): boolean {
+  const optionWords = offer.options.flatMap((option) => normalizeStudyKey(option.name).split(" ").filter(Boolean));
+  const words = normalizeStudyKey(patientText.slice(0, 400).replace(/([1-9])️?⃣/g, " $1 ")).split(" ").filter(Boolean);
+  return words.every((word) => /^\d{1,3}$/.test(word) || CONFIRM_WORDS.has(word) || IGNORE.has(word) || FILLER.has(word) || ORDINALS[word] !== undefined || optionWords.some((known) => fuzzyMatch(word, known)));
 }
 export const ASK_WHICH_OPTIONS = "¿Cuáles agrego? 😊 Respóndeme con los números (por ejemplo «1 y 3») o escribe «todos».";
 
@@ -267,11 +282,13 @@ export function applyOptionChoice(calls: readonly ToolCall[], patientText: strin
     // Si solo preguntó por la opción, se consulta sola (tiempo/precio) sin sumarla a lo ya cotizado. Si la eligió, va junto a lo que ya estaba cotizado.
     const quoteIndex = out.findIndex((call) => call.tool === "quote_studies");
     const current = quoteIndex >= 0 ? ((out[quoteIndex]!.input as { studies: string[] }).studies) : [];
-    const base = questionOnly ? [...current, ...picked] : [...offer.quoted, ...current, ...picked];
+    // (05-dic, caso 8) Si solo eligió de la lista, lo que el modelo haya sumado por su cuenta NO entra: «Falta confirmar: GLUCOSA» + «sí, eso me hace falta» cotizó GLUCOSURIA (Bs 75).
+    const pure = !questionOnly && isPureChoice(patientText, offer);
+    const base = questionOnly ? [...current, ...picked] : pure ? [...offer.quoted, ...picked] : [...offer.quoted, ...current, ...picked];
     const merged = base.filter((name, index, list) => list.findIndex((other) => sameName(other, name)) === index).slice(0, 30);
     const call: ToolCall = { tool: "quote_studies", input: { ...(quoteIndex >= 0 ? (out[quoteIndex]!.input as object) : {}), studies: merged } };
     if (quoteIndex >= 0) {
-      if (merged.length !== current.length) changed = true;
+      if (merged.length !== current.length || merged.some((name) => !current.some((other) => sameName(other, name)))) changed = true;
       out[quoteIndex] = call;
     } else {
       changed = true;
