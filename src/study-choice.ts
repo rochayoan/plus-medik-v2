@@ -151,9 +151,10 @@ export function chooseVersions(candidates: readonly CatalogStudy[], mention: str
   const igOf = (study: CatalogStudy) => [...allNameWords(study.name)].filter((word) => IG_WORDS.has(word));
   if (pool.some((study) => igOf(study).length > 0)) {
     const askedIg = asked.filter((word) => IG_WORDS.has(word));
-    // Una prueba que trae las dos clases juntas («DENGUE TEST RAPIDO IgG E IgM»): sin pedir una clase, compite por precio con IgG + IgM por separado (gana la más barata, laboratorio 24-nov).
-    const combined = askedIg.length === 0 ? cheapestVersion(pool.filter((study) => igOf(study).length > 1), asked) : undefined;
-    if (pool.some((study) => igOf(study).length > 1) && askedIg.length > 0) return undefined;
+    // Una prueba que trae las dos clases juntas («DENGUE TEST RAPIDO IgG E IgM»): compite por precio con las clases pedidas por separado (gana la más barata, laboratorio 24-nov).
+    // También si se pidió UNA clase y la combinada la cubre: «dengue igm» → el test rápido IgG + IgM (Bs 70) antes que la ELISA IgM (Bs 185); «torch igg igm» → la prueba rápida (dueño, 06-dic:
+    // «sin método = el más barato»). Si se nombró el método («dengue igm elisa»), manda el método.
+    const combined = cheapestVersion(pool.filter((study) => { const ig = igOf(study); return ig.length > 1 && askedIg.every((cls) => ig.includes(cls)); }), asked);
     pool = pool.filter((study) => igOf(study).length <= 1);
     const present = new Set(pool.flatMap(igOf));
     const classes = (askedIg.length > 0 ? askedIg : ["igg", "igm"]).filter((cls) => present.has(cls));
