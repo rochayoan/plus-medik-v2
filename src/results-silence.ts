@@ -243,7 +243,7 @@ export function studyWordsOf(catalog: ReadonlyArray<{ readonly normalizedName?: 
   return words;
 }
 
-// (04-dic) El nombre al COMIENZO del mensaje, seguido de lo demás: «Katherine Milenka Porcel Banegas, hoy día me hice Procalcitonina me dijeron en 1 hora sale» (caso real: se le volvió a pedir el nombre).
+// (04-dic) El nombre al COMIENZO del mensaje, seguido de lo demás: «Lucía Fernanda Torrico Salvatierra, hoy día me hice Procalcitonina me dijeron en 1 hora sale» (caso real: se le volvió a pedir el nombre).
 // Cuenta el tramo hasta la primera coma, punto o salto de renglón, si TODO él es nombre: 3 o más palabras, o 2 escritas con mayúscula inicial («Ana Rojas, …»). Así «muy bien, …», «entonces nada, …» no
 // pasan por nombre. Una cortesía nunca es nombre y, si hay palabras del catálogo, al menos una palabra no debe ser de estudio («Colesterol Triglicéridos, …»).
 const LEADING_SPAN = /^\s*([^\n,.;:!?¿¡()]+)[,.;:!?\n]/;

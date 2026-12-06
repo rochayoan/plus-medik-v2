@@ -123,6 +123,9 @@ export function chooseVersions(candidates: readonly CatalogStudy[], mention: str
   const askedForms = new Set(asked.filter((word) => FORM_WORDS.has(word)));
   if (askedForms.has("doble")) askedForms.add("ds");
   if (askedForms.has("simple")) askedForms.add("ss");
+  // Y al revés: «ds» es «doble cadena» y «ss» es «simple cadena» (06-dic: «anti dna ds» ofrecía Elisa e IFI en vez de la más barata, porque el nombre también dice «Doble»).
+  if (askedForms.has("ds")) askedForms.add("doble");
+  if (askedForms.has("ss")) askedForms.add("simple");
   let pool = candidates.filter((study) => !isPanel(study));
   if (!asked.some((word) => OTHER_SAMPLE.test(word))) {
     const blood = pool.filter((study) => !OTHER_SAMPLE.test(normalizeStudyKey(study.name)));
