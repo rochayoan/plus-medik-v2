@@ -58,9 +58,10 @@ import type { IncomingImage, QuoteDeps } from "../../src/whatsapp-quote.js";
 // solo las imágenes pasan por la coordinación; el texto y los demás mensajes se siguen ignorando.
 const on = (name: string) => process.env[name]?.trim().toLowerCase() === "on";
 const humanControlEnabled = on("PLUSMEDIK_HUMAN_CONTROL");
-// Pausa AUTOMÁTICA cuando recepción escribe desde WhatsApp Business (05-dic: APAGADA por defecto mientras se prueba el agente; PLUSMEDIK_HUMAN_AUTO_PAUSE=on la vuelve a
-// encender). Con el control humano encendido, la pausa manual del CRM («pausar al agente») sigue funcionando igual.
-const humanAutoPause = humanControlEnabled && on("PLUSMEDIK_HUMAN_AUTO_PAUSE");
+// Pausa AUTOMÁTICA cuando recepción escribe desde WhatsApp Business: ENCENDIDA (dueño, 06-dic). La foto que el agente ya estaba cotizando cuando la persona escribió termina y se
+// envía; después el agente se calla (migración 20261206000000_plusmedik_photo_in_progress.sql). PLUSMEDIK_HUMAN_AUTO_PAUSE=off la apaga (solo para pruebas). La pausa manual
+// del CRM («pausar al agente») funciona igual en los dos casos.
+const humanAutoPause = humanControlEnabled && process.env.PLUSMEDIK_HUMAN_AUTO_PAUSE?.trim().toLowerCase() !== "off";
 // La puerta opt-in impide activar G2/G4 sobre teléfonos fuera del piloto.
 // Si no coincide con la lista de control del CRM, se conserva el flujo de imágenes anterior.
 const textPilotGate = resolveTextPilotGate(process.env);

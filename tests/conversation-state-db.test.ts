@@ -20,8 +20,8 @@ describe("migración 24 (plusmedik_conversation_events): forma estática", () =>
   const code = raw.split("\n").filter((line) => !/^\s*--/.test(line)).join("\n");
 
   it("es la antepenúltima de la cadena (después vienen la del piloto del agente y la medición del menú), posterior a las del historial de mensajes", () => {
-    expect(MIGRATIONS.at(-3)).toBe(FILE);
-    expect(MIGRATIONS.at(-4)).toBe("20261111000000_plusmedik_message_history_phone.sql");
+    expect(MIGRATIONS.at(-4)).toBe(FILE);
+    expect(MIGRATIONS.at(-5)).toBe("20261111000000_plusmedik_message_history_phone.sql");
   });
 
   it("es ADITIVA: crea su tabla y sus funciones, y no toca el CRM, el catálogo ni lo existente", () => {
