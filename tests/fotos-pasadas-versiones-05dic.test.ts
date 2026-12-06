@@ -118,9 +118,10 @@ describe("lo que sigue en duda", () => {
     expect(quotedIds(result)).toEqual([]);
   });
 
-  it("«SODIO» que podría ser el sodio suelto o el ionograma 2 (estudios distintos) → no elige", () => {
+  // 06-dic (foto real «NA K»): «Na» es el símbolo del sodio → SODIO (regla del laboratorio, igual que en el chat). El ionograma 2 agrega cloro y calcio, que nadie pidió. Antes: no elegía.
+  it("«NA SERICO»: una pasada sodio y la otra el ionograma 2 → SODIO (lo escrito, sin agregar lo no pedido)", () => {
     const result = recipe([visual("NA SERICO")], [disagree("NA SERICO", match("sodio"), match("iono2"))]);
-    expect(quotedIds(result)).toEqual([]);
+    expect(quotedIds(result)).toEqual(["sodio"]);
   });
 
   it("lectura dudosa de la receta: aunque la regla decidiría, no se cotiza (la regla no salta los bloqueos de lectura)", () => {
