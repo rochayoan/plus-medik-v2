@@ -58,6 +58,9 @@ import type { IncomingImage, QuoteDeps } from "../../src/whatsapp-quote.js";
 // solo las imágenes pasan por la coordinación; el texto y los demás mensajes se siguen ignorando.
 const on = (name: string) => process.env[name]?.trim().toLowerCase() === "on";
 const humanControlEnabled = on("PLUSMEDIK_HUMAN_CONTROL");
+// Pausa AUTOMÁTICA cuando recepción escribe desde WhatsApp Business (05-dic: APAGADA por defecto mientras se prueba el agente; PLUSMEDIK_HUMAN_AUTO_PAUSE=on la vuelve a
+// encender). Con el control humano encendido, la pausa manual del CRM («pausar al agente») sigue funcionando igual.
+const humanAutoPause = humanControlEnabled && on("PLUSMEDIK_HUMAN_AUTO_PAUSE");
 // La puerta opt-in impide activar G2/G4 sobre teléfonos fuera del piloto.
 // Si no coincide con la lista de control del CRM, se conserva el flujo de imágenes anterior.
 const textPilotGate = resolveTextPilotGate(process.env);
@@ -116,7 +119,7 @@ const batchEngineMode = quoteSessionsEnabled && !replyGuardInvalid ? batchEngine
 if (batchEngineResolution.mode && !batchEngineMode) logLine("batch_engine_inactive", { reason: "QUOTE_SESSIONS_REQUIRED" });
 // Alcance real del agente, sin números de teléfono: permite comprobar en los registros de Vercel, tras cada cambio de variables, quién usa la ruta de turnos y si el tope cubre a todos.
 const allContactsOnTurns = turnsEnabled && !textPilotGate.enabled;
-logLine("agent_scope", { turns: turnsEnabled, textHandler: textHandlerEnabled, pilotGate: textPilotGate.enabled, allContactsOnTurns, allowedPhonesRestricted: Boolean(process.env.ALLOWED_PHONES?.trim()), dailyCap: dailyReplyCap !== undefined, instantPhotoQuotes: instantPhotoQuotesEnabled, humanControl: humanControlEnabled, batchEngine: batchEngineMode ?? "off" });
+logLine("agent_scope", { turns: turnsEnabled, textHandler: textHandlerEnabled, pilotGate: textPilotGate.enabled, allContactsOnTurns, allowedPhonesRestricted: Boolean(process.env.ALLOWED_PHONES?.trim()), dailyCap: dailyReplyCap !== undefined, instantPhotoQuotes: instantPhotoQuotesEnabled, humanControl: humanControlEnabled, humanAutoPause, batchEngine: batchEngineMode ?? "off" });
 // Con la puerta del piloto encendida, los demás contactos siguen por la ruta anterior de fotos, que no pasa por los turnos y por tanto NO tiene el tope: el tope no cubre a todos.
 if (dailyReplyCap && textPilotGate.enabled) logLine("daily_cap_partial_scope", { reason: "PILOT_GATE_ON" });
 // Intérprete de estudios escritos (APAGADO por defecto; ver .env.example y src/study-interpreter.ts): errores de ortografía, abreviaturas y pedidos en lenguaje natural; el backend valida todo contra el catálogo.
@@ -412,8 +415,8 @@ const realDeps: QuoteDeps = {
   ...(messageHistory ? { history: messageHistory } : {}),
   requireAuditGuard: humanControlEnabled || turnsEnabled || on("REQUIRE_AUDIT_GUARD"),
   humanControl: humanControlEnabled ? { contactKeyFor, ...(pauseExpiry ? { pauseExpiry } : {}) } : undefined,
-  // Con el control humano encendido: antes de enviar se le pregunta a Kapso si la recepción ya escribió (su eco tarda 1-2 s en llegar); si sí, se pausa y no se envía (src/kapso-human-reply.ts).
-  ...(humanControlEnabled
+  // Con la pausa automática encendida: antes de enviar se le pregunta a Kapso si la recepción ya escribió (su eco tarda 1-2 s en llegar); si sí, se pausa y no se envía (src/kapso-human-reply.ts).
+  ...(humanAutoPause
     ? {
         humanReplyCheck: createHumanReplyCheck({
           query: (input) => kapsoClient().messages.query(input) as Promise<{ data?: unknown[] }>,
@@ -466,7 +469,7 @@ export async function POST(request: Request): Promise<Response> {
     schedule: (task) => waitUntil(task),
     ...(messageHistory ? { history: messageHistory } : {}),
     ...(convState ? { convState } : {}),
-    humanControl: humanControlEnabled ? { labPhoneNumberId: process.env.KAPSO_PHONE_NUMBER_ID, contactKeyFor, attention: attentionProxy } : undefined,
+    humanControl: humanControlEnabled ? { labPhoneNumberId: process.env.KAPSO_PHONE_NUMBER_ID, contactKeyFor, attention: attentionProxy, autoPause: humanAutoPause } : undefined,
     log: realDeps.log
   });
 }

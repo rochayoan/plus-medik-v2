@@ -36,6 +36,9 @@ export interface KapsoWebhookDeps {
     labPhoneNumberId: string | undefined;
     contactKeyFor(phone: string): string | undefined;
     attention: AttentionRepository;
+    // false = un mensaje de recepción desde WhatsApp Business NO pausa al agente (05-dic, decisión del dueño: mientras se prueba, el agente cotiza igual y después interviene
+    // la persona). La pausa MANUAL del CRM sigue igual. Ausente = true (pausa automática, comportamiento anterior).
+    autoPause?: boolean;
   };
   // Historial de mensajes para auditoría (apagado si falta; ver src/message-history.ts). Solo OBSERVA: se registra en segundo plano, nunca retrasa ni cambia la respuesta del webhook.
   history?: MessageHistory;
@@ -141,6 +144,10 @@ async function registerControlEvent(event: ClassifiedKapsoEvent, idempotencyKey:
     } catch (error) {
       deps.log("attention_event_not_recorded", { kind: event.kind, ...(error instanceof AuditWriteError ? { error: error.kind, httpStatus: error.httpStatus, serverCode: error.detail.serverCode, requestId: error.detail.requestId } : {}) });
     }
+    return true;
+  }
+  if (control.autoPause === false) {
+    deps.log("human_event_no_pause", { phone: maskPhone(event.contactPhone) });
     return true;
   }
   if (!contactKey || !eventKey) {

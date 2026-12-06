@@ -502,3 +502,22 @@ describe("migración de control de atención humana", () => {
     for (const name of ["plusmedik_attention_status", "plusmedik_attention_register_human_message", "plusmedik_attention_record_event", "plusmedik_attention_resume", "plusmedik_audit_confirm_send"]) expect(sql).toMatch(new RegExp(`revoke all on function public\\.${name}\\(`));
   });
 });
+
+// 05-dic, decisión del dueño (caso 7 de la revisión): mientras se prueba el agente, que recepción escriba desde WhatsApp Business NO lo pausa; cotiza igual y después
+// interviene la persona. Solo la pausa AUTOMÁTICA se apaga (autoPause: false); la pausa manual del CRM no pasa por aquí y sigue igual.
+describe("webhook: pausa automática apagada (autoPause: false)", () => {
+  it("un mensaje de recepción desde WhatsApp Business no pausa al contacto y responde 200", async () => {
+    const w = webhook();
+    w.deps.humanControl = { ...w.deps.humanControl!, autoPause: false };
+    const response = await w.call(post(outbound("business_app"), HUMAN_HEADERS));
+    expect(response.status).toBe(200);
+    expect(w.attention.registerHumanMessage).not.toHaveBeenCalled();
+    expect(logged(w.logs, "human_event_no_pause")).toHaveLength(1);
+  });
+  it("sin indicar nada (o autoPause: true) se pausa como siempre", async () => {
+    const w = webhook();
+    w.deps.humanControl = { ...w.deps.humanControl!, autoPause: true };
+    await w.call(post(outbound("business_app"), HUMAN_HEADERS));
+    expect(w.attention.registerHumanMessage).toHaveBeenCalledTimes(1);
+  });
+});
