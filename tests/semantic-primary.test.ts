@@ -105,9 +105,14 @@ describe("assembleAnalysis con la integración semántica principal", () => {
     // Sin el AUTO semántico (este armado), lo elegido no se cobra solo.
     expect(exact.reasons).toEqual(["semantic_auto_not_enabled"]);
     expect(exact.decision).toBe("HUMAN_REVIEW");
+    // (05-dic, foto = texto) «FSH / LH» por chat son las dos: la foto elige lo mismo (sin el AUTO semántico, no se cobra solo).
     const both = assemble(["FSH / LH"], { batch: batchOf(shadow("FSH / LH", { kind: "AMBIGUOUS", studyIds: ["uuid-fsh", "uuid-lh"], reason: "dos hormonas" })) });
-    expect(both.reasons).toEqual(["semantic_ambiguous"]);
-    expect(both.decision).toBe("HUMAN_REVIEW");
+    expect(both.matches[0]!.semanticPrimary).toMatchObject({ contrast: "LAB_RULE" });
+    expect([...both.matches[0]!.semanticPrimary!.studyIds].sort()).toEqual(["uuid-fsh", "uuid-lh"]);
+    expect(both.reasons).toEqual(["semantic_auto_not_enabled"]);
+    const unknown = assemble(["HORMONA X"], { batch: batchOf(shadow("HORMONA X", { kind: "AMBIGUOUS", studyIds: ["uuid-fsh", "uuid-lh"], reason: "dos hormonas" })) });
+    expect(unknown.reasons).toEqual(["semantic_ambiguous"]);
+    expect(unknown.decision).toBe("HUMAN_REVIEW");
   });
 
   it("el exacto es ambiguo y GPT elige uno: no se autoriza (contradice la ambigüedad del exacto)", () => {
@@ -337,9 +342,9 @@ describe("compuestos explícitos (Transaminasas GOT/GPT)", () => {
   });
 
   it("falta un componente (el verificador rechaza o GPT no encuentra el segundo): revisión humana", () => {
+    // (05-dic, foto = texto) Si el modelo no encuentra nada (NO_MATCH), la línea «TRANSAMINASAS GOT/GPT» la resuelve el chat (GOT + GPT): ver la prueba siguiente. El rechazo del verificador sigue a revisión.
     for (const outcome of [
-      { kind: "REJECTED", studyIds: ["uuid-got"], reason: "elementos de la lista sin componente: GPT" } as Outcome,
-      { kind: "NO_MATCH", reason: "GPT no está en el catálogo" } as Outcome
+      { kind: "REJECTED", studyIds: ["uuid-got"], reason: "elementos de la lista sin componente: GPT" } as Outcome
     ]) {
       const result = assemble(["TRANSAMINASAS GOT/GPT"], { batch: batchOf(shadow("TRANSAMINASAS GOT/GPT", outcome)) });
       expect(result.decision).toBe("HUMAN_REVIEW");
@@ -349,11 +354,24 @@ describe("compuestos explícitos (Transaminasas GOT/GPT)", () => {
   });
 
   it("ambigüedad o pasadas en desacuerdo en un compuesto: revisión humana", () => {
-    const ambiguous = assemble(["GOT/GPT"], { batch: batchOf(shadow("GOT/GPT", { kind: "AMBIGUOUS", studyIds: ["uuid-got", "uuid-gpt", "uuid-bun"], reason: "x" })) });
+    // Líneas que el chat tampoco resuelve: siguen a revisión.
+    const ambiguous = assemble(["X/Y"], { batch: batchOf(shadow("X/Y", { kind: "AMBIGUOUS", studyIds: ["uuid-got", "uuid-gpt", "uuid-bun"], reason: "x" })) });
     expect(ambiguous.reasons).toEqual(["semantic_ambiguous"]);
-    const disagree = assemble(["GOT/GPT"], { batch: batchOf(shadow("GOT/GPT", gotGpt, false)) });
+    const disagree = assemble(["X/Y"], { batch: batchOf(shadow("X/Y", gotGpt, false)) });
     expect(disagree.reasons).toEqual(["semantic_passes_disagree"]);
     expect(disagree.semanticPrimary?.autoCandidate.decision).toBe("HUMAN_REVIEW");
+  });
+
+  it("foto = texto (05-dic): «GOT/GPT» o «TRANSAMINASAS GOT/GPT» con el modelo en duda, en desacuerdo o sin encontrar → GOT + GPT, como por chat", () => {
+    for (const [text, outcome, agree] of [
+      ["GOT/GPT", { kind: "AMBIGUOUS", studyIds: ["uuid-got", "uuid-gpt", "uuid-bun"], reason: "x" } as Outcome, true],
+      ["GOT/GPT", gotGpt, false],
+      ["TRANSAMINASAS GOT/GPT", { kind: "NO_MATCH", reason: "GPT no está en el catálogo" } as Outcome, true]
+    ] as const) {
+      const result = assemble([text], { batch: batchOf(shadow(text, outcome, agree)) });
+      expect(result.matches[0]!.semanticPrimary?.contrast).toBe("LAB_RULE");
+      expect([...result.matches[0]!.semanticPrimary!.studyIds].sort()).toEqual(["uuid-got", "uuid-gpt"]);
+    }
   });
 
   it("si el exacto/alias ya resolvió el texto completo a un estudio, el compuesto contradice (cobraría solo una parte)", () => {

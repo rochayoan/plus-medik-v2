@@ -1,6 +1,6 @@
 import { readImageWithGemini, readImageWithOpenAI, type SimpleReading } from "./ai.js";
 import { ExactAliasCatalogResolver, uniqueMatchedStudies } from "./catalog.js";
-import { askGroupFor, decideFromReading, mentionsOtherSample, textDecisionFor, typoSuggestions, variantBase } from "./study-choice.js";
+import { askGroupFor, decideFromReading, mentionsOtherSample, textDecisionFor, textRulesDecide, typoSuggestions, variantBase } from "./study-choice.js";
 import { buildSimpleConsensus, isTruncationOf, normalizeStudyKey, normalizeVisibleKey, sameVisibleText, type SimpleConsensus, type SimpleStudy } from "./consensus.js";
 import { collapseExplicitPackages, droppedLineItemDetails, inheritAnalyteFromLine, heldPackageGroups, lineKeyOf, lineServiceGap, lineIsotopeReadersDisagree, reliableLineText, splitGroupedStudies, withoutSelectionX } from "./line-groups.js";
 import { activeCatalog, GENERIC_PROFILE_WORDS, identityTokens, isPackageComponent, qualifiersOf, shadowMatch, type Outcome, type ShadowBatch, type ShadowQuery, type Support } from "./catalog-shadow.js";
@@ -397,6 +397,7 @@ function contrastWithExact(
 // Solo si las dos pasadas del modelo coinciden y no hay ninguna contradicción ni otro problema: lo demás (lectura dudosa, documento incompleto, transcripción parcial) se sigue rigiendo por los
 // bloqueos de siempre, por estudio. Elige lo mismo que la cotización por texto (study-choice.ts).
 const LAB_RULE_REPLACEABLE = new Set<AnalysisReason>(["semantic_ambiguous", "semantic_no_match"]);
+const TEXT_RULES_REPLACEABLE = new Set<AnalysisReason>(["semantic_ambiguous", "semantic_no_match", "semantic_passes_disagree"]);
 // La muestra en sangre por defecto solo si el documento no declara otra muestra ni tiene declaraciones contradictorias (un «MUESTRA: ORINA» manda sobre la regla).
 function bloodDefaultAllowed(document: DocumentGate | undefined): boolean {
   const context = document?.context;
@@ -415,6 +416,17 @@ function passesDisagreeOnVersion(info: SemanticPrimaryMatch, reasons: readonly A
 }
 function labRuleFor(match: StudyMatch, judged: { info: SemanticPrimaryMatch; reasons: AnalysisReason[] }, result: ShadowBatch["results"][number] | undefined, catalog: readonly CatalogStudy[], semanticAuto: boolean, bloodDefault: boolean): { info: SemanticPrimaryMatch; reasons: AnalysisReason[] } {
   const { info, reasons } = judged;
+  // FOTO = TEXTO: primero las mismas reglas que el chat sobre la línea leída (study-choice.ts, textRulesDecide). Si ya coinciden con lo que eligió el modelo, queda como estaba.
+  // Solo cuando la duda es QUÉ estudio o versión cotizar (el modelo dudó, no encontró, las pasadas no coinciden, o eligió con certeza): las protecciones de LECTURA siguen igual (modelo caído o
+  // sin resultado, contradicción con el nombre impreso, rechazo del verificador, compuesto incompleto, lectura truncada).
+  const textRulesApply = info.contrast === "CONFIRMS_EXACT" || info.contrast === "SEMANTIC_ONLY" || info.contrast === "SEMANTIC_COMPOSITE"
+    || (info.contrast === "NO_SEMANTIC_MATCH" && reasons.length > 0 && reasons.every((reason) => TEXT_RULES_REPLACEABLE.has(reason)));
+  const byText = textRulesApply ? textRulesDecide(match.matchedText, catalog, { bloodDefault }) : undefined;
+  if (byText) {
+    const sameAsModel = (info.contrast === "CONFIRMS_EXACT" || info.contrast === "SEMANTIC_ONLY" || info.contrast === "SEMANTIC_COMPOSITE")
+      && byText.length === info.studyIds.length && byText.every((study) => info.studyIds.includes(study.id));
+    return sameAsModel ? judged : labRuleChoice(info, { studies: byText, rule: "TEXT_RULES" }, semanticAuto);
+  }
   const candidateIds = [...(match.candidates ?? []).map((candidate) => candidate.id), ...info.studyIds];
   if (passesDisagreeOnVersion(info, reasons, result)) {
     // Si el documento declara otra muestra («MUESTRA: ORINA») y una pasada propuso la versión de otra muestra, la duda sangre/orina no la decide ninguna regla.
@@ -439,7 +451,8 @@ function labRuleFor(match: StudyMatch, judged: { info: SemanticPrimaryMatch; rea
   return labRuleChoice(info, choice, semanticAuto);
 }
 function labRuleChoice(info: SemanticPrimaryMatch, choice: NonNullable<ReturnType<typeof decideFromReading>>, semanticAuto: boolean, context?: string): { info: SemanticPrimaryMatch; reasons: AnalysisReason[] } {
-  const why = choice.rule === "LAB_GROUP" ? "nombre de grupo con elección del laboratorio"
+  const why = choice.rule === "TEXT_RULES" ? "las mismas reglas que el chat (foto = texto)"
+    : choice.rule === "LAB_GROUP" ? "nombre de grupo con elección del laboratorio"
     : choice.rule === "EXACT_NAME" ? "la línea es exactamente el nombre de una de las opciones"
     : choice.rule === "SAME_EXAM" ? "mismo examen con otro nombre en el catálogo (el más barato)"
     : "versión elegida por la regla del laboratorio (sin método indicado: la más barata; total por defecto; IgG + IgM; sangre por defecto)";

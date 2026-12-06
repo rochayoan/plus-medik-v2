@@ -35,6 +35,8 @@ const shadow = (literalText: string, outcome: Outcome, agreement = true): FinalS
 const batchOf = (...results: FinalShadow[]): ShadowBatch => ({ results, usage: [], calls: 2, cacheHits: 0, model: "gpt-6.1-sol", reasoning: "medium", catalogSize: catalog.length });
 
 // nueva-05: "Hemograma completo" + "Coproparasitológico seriado", escritas a mano, dos lectores idénticos.
+// (05-dic, dueño: foto = texto) Una línea que el chat resuelve se cotiza como el chat aunque el modelo dude; para probar los bloqueos se usa una línea que el chat tampoco resuelve.
+const ilegible = () => { const both = reading(row("Hemograma completo"), row("Estudio ilegible")); return buildSimpleConsensus(both, both); };
 const nueva05 = () => {
   const both = reading(row("Hemograma completo"), row("Coproparasitologico seriado"));
   return { consensus: buildSimpleConsensus(both, both), primary: { batch: batchOf(shadow("Hemograma completo", match("uuid-108", "EXACT")), shadow("Coproparasitologico seriado", match("uuid-288", "SEMANTIC"))) } satisfies SemanticPrimaryInput };
@@ -150,24 +152,24 @@ describe("modo sombra: ante cualquier duda, HUMAN_REVIEW simulado", () => {
   });
 
   it("matching no verificado: ambiguo, sin coincidencia, pasadas en desacuerdo, rechazado o composición sin política", () => {
-    const { consensus } = nueva05();
+    const consensus = ilegible();
     const cases: Outcome[] = [
       // Ambigüedad entre estudios DISTINTOS (las versiones de un mismo estudio, «seriado o simple», las decide la regla del laboratorio: ver tests/reglas-fotos.test.ts).
-      { kind: "AMBIGUOUS", studyIds: ["uuid-423", "uuid-372"], reason: "urea o BUN" },
+      { kind: "AMBIGUOUS", studyIds: ["uuid-423", "uuid-384"], reason: "urea o creatinina" },
       { kind: "NO_MATCH", reason: "ausente" },
       { kind: "REJECTED", studyIds: ["uuid-288"], reason: "variante" }
     ];
     for (const outcome of cases) {
-      const primary = { batch: batchOf(shadow("Hemograma completo", match("uuid-108", "EXACT")), shadow("Coproparasitologico seriado", outcome)) };
+      const primary = { batch: batchOf(shadow("Hemograma completo", match("uuid-108", "EXACT")), shadow("Estudio ilegible", outcome)) };
       blocked(assemble({ consensus, primary }), "motivo de revisión pendiente: semantic_");
     }
-    const disagree = { batch: batchOf(shadow("Hemograma completo", match("uuid-108", "EXACT")), shadow("Coproparasitologico seriado", match("uuid-288"), false)) };
+    const disagree = { batch: batchOf(shadow("Hemograma completo", match("uuid-108", "EXACT")), shadow("Estudio ilegible", match("uuid-288"), false)) };
     blocked(assemble({ consensus, primary: disagree }), "semantic_passes_disagree");
   });
 
   it("un solo estudio sin verificar impide toda la receta: nunca hay cotización parcial", () => {
-    const { consensus } = nueva05();
-    const primary = { batch: batchOf(shadow("Hemograma completo", match("uuid-108", "EXACT")), shadow("Coproparasitologico seriado", { kind: "NO_MATCH", reason: "x" })) };
+    const consensus = ilegible();
+    const primary = { batch: batchOf(shadow("Hemograma completo", match("uuid-108", "EXACT")), shadow("Estudio ilegible", { kind: "NO_MATCH", reason: "x" })) };
     blocked(assemble({ consensus, primary }), "semantic_no_match");
   });
 
