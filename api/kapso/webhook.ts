@@ -1,4 +1,5 @@
 import { resolveTextPilotGate } from "../../src/text-pilot-gate.js";
+import { resolveMedicalReasoning } from "../../src/medical-reasoning-openai.js";
 import { WhatsAppClient } from "@kapso/whatsapp-cloud-api";
 import { waitUntil } from "@vercel/functions";
 import { analyzeImage } from "../../src/analyze.js";
@@ -265,6 +266,8 @@ const knowledgeOptions = knowledgeAnswersEnabled
 // INTERRUPTOR DE EMERGENCIA: select plusmedik_agent_pilot_set(false, 'motivo') (migración 25) lo apaga en segundos sin redesplegar; nace apagado y falla cerrado. Apagado, o si el modelo no puede responder, atiende el
 // MODO ESENCIAL (textos fijos, catálogo, cotización y derivación deterministas): el funcionamiento básico no se pierde.
 const agentSettings = resolveAgentSettings(process.env, logLine);
+// Razonamiento médico antes de preguntar (APAGADO por defecto; PLUSMEDIK_MEDICAL_REASONING=shadow|on, ver src/medical-reasoning-openai.ts). Lo usan la cotización por texto y la de fotos.
+const medicalReasoning = resolveMedicalReasoning(process.env, logLine);
 logLine("agent_webhook_config", {
   agentSettingsAvailable: Boolean(agentSettings),
   agentModelAvailable: Boolean(agentSettings?.model),
@@ -332,7 +335,8 @@ const agentPilot = agentSettings && turnsEnabled && textHandlerEnabled
         ...(convState ? { reader: createConversationReader({ store: createSupabaseConversationStore() }) } : {}),
         contactKeyFor,
         recent: createRecentProvider({}),
-        capabilities: { handoff: false, quote: true }
+        capabilities: { handoff: false, quote: true },
+        ...(medicalReasoning ? { medicalReasoning } : {})
       },
       log: logLine
     })
@@ -340,6 +344,7 @@ const agentPilot = agentSettings && turnsEnabled && textHandlerEnabled
 if (agentPilot) logLine("agent_scope", { mode: agentPilot.mode, model: agentSettings!.modelName, everyone: true, handoff: crmOutbox !== undefined, memory: convState !== undefined });
 
 const realDeps: QuoteDeps = {
+  ...(medicalReasoning ? { medicalReasoning } : {}),
   async downloadImage(image: IncomingImage) {
     const client = kapsoClient();
     if (image.mediaUrl) {

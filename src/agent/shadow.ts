@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { DoubtResolver } from "../medical-reasoning.js";
 import { asksStudyForNeed, directQuoteNeed, hasRedFlag } from "../study-needs.js";
 import { STUDY_GROUPS } from "../study-choice.js";
 import { normalizeStudyKey } from "../consensus.js";
@@ -27,6 +28,8 @@ export interface AgentContextOptions {
   // Mensajes recientes de la conversación (del historial).
   recent?: (input: { from: string; messageId: string; contactKey: string; excludeIds: readonly string[] }) => Promise<readonly RecentEntry[]>;
   capabilities?: Capabilities;
+  // Razonamiento médico antes de preguntar (src/medical-reasoning.ts). Sin él, las dudas se preguntan como siempre.
+  medicalReasoning?: DoubtResolver;
 }
 
 // Un pedido largo (una lista de estudios, una receta transcrita) debe llegar entero: cortarlo cotizaría de menos en silencio.
@@ -81,7 +84,7 @@ export function buildAgentTools(options: AgentContextOptions, contactKey: string
   const tools: ToolDef[] = [];
   if (options.answer) tools.push(labInfoTool({ answer: options.answer }));
   tools.push(findStudiesTool({ loadCatalog: options.loadCatalog }));
-  if (capabilities.quote) tools.push(quoteStudiesTool({ loadCatalog: options.loadCatalog }));
+  if (capabilities.quote) tools.push(quoteStudiesTool({ loadCatalog: options.loadCatalog, ...(options.medicalReasoning ? { reasoning: options.medicalReasoning } : {}) }));
   tools.push(studyPreparationTool({ loadCatalog: options.loadCatalog }));
   if (options.reader && contactKey) tools.push(conversationStateTool({ reader: options.reader, contactKey, loadCatalog: options.loadCatalog }));
   return createToolRegistry(tools);

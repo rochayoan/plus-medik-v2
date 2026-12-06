@@ -97,21 +97,32 @@ const MAX_CANDIDATES_PER_LINE = 4;
 // compuesto, manuscrito fuera de alcance), ni si algo invalida toda la lectura. Nunca se suman al total.
 // Nunca lanza: ante un análisis incompleto o inesperado no hay posibles (la cotización sale como siempre).
 export function possibleStudiesFromAnalysis(analysis: AnalysisResult, catalog: readonly CatalogStudy[]): CatalogStudy[] {
+  const found = new Map<string, CatalogStudy>();
+  for (const line of doubtfulLinesFromAnalysis(analysis, catalog)) for (const study of line.studies) found.set(study.id, study);
+  return [...found.values()].slice(0, DOUBTFUL_LIMIT);
+}
+
+// Las mismas líneas dudosas, cada una con su texto y sus candidatos (para el razonamiento médico: src/medical-reasoning.ts). `asksPatient`: depende de un dato del paciente (zona, tamaño): eso no
+// lo decide ningún razonamiento.
+export function doubtfulLinesFromAnalysis(analysis: AnalysisResult, catalog: readonly CatalogStudy[]): Array<{ text: string; studies: CatalogStudy[]; asksPatient: boolean }> {
   const internal = analysis.internal;
   if (!internal || !Array.isArray(internal.pending) || !Array.isArray(internal.recipeStops) || internal.recipeStops.length > 0) return [];
   const byId = new Map(catalog.map((study) => [study.id, study]));
   const quoted = new Set((internal.quoted?.lines ?? []).map((line) => line.id));
-  const found = new Map<string, CatalogStudy>();
+  const out: Array<{ text: string; studies: CatalogStudy[]; asksPatient: boolean }> = [];
   for (const item of internal.pending) {
     if (item.kind !== "STUDY" || !Array.isArray(item.candidates) || item.candidates.length === 0) continue;
     // Más de 4 opciones solo si son las de UN estudio que depende de un dato del paciente (cultivo de secreción: 6 zonas; biopsia: 6 tamaños).
-    if (item.candidates.length > MAX_CANDIDATES_PER_LINE && !askGroupFor(item.text ?? "", item.candidates.map((candidate) => candidate.id), catalog)) continue;
+    const asksPatient = Boolean(askGroupFor(item.text ?? "", item.candidates.map((candidate) => candidate.id), catalog));
+    if (item.candidates.length > MAX_CANDIDATES_PER_LINE && !asksPatient) continue;
     if (!Array.isArray(item.uncertainty) || item.uncertainty.length === 0 || item.uncertainty.some((kind) => kind !== "READING" && kind !== "IDENTITY" && kind !== "DOCUMENT")) continue;
     if (Array.isArray(item.blockers) && item.blockers.includes("document_may_alter_study")) continue;
+    const studies: CatalogStudy[] = [];
     for (const candidate of item.candidates) {
       const study = byId.get(candidate.id);
-      if (study && priced(study) && !quoted.has(study.id)) found.set(study.id, study);
+      if (study && priced(study) && !quoted.has(study.id) && !studies.some((other) => other.id === study.id)) studies.push(study);
     }
+    if (studies.length > 0) out.push({ text: typeof item.text === "string" ? item.text : "", studies, asksPatient });
   }
-  return [...found.values()].slice(0, DOUBTFUL_LIMIT);
+  return out;
 }

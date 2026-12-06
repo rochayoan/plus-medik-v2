@@ -4,6 +4,7 @@ import { normalizeStudyKey } from "../consensus.js";
 import type { ConversationReader } from "../conversation-state-store.js";
 import { detectTopics, type KnowledgeAnswer } from "../knowledge-answers.js";
 import { formatDoctorConfirms, formatGroupedOptions, OPTIONS_PER_MENTION, OPTIONS_TOTAL_LIMIT } from "../quote-options.js";
+import { formatReasonedChoices, type DoubtDecision, type DoubtResolver } from "../medical-reasoning.js";
 import { evaluateSession, extractWithNotes, formatSessionQuote, isKnownStudyPhrase, preferredByMethod, preferredBySample, QUOTE_TEXTS, type SessionItem } from "../quote-session.js";
 import { splitStudyMentions } from "../study-mentions.js";
 import { ambiguousQuantification, onlyDescriptive, reliesOnDescriptive, sharesIdentity, withoutAmbiguousQuantification } from "../mention-guards.js";
@@ -189,7 +190,8 @@ export function sampleOf(name: string): string | undefined {
   return undefined;
 }
 
-export function quoteStudiesTool(options: { loadCatalog: () => Promise<readonly CatalogStudy[]> }): ToolDef {
+// `reasoning` (opcional, src/medical-reasoning.ts): razonamiento médico ANTES de preguntar. Solo ve las dudas que las reglas fijas no decidieron; en modo «on» lo elegido se cotiza directo.
+export function quoteStudiesTool(options: { loadCatalog: () => Promise<readonly CatalogStudy[]>; reasoning?: DoubtResolver }): ToolDef {
   return {
     name: "quote_studies",
     description: "Cotiza estudios por su nombre tal como los escribió el paciente. El sistema agrega el detalle con precios del catálogo; tú nunca escribes precios.",
@@ -198,7 +200,7 @@ export function quoteStudiesTool(options: { loadCatalog: () => Promise<readonly 
     // `guesses` (opcional, revisión del 23-nov): lo que el modelo CREE que quiso escribir el paciente cuando ve una errata o una abreviatura («hgc» → «beta hcg»). Solo se usa si lo escrito no aparece en el
     // catálogo (ni por errata), y siempre como SUGERENCIA para que el paciente confirme: nunca entra solo a la cotización.
     input: z.object({ studies: z.array(z.string().max(600)).min(1).max(30), guesses: z.array(z.object({ written: z.string().max(120), guess: z.string().max(120) }).strict()).max(10).optional() }).strict(),
-    async run(input) {
+    async run(input, context) {
       const catalog = withJoinedAcronyms(await options.loadCatalog());
       // Cada estudio por separado aunque vengan en una lista («testosterona total y libre», «hepatitis b y c», «clamidia igg-igm», viñetas, comas): ver src/study-mentions.ts.
       const known = knownNamesOf(catalog);
@@ -475,8 +477,29 @@ export function quoteStudiesTool(options: { loadCatalog: () => Promise<readonly 
           if (sureBefore) toSampleOption(plainMention(queue[index]!, catalog), sureBefore);
         }
       }
-      const possible = [...doubtful.values()].filter((study) => !sure.has(study.id));
-      const optionGroups = [...doubtGroups].map(([label, list]) => ({ label, studies: list.filter((study) => !sure.has(study.id)), typo: typoLabels.has(label), ...(sampleNotes.has(label) ? { sample: sampleNotes.get(label)! } : {}), ...(needLabels.has(label) ? { max: 10, optional: true } : {}) })).filter((item) => item.studies.length > 0);
+      // RAZONAMIENTO MÉDICO antes de preguntar (dueño, 06-dic): las dudas que las reglas fijas dejaron (no las erratas, ni los complementarios de una necesidad, ni las de otra muestra) se
+      // le pasan con TODO el pedido. En «on», lo que elige entra a la cotización y sale una nota que dice qué se eligió; en «shadow» solo se registra. Si no decide, la duda sigue como hoy.
+      const reasoned: DoubtDecision[] = [];
+      // Dudas que el razonamiento decidió: sus opciones ya no se muestran (las de las demás dudas sí).
+      const decidedLabels = new Set<string>();
+      if (options.reasoning) {
+        const open = [...doubtGroups].filter(([label]) => !typoLabels.has(label) && !needLabels.has(label) && !sampleNotes.has(label))
+          .map(([label, list]) => ({ label, candidates: list.filter((study) => !sure.has(study.id)) }));
+        const decisions = await options.reasoning.resolve({ context: [context?.patientText ?? "", ...written], quoted: [...sure.values()].map((study) => study.name), groups: open, source: "TEXT" });
+        if (options.reasoning.mode === "on") {
+          const sameLabel = (label: string) => label.replace(/\s+/g, " ").trim().slice(0, 200);
+          for (const decision of decisions) {
+            const group = open.find((item) => sameLabel(item.label) === decision.label && decision.chosen.every((study) => item.candidates.some((candidate) => candidate.id === study.id)));
+            if (!group || decidedLabels.has(group.label)) continue;
+            for (const study of decision.chosen) sure.set(study.id, study);
+            decidedLabels.add(group.label);
+            reasoned.push(decision);
+          }
+        }
+      }
+      const stillDoubtful = new Set([...doubtGroups].filter(([label]) => !decidedLabels.has(label)).flatMap(([, list]) => list.map((study) => study.id)));
+      const possible = [...doubtful.values()].filter((study) => !sure.has(study.id) && stillDoubtful.has(study.id));
+      const optionGroups = [...doubtGroups].filter(([label]) => !decidedLabels.has(label)).map(([label, list]) => ({ label, studies: list.filter((study) => !sure.has(study.id)), typo: typoLabels.has(label), ...(sampleNotes.has(label) ? { sample: sampleNotes.get(label)! } : {}), ...(needLabels.has(label) ? { max: 10, optional: true } : {}) })).filter((item) => item.studies.length > 0);
       const facts: Array<Omit<Fact, "id">> = [];
       if (sure.size > 0) facts.push({ source: "QUOTE_ENGINE", text: `Estudios identificados con certeza en el catálogo (${sure.size}): ${[...sure.values()].map((study) => study.name).join("; ")}`, refs: [...sure.keys()].map((id) => `study:${id}`) });
       if (possible.length > 0) facts.push({ source: "CATALOG", text: `Estudios POSIBLES para lo que pidió, sin confirmar (el sistema los muestra numerados con su precio, fuera del total, agrupados por lo que pidió): ${optionGroups.map((item) => `«${item.label}»: ${item.studies.slice(0, OPTIONS_PER_MENTION).map((study) => study.name).join("; ")}`).join(" · ")}`, refs: possible.slice(0, OPTIONS_TOTAL_LIMIT).map((study) => `option:${study.id}`) });
@@ -499,6 +522,11 @@ export function quoteStudiesTool(options: { loadCatalog: () => Promise<readonly 
           const turnarounds = [...sure.values()].map((study) => `${study.name}: ${study.turnaroundText?.trim() || "lo confirma la doctora"}`);
           facts.push({ source: "QUOTE_ENGINE", text: `Tiempo de entrega de cada estudio cotizado (ya va en la cotización, junto a su precio): ${turnarounds.join("; ")}. Si pregunta cuánto tarda o cuándo sale, dilo con estos datos o di que va en la cotización; nunca digas que no tienes el tiempo de entrega.`, refs: [] });
         }
+      }
+      const reasonedBlock = formatReasonedChoices(reasoned);
+      if (reasonedBlock && blocks.length > 0) {
+        blocks.push(reasonedBlock);
+        facts.push({ source: "QUOTE_ENGINE", text: `Para lo que tenía varias opciones se eligió por razonamiento médico (ya está en la cotización con su precio; el sistema muestra debajo qué se eligió y por qué, y que avise si su receta dice otra cosa): ${reasoned.map((decision) => `«${decision.label}» → ${decision.chosen.map((study) => study.name).join(" + ")}`).join("; ")}. No lo repitas ni lo presentes como una duda.`, refs: reasoned.flatMap((decision) => decision.chosen.map((study) => `study:${study.id}`)) });
       }
       const optionsBlock = formatGroupedOptions(optionGroups, blocks.length > 0);
       if (optionsBlock) blocks.push(optionsBlock);
