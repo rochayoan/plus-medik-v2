@@ -6,7 +6,8 @@ import { askGroupFor, askGroupsAmong } from "./study-choice.js";
 // Estudios POSIBLES (dudosos): lo que el motor no pudo confirmar con certeza pero que el catálogo sí tiene. En vez de rechazarlos, se muestran con su precio del catálogo, NUMERADOS y FUERA del total, para que
 // el paciente confirme cuál quiso (decisión del dueño, 19-nov: «que mi agente no sea tan rechazador»). Lo usan la cotización por texto del agente y la de fotos. Nunca se suman ni se cotizan solos.
 
-export const DOUBTFUL_LIMIT = 8;
+// 06-dic: con 8 se cortaba en silencio (foto real con 9 líneas dudosas: el «DIMERO D» no aparecía en ninguna parte). Ahora caben más y, si aun así sobran, se dice cuántos faltan.
+export const DOUBTFUL_LIMIT = 16;
 // Un nombre de catálogo larguísimo (paneles con la lista de patógenos) se acorta en la lista.
 const MAX_OPTION_NAME = 90;
 const shortName = (name: string): string => (name.length > MAX_OPTION_NAME ? `${name.slice(0, MAX_OPTION_NAME - 1).trimEnd()}…` : name);
@@ -17,11 +18,14 @@ const priced = (study: CatalogStudy): boolean => study.active && Number.isFinite
 export function formatDoubtfulOptions(studies: readonly CatalogStudy[], afterQuote: boolean, catalog: readonly CatalogStudy[] = []): string | undefined {
   const asks = askGroupsAmong(studies.map((study) => study.id), catalog);
   const hidden = new Set(asks.filter((group) => group.hideOptions).flatMap((group) => group.studies.map((study) => study.id)));
-  const valid = studies.filter((study) => priced(study) && !hidden.has(study.id)).slice(0, DOUBTFUL_LIMIT);
+  const all = studies.filter((study) => priced(study) && !hidden.has(study.id));
+  const valid = all.slice(0, DOUBTFUL_LIMIT);
+  const overflow = all.length - valid.length;
   const askLines = asks.map((group) => `👉 ${group.ask}`);
   if (valid.length === 0 && askLines.length === 0) return undefined;
   if (valid.length === 0) return [afterQuote ? "🔎 *Para completar tu cotización:*" : "🩺 *PlusMedik*", "", ...askLines].join("\n");
   const lines = valid.map((study, index) => `${index + 1}. ${emojiFor(study.name)} ${shortName(study.name)} — ${formatBs(study.priceBs)}${study.turnaroundText ? turnaroundSuffix(study.turnaroundText) : ""}`);
+  if (overflow > 0) lines.push(`…y ${overflow === 1 ? "1 estudio más" : `${overflow} estudios más`} de tu receta: te ${overflow === 1 ? "lo" : "los"} confirma la doctora por este chat.`);
   const asked = askLines.length > 0 ? ["", ...askLines] : [];
   return afterQuote
     ? ["🔎 *Falta confirmar* (no está sumado en el total):", "", ...lines, ...asked, "", "¿Es esto lo que falta? Confírmamelo, por favor."].join("\n")
@@ -99,7 +103,8 @@ const MAX_CANDIDATES_PER_LINE = 4;
 export function possibleStudiesFromAnalysis(analysis: AnalysisResult, catalog: readonly CatalogStudy[]): CatalogStudy[] {
   const found = new Map<string, CatalogStudy>();
   for (const line of doubtfulLinesFromAnalysis(analysis, catalog)) for (const study of line.studies) found.set(study.id, study);
-  return [...found.values()].slice(0, DOUBTFUL_LIMIT);
+  // Todos: el tope (y el aviso de los que no caben) lo pone formatDoubtfulOptions.
+  return [...found.values()];
 }
 
 // Las mismas líneas dudosas, cada una con su texto y sus candidatos (para el razonamiento médico: src/medical-reasoning.ts). `asksPatient`: depende de un dato del paciente (zona, tamaño): eso no

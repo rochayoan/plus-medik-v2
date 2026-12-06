@@ -212,7 +212,18 @@ export const STUDY_GROUPS: ReadonlyArray<StudyGroup> = [
   //   · anticore sin clase → el TOTAL (Bs 150: mide IgG e IgM en una sola prueba; IgG + IgM por separado costaban Bs 400). «anti HBc» cotizaba solo la IgG;
   //   · vitamina D → 25 (OH) por FIA; colesterol → total; micológico → el directo (KOH); panel respiratorio → el de 20 patógenos; galactomanano → el antígeno por ELISA (no el IgG de Bs 600).
   { phrases: ["anticore", "anti core", "anti hbc", "antihbc", "anti hbc total", "anticore total", "hepatitis b anticore", "anticore hepatitis b", "anticore de hepatitis b", "anticore hepatitis", "hbcab", "anticuerpo anticore", "anticuerpos anticore"], components: ["HEPATITIS B ANTICORE TOTAL"], labDefault: true },
-  { phrases: ["vitamina d", "vit d", "vitamina d 25", "vitamina d 25 oh", "vitamina d 25oh", "25 oh vitamina d", "25 oh vit d", "25 hidroxi vitamina d", "25 hidroxivitamina d", "vitamina d total"], components: ["VITAMINA D 25 (OH) (FIA Fluorescencia)"], labDefault: true },
+  // 06-dic (foto real de una lista de órdenes: «IG E - IG A», «NA K»): la inmunoglobulina a secas es la sérica (la secretora y la salival son otras muestras; la IgE RAST es por alérgeno), y los
+  // símbolos de electrolitos son cada uno su estudio en sangre (Na + K = Bs 120, no el ionograma de Bs 180 que agrega el cloro). Na + K + Cl juntos = el ionograma.
+  { phrases: ["iga", "ig a", "inmunoglobulina a", "inmunoglobulina iga"], components: ["INMUNOGLOBULINA IgA"], labDefault: true },
+  { phrases: ["ige", "ig e", "inmunoglobulina e", "inmunoglobulina ige", "ige total", "ig e total"], components: ["INMUNOGLOBULINA IgE (ECLIA)"], labDefault: true },
+  { phrases: ["igg", "ig g", "inmunoglobulina g", "inmunoglobulina igg"], components: ["INMUNOGLOBULINA IgG"], labDefault: true },
+  { phrases: ["igm", "ig m", "inmunoglobulina m", "inmunoglobulina igm"], components: ["INMUNOGLOBULINA IgM"], labDefault: true },
+  { phrases: ["na", "sodio serico"], components: ["SODIO"], labDefault: true },
+  { phrases: ["k", "potasio serico"], components: ["POTASIO"], labDefault: true },
+  { phrases: ["cl", "cloro serico"], components: ["CLORO"], labDefault: true },
+  { phrases: ["na k", "na y k", "k na", "sodio y potasio", "sodio potasio", "na k serico"], components: ["SODIO", "POTASIO"], labDefault: true },
+  { phrases: ["na k cl", "na cl k", "na k y cl", "sodio potasio cloro", "sodio potasio y cloro"], components: ["IONOGRAMA 1 (sodio, potasio, cloro)"], labDefault: true },
+  { phrases: ["vitamina d", "vit d","vitamina d 25", "vitamina d 25 oh", "vitamina d 25oh", "25 oh vitamina d", "25 oh vit d", "25 hidroxi vitamina d", "25 hidroxivitamina d", "vitamina d total"], components: ["VITAMINA D 25 (OH) (FIA Fluorescencia)"], labDefault: true },
   { phrases: ["colesterol", "colesterol serico", "colesterolemia"], components: ["COLESTEROL TOTAL"], labDefault: true },
   { phrases: ["micologico", "examen micologico", "estudio micologico", "micologico directo", "koh", "examen directo koh", "hongos koh", "micologico de unas", "micologico de una", "micologico ungueal", "micologico de piel", "micologico de unas de los pies", "examen micologico de unas", "micologico de lamina ungueal"], components: ["MICOLÓGICO DIRECTO - MICROSCOPIA KOH 10 %"], labDefault: true },
   { phrases: ["panel respiratorio", "panel respiratorio mixto", "panel respiratorio qpcr", "panel respiratorio mixto qpcr", "panel viral respiratorio", "panel de virus respiratorios"], components: ["PANEL RESPIRATORIO MIXTO qPCR (20 PATOGENOS) VIRUS: Sincitial A/B, Influenza B, Influenza A, SARS-CoV-2, Adenovirus humano, Rinovirus Humano, Coronavirus humano 229E/OC43, Coronavirus humano NL63/HKU1, Parainfluenza Humana 1/2, Parainfluenza humana 3/4, Bocavirus, Metapneumovirus, Enterovirus. BACTERIAS: Streptococcus pyogenes, Haemophilus influenzae, Bordetella pertussis, Streptococcus neumoniae, Mycoplasma pneumoniae, Legionella pneumophila."], labDefault: true },
@@ -396,7 +407,8 @@ function withSynonyms(text: string): string[] {
   }
   return [...forms];
 }
-export function decideFromReading(text: string, candidateIds: readonly string[], catalog: readonly CatalogStudy[], options: { bloodDefault?: boolean } = {}): ReadingChoice | undefined {
+export function decideFromReading(rawText: string, candidateIds: readonly string[], catalog: readonly CatalogStudy[], options: { bloodDefault?: boolean } = {}): ReadingChoice | undefined {
+  const text = withoutRequestNotes(rawText);
   const fromParenthesis = groupFromParenthesis(text, catalog);
   if (fromParenthesis) return fromParenthesis;
   const keys = [...new Set([normalizeStudyKey(text), normalizeStudyKey(coreOfMention(text))])].filter((key) => key !== "");
@@ -460,7 +472,14 @@ export function decideFromReading(text: string, candidateIds: readonly string[],
 
 // Lo que la cotización por texto haría con una línea: la misma separación de nombres («toxoplasma igg e igm» → dos; «toxoplasma» → «toxo»), el mismo motor (quote-session.ts) y la misma decisión
 // entre opciones (chooseAmong), sobre el mismo catálogo (siglas con puntos unidas). Sin dividir en palabras sueltas ni sugerencias: lo que no se resuelve entero queda sin resolver.
-export function textDecisionFor(text: string, rawCatalog: readonly CatalogStudy[]): { sure: CatalogStudy[]; doubt: CatalogStudy[]; unresolved: boolean } {
+// Notas de la orden que no son estudios ni cambian cuál es (06-dic, foto real «DIMERO D (URGENTE)»: con la nota quedaba en duda entre ECLIA y FIA; sin ella, la regla de versiones elige).
+const REQUEST_NOTE = /\(\s*(?:urgente|urgencia|stat|prioridad|prioritario|en ayunas|ayunas|hoy|repetir|control)\s*\)|\b(?:urgente|urgencia)\b/gi;
+export const withoutRequestNotes = (text: string): string => {
+  const clean = text.replace(REQUEST_NOTE, " ").replace(/\s+/g, " ").trim();
+  return clean === "" ? text : clean;
+};
+export function textDecisionFor(rawText: string, rawCatalog: readonly CatalogStudy[]): { sure: CatalogStudy[]; doubt: CatalogStudy[]; unresolved: boolean } {
+  const text = withoutRequestNotes(rawText);
   const catalog = withJoinedAcronyms(rawCatalog);
   const known = knownNamesOf(catalog);
   const split = splitStudyMentions(text, { isKnownName: (name) => known.has(name) || isKnownStudyPhrase(name) });
