@@ -8,7 +8,7 @@ import { runGuardedTurn, type Produced, type TurnContext, type TurnProducer, typ
 import { buildPublicQuote, type PublicQuote } from "./partial-auto.js";
 import { summarizeAiFailures } from "./provider-error.js";
 import { DOUBTFUL_LIMIT, doubtfulLinesFromAnalysis, formatDoctorConfirms, formatDoubtfulOptions, possibleStudiesFromAnalysis, unlistedStudiesFromAnalysis } from "./quote-options.js";
-import { formatReasonedChoices, type DoubtDecision, type DoubtResolver } from "./medical-reasoning.js";
+import type { DoubtDecision, DoubtResolver } from "./medical-reasoning.js";
 import type { CatalogStudy } from "./types.js";
 
 // Integración mínima WhatsApp (Kapso): recibir una imagen -> motor de PlusMedik -> responder con la cotización. Esta capa NO decide nada del AUTO MATCH:
@@ -321,7 +321,6 @@ export function imageProducer(image: IncomingImage, deps: QuoteDeps): TurnProduc
           }
         }
         const chosenStudies = [...new Map(reasoned.flatMap((decision) => decision.chosen).filter((study) => !readIds.includes(study.id)).map((study) => [study.id, study])).values()];
-        const reasonedBlock = formatReasonedChoices(reasoned);
         if (effectiveQuote && (analysis.captionQuote || analysis.outcome !== "HUMAN_REVIEW")) {
           // Lo elegido por el razonamiento se suma a las líneas cotizadas (precio del catálogo).
           const quoteLines = chosenStudies.length > 0 ? [...effectiveLines, ...chosenStudies.map((study) => ({ id: study.id, code: study.code, name: study.name, priceBs: study.priceBs }))] : effectiveLines;
@@ -350,7 +349,6 @@ export function imageProducer(image: IncomingImage, deps: QuoteDeps): TurnProduc
           }
           // Lo que la receta pide y no se pudo confirmar, pero el catálogo tiene: debajo, con su precio y fuera del total, para que el paciente confirme (no se rechaza en silencio).
           const confirmationIds = new Set(analysis.confirmationStudyIds ?? []);
-          if (reasonedBlock) reply = `${reply}\n\n${reasonedBlock}`;
           const possible = [...new Map([...possibleStudiesFromAnalysis(analysis, catalog), ...catalog.filter((study) => study.active && confirmationIds.has(study.id))].filter((study) => !readIds.includes(study.id) && !decidedIds.has(study.id)).map((study) => [study.id, study])).values()];
           const options = formatDoubtfulOptions(possible, true, catalog);
           if (options) {
@@ -390,7 +388,6 @@ export function imageProducer(image: IncomingImage, deps: QuoteDeps): TurnProduc
                 deps.log("quote_preparation_skipped", { reason: "APPEND_FAILED" });
               }
             }
-            if (reasonedBlock) reply = `${reply}\n\n${reasonedBlock}`;
             const rest = formatDoubtfulOptions(remaining, true, catalog);
             if (rest) reply = `${reply}\n\n${rest}`;
             result = "quoted";
