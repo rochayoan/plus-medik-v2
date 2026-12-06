@@ -150,8 +150,16 @@ describe("lo que la regla NO decide (sigue en duda con opciones, como antes)", (
     expect(quotedIds(result)).toEqual([]);
   });
 
-  it("las dos pasadas del modelo no coinciden: no elige", () => {
+  // (05-dic, decisión del usuario) Si las dos pasadas solo difieren en la VERSIÓN del mismo estudio, decide la regla (antes: no elegía). Estudios distintos siguen en duda
+  // (tests/fotos-pasadas-versiones-05dic.test.ts).
+  it("las dos pasadas del modelo no coinciden, pero solo en la versión del mismo estudio: decide la regla (la más barata)", () => {
     const result = recipe([visual("TSH")], [shadow("TSH", ambiguous("tsh-eclia", "tsh-fia"), false)]);
+    expect(result.matches[0]!.semanticPrimary?.contrast).toBe("LAB_RULE");
+    expect(quotedIds(result)).toEqual(["tsh-fia"]);
+  });
+
+  it("las dos pasadas no coinciden entre estudios distintos (TSH o T4): no elige", () => {
+    const result = recipe([visual("TSH")], [shadow("TSH", ambiguous("tsh-eclia", "t4-total"), false)]);
     expect(result.matches[0]!.semanticPrimary?.contrast).not.toBe("LAB_RULE");
     expect(quotedIds(result)).toEqual([]);
   });

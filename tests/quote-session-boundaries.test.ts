@@ -309,7 +309,8 @@ describe("G4.0: dónde pueden aparecer las sesiones de cotización", () => {
     expect(importsOf(join(root, "src/study-synonyms.ts"))).toEqual(["./consensus.js"]);
     const synonyms = code(join(root, "src/study-synonyms.ts"));
     expect(synonyms).not.toMatch(/\bfetch\s*\(|process\.env|supabase|openai|priceBs|CatalogStudy|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
-    for (const path of files) if (/study-synonyms/.test(source(path)) && rel(path) !== "src/study-synonyms.ts") expect(["src/quote-session.ts", "src/catalog-search.ts"]).toContain(rel(path));
+    // study-choice.ts (05-dic): la regla de versiones de la foto prueba la línea con sus sinónimos («CMV IgG» → «citomegalovirus igg») solo para elegir ENTRE las opciones que el modelo ya sacó del catálogo.
+    for (const path of files) if (/study-synonyms/.test(source(path)) && rel(path) !== "src/study-synonyms.ts") expect(["src/quote-session.ts", "src/catalog-search.ts", "src/study-choice.ts"]).toContain(rel(path));
     // el resolvedor exacto del catálogo es quien acepta o rechaza cada frase
     expect(code(join(root, "src/quote-session.ts"))).toMatch(/for \(const other of synonymsOf\(key\)\) \{\s*\n\s*const resolution = resolver\.resolve\(observation\(other\)\);/);
   });

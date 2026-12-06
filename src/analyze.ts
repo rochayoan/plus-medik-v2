@@ -405,10 +405,26 @@ function bloodDefaultAllowed(document: DocumentGate | undefined): boolean {
   if (context.muestra && normalizeStudyKey(context.muestra) !== "sangre") return false;
   return !context.lines.some((line) => mentionsOtherSample(line));
 }
-function labRuleFor(match: StudyMatch, judged: { info: SemanticPrimaryMatch; reasons: AnalysisReason[] }, catalog: readonly CatalogStudy[], semanticAuto: boolean, bloodDefault: boolean): { info: SemanticPrimaryMatch; reasons: AnalysisReason[] } {
+// (05-dic) Las dos pasadas eligieron versiones DISTINTAS del mismo análisis (una «IONOGRAMA 1», la otra «IONOGRAMA EN ORINA»; una «TSH ECLIA», la otra «TSH FIA»): esa duda es justo la que
+// resuelve la regla del laboratorio, igual que cuando las dos dudan juntas entre esas versiones. Solo si las dos pasadas proponen estudios del catálogo (ninguna dice «no hay» ni rechaza) y no hay
+// contradicción con el nombre exacto. Si la regla no decide (estudios distintos: FSH o LH), sigue la duda.
+const PASS_PROPOSES = new Set<Outcome["kind"]>(["MATCH", "AMBIGUOUS"]);
+function passesDisagreeOnVersion(info: SemanticPrimaryMatch, reasons: readonly AnalysisReason[], result: ShadowBatch["results"][number] | undefined): boolean {
+  return Boolean(result) && !info.agreement && info.contrast === "NO_SEMANTIC_MATCH" && reasons.length === 1 && reasons[0] === "semantic_passes_disagree"
+    && result!.passes.every((pass) => PASS_PROPOSES.has(pass.kind));
+}
+function labRuleFor(match: StudyMatch, judged: { info: SemanticPrimaryMatch; reasons: AnalysisReason[] }, result: ShadowBatch["results"][number] | undefined, catalog: readonly CatalogStudy[], semanticAuto: boolean, bloodDefault: boolean): { info: SemanticPrimaryMatch; reasons: AnalysisReason[] } {
   const { info, reasons } = judged;
-  if (info.contrast !== "NO_SEMANTIC_MATCH" || !info.agreement || reasons.length === 0 || !reasons.every((reason) => LAB_RULE_REPLACEABLE.has(reason))) return judged;
   const candidateIds = [...(match.candidates ?? []).map((candidate) => candidate.id), ...info.studyIds];
+  if (passesDisagreeOnVersion(info, reasons, result)) {
+    // Si el documento declara otra muestra («MUESTRA: ORINA») y una pasada propuso la versión de otra muestra, la duda sangre/orina no la decide ninguna regla.
+    const byId = new Map(catalog.map((study) => [study.id, study]));
+    const otherSampleProposed = candidateIds.some((id) => { const study = byId.get(id); return study !== undefined && mentionsOtherSample(study.name); });
+    if (!bloodDefault && otherSampleProposed) return judged;
+    const choice = decideFromReading(match.matchedText, candidateIds, catalog, { bloodDefault });
+    return choice ? labRuleChoice(info, choice, semanticAuto, "las dos pasadas eligieron versiones distintas") : judged;
+  }
+  if (info.contrast !== "NO_SEMANTIC_MATCH" || !info.agreement || reasons.length === 0 || !reasons.every((reason) => LAB_RULE_REPLACEABLE.has(reason))) return judged;
   const choice = decideFromReading(match.matchedText, candidateIds, catalog, { bloodDefault });
   if (!choice) {
     // Un estudio cuyas opciones dependen de un dato del paciente (cultivo de secreción: la zona; microalbuminuria: 24 h u ocasional; biopsia: el tamaño): se OFRECEN todas sus opciones y el mensaje
@@ -420,12 +436,15 @@ function labRuleFor(match: StudyMatch, judged: { info: SemanticPrimaryMatch; rea
     const guesses = typoSuggestions([match.matchedText], catalog, new Set(), 3);
     return guesses.length > 0 ? { info: { ...info, studyIds: guesses.map((study) => study.id), reason: `${info.reason ? `${info.reason}; ` : ""}parecido por errata` }, reasons } : judged;
   }
+  return labRuleChoice(info, choice, semanticAuto);
+}
+function labRuleChoice(info: SemanticPrimaryMatch, choice: NonNullable<ReturnType<typeof decideFromReading>>, semanticAuto: boolean, context?: string): { info: SemanticPrimaryMatch; reasons: AnalysisReason[] } {
   const why = choice.rule === "LAB_GROUP" ? "nombre de grupo con elección del laboratorio"
     : choice.rule === "EXACT_NAME" ? "la línea es exactamente el nombre de una de las opciones"
     : choice.rule === "SAME_EXAM" ? "mismo examen con otro nombre en el catálogo (el más barato)"
-    : "versión elegida por la regla del laboratorio (sin método indicado: la más barata; total por defecto; IgG + IgM)";
+    : "versión elegida por la regla del laboratorio (sin método indicado: la más barata; total por defecto; IgG + IgM; sangre por defecto)";
   return {
-    info: { ...info, contrast: "LAB_RULE", studyIds: choice.studies.map((study) => study.id), reason: `${why}; antes: ${info.kind}${info.reason ? ` (${info.reason})` : ""}` },
+    info: { ...info, contrast: "LAB_RULE", studyIds: choice.studies.map((study) => study.id), reason: `${why}${context ? ` (${context})` : ""}; antes: ${info.kind}${info.reason ? ` (${info.reason})` : ""}` },
     reasons: semanticAuto ? [] : ["semantic_auto_not_enabled"]
   };
 }
@@ -735,7 +754,8 @@ export function assembleAnalysis(args: {
         match.semanticPrimary = { kind: "NO_MATCH", agreement: true, studyIds: [], contrast: "NO_SEMANTIC_MATCH", reading: "", reason: `transcripción parcial de «${match.partialTranscriptionOf}»` };
         continue;
       }
-      const judged = labRuleFor(match, contrastWithExact(match, resultByText.get(match.matchedText), catalogById, semanticAuto), catalog, semanticAuto, bloodDefaultAllowed(document));
+      const shadowResult = resultByText.get(match.matchedText);
+      const judged = labRuleFor(match, contrastWithExact(match, shadowResult, catalogById, semanticAuto), shadowResult, catalog, semanticAuto, bloodDefaultAllowed(document));
       match.semanticPrimary = judged.info;
       semanticReasons.push(...judged.reasons);
       matchSemanticReasons[matchIndex] = judged.reasons;

@@ -1,6 +1,6 @@
 # Fotos de recetas: coordinación entre la lectura y las reglas de cotización
 
-Actualizado el 25-nov-2026. Es para quien trabaja en la **lectura de las imágenes** de recetas, y para su asistente de código.
+Actualizado el 05-dic-2026. Es para quien trabaja en la **lectura de las imágenes** de recetas, y para su asistente de código.
 
 La idea es simple: tú haces que la foto se lea bien; nosotros, que una vez leída el agente sepa qué cotizar. Trabajamos en paralelo y sin pisarnos.
 
@@ -46,6 +46,13 @@ Desde los PR #78 y #79, cuando un estudio **se leyó con certeza** y el modelo d
 - **El mismo examen con otro nombre:** urea = BUN (se cotiza UREA). ANA, giardia y anti-CCP: el más barato, salvo que la receta escriba el método.
 - **Línea igual al nombre de una opción:** si la línea es exactamente el nombre de una de las opciones («GLUCOSA», «AMONIO»), se cotiza esa.
 - **Carga viral:** solo entra si la receta la nombra.
+- **Nombre de grupo entre paréntesis** (05-dic): «LIPIDOS (PERFIL LIPIDICO)» → el perfil lipídico. No se aplica si la otra parte es otro estudio del catálogo («LIPIDOS TOTALES (…)»), otro grupo, o una lista de estudios («(colesterol, triglicéridos)»).
+- **Las dos pasadas del catálogo eligen versiones distintas del mismo estudio** (05-dic): decide la misma regla que cuando dudan juntas. Por ejemplo, una pasada «IONOGRAMA 1» y la otra «IONOGRAMA EN ORINA» → ionograma 1. Sigue en duda si:
+  - eligen estudios distintos (FSH o LH);
+  - una de las dos dice que no hay ese estudio en el catálogo;
+  - el documento declara otra muestra («MUESTRA: ORINA») y una pasada propuso la versión de esa muestra.
+- **Palabras de sangre en un grupo del laboratorio** (05-dic): «Galactomanano sérico» o «… en sangre» es lo mismo que «galactomanano» → antígeno ELISA. No se aplica si el documento declara otra muestra.
+- **Siglas y sinónimos aprobados** (05-dic, `src/study-synonyms.ts`): «CMV» → citomegalovirus IgG + IgM; «CMV IgG» → el IgG. Solo elige entre las opciones que dio el modelo y si son versiones del mismo estudio. «HBV» entre antígeno de superficie y anticore sigue en duda.
 - **Datos que solo tiene el paciente:** no se elige nada; se muestran las opciones con su precio y se le pide el dato.
   - Cultivo de secreción: la zona (todas cuestan Bs 90).
   - Microalbuminuria: 24 horas u ocasional (las dos cuestan Bs 150).
