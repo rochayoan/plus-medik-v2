@@ -8,12 +8,12 @@ import { decideResultsAction, patientDataIn, routeResultsMessage } from "../src/
 
 describe("(a) el nombre al comienzo del mensaje es el dato pedido", () => {
   it("EL CASO REAL: nombre completo, coma y el resto (estudio, hora) → datos completos: se agradece, no se vuelve a pedir el nombre", () => {
-    const lote = ["Tras que este resultado enviar", "Katherine Milenka Porcel Banegas, hoy día me hice Procalcitonina me dijieron en 1 hora sale porfavor"];
+    const lote = ["Tras que este resultado enviar", "Lucía Fernanda Torrico Salvatierra, hoy día me hice Procalcitonina me dijieron en 1 hora sale porfavor"];
     expect(patientDataIn(lote, false)).toBe("COMPLETE");
     expect(decideResultsAction({ stage: "ASKED", query: true, data: patientDataIn(lote, false), courtesy: false })).toBe("THANKS");
   });
 
-  for (const texto of ["katherine milenka porcel, me hice procalcitonina", "Ana Rojas, ayer me hice hemograma", "Juan Carlos Pérez Mamani. Me hice el perfil lipídico", "Sra. María Quispe, le escribo por mi resultado"]) {
+  for (const texto of ["lucia fernanda torrico, me hice procalcitonina", "Ana Rojas, ayer me hice hemograma", "Juan Carlos Pérez Mamani. Me hice el perfil lipídico", "Sra. María Quispe, le escribo por mi resultado"]) {
     it(`variante «${texto}» → COMPLETO`, () => expect(patientDataIn([texto], false)).toBe("COMPLETE"));
   }
 
