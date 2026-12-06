@@ -152,7 +152,9 @@ describe("Fase 2.3: el control acotado no amplía la exigencia ni el alcance del
   it("no cambia la guarda obligatoria ni la pausa automática: requireAuditGuard y humanControl dependen solo de sus banderas de siempre", () => {
     expect(webhook).toContain('requireAuditGuard: humanControlEnabled || turnsEnabled || on("REQUIRE_AUDIT_GUARD"),');
     expect(webhook).toContain("humanControl: humanControlEnabled ? { contactKeyFor, ...(pauseExpiry ? { pauseExpiry } : {}) } : undefined,");
-    expect(webhook).toContain("humanControl: humanControlEnabled ? { labPhoneNumberId: process.env.KAPSO_PHONE_NUMBER_ID, contactKeyFor, attention: attentionProxy } : undefined,");
+    expect(webhook).toContain("humanControl: humanControlEnabled ? { labPhoneNumberId: process.env.KAPSO_PHONE_NUMBER_ID, contactKeyFor, attention: attentionProxy, autoPause: humanAutoPause } : undefined,");
+    // 05-dic: la pausa AUTOMÁTICA depende solo del control humano y de su propia bandera, nunca del modo acotado.
+    expect(webhook).toContain('const humanAutoPause = humanControlEnabled && on("PLUSMEDIK_HUMAN_AUTO_PAUSE");');
     expect(webhook).not.toMatch(/requireAuditGuard:.*scoped/i);
   });
   it("ALLOWED_PHONES sigue leyéndose igual y el control acotado no la usa ni la modifica", () => {
