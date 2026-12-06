@@ -6,12 +6,14 @@ import type { SimpleReading } from "../src/ai.js";
 import type { SimpleJudgement } from "../src/judge.js";
 import { possibleStudiesFromAnalysis } from "../src/quote-options.js";
 import type { CatalogStudy } from "../src/types.js";
+import { normalizeStudyKey } from "../src/study-vocabulary.js";
 
 // Las dudas entre opciones (semantic_ambiguous) que más se repitieron en las fotos del 1-nov al 5-dic, con los nombres y precios REALES del catálogo (consulta F6b).
 // Casi todas son de antes de las reglas del 25-nov: aquí se comprueba que hoy se deciden como dice docs/coordinacion/fotos-de-recetas.md, cuando la lectura es ese texto.
 
 const study = (code: string, name: string, priceBs: number): CatalogStudy => ({
-  id: `c${code}`, code, name, normalizedName: name.toLowerCase(), normalizedAliases: [], priceBs, active: true, turnaroundText: "En el día"
+  id: `c${code}`, code, name, normalizedName: normalizeStudyKey(name), // como lo guarda el catálogo real (supabase-catalog.ts)
+  normalizedAliases: [], priceBs, active: true, turnaroundText: "En el día"
 });
 
 const catalog: CatalogStudy[] = [
@@ -153,15 +155,16 @@ describe("siglas y sinónimos aprobados (study-synonyms.ts) en la regla de versi
     expect(codes).not.toContain("196");
   });
 
-  it("«HBV» (hepatitis B) entre antígeno de superficie y anticore: son estudios distintos → el sinónimo no decide", () => {
-    expect(quoted(photo("HBV", "207", "208"))).toEqual([]);
+  // (05-dic, dueño: foto = texto) «HBV» por chat ya se cotiza con la elección del laboratorio para hepatitis B (la prueba rápida del antígeno de superficie): la foto, igual.
+  it("«HBV» (hepatitis B) aunque el modelo dude entre antígeno de superficie y anticore → lo mismo que el chat: la prueba rápida del antígeno de superficie", () => {
+    expect(quoted(photo("HBV", "207", "208"))).toEqual(["453"]);
   });
 });
 
-describe("lo que la regla deja en duda a propósito", () => {
-  it("Beta HCG cuantitativa: mujer o varón (mismo precio) es un dato del paciente → no elige; se ofrecen las dos", () => {
-    const result = photo("Beta HCG cuantitativa", "144", "145");
-    expect(quoted(result)).toEqual([]);
-    expect(offered(result)).toEqual(["144", "145"]);
+describe("foto = texto (dueño, 05-dic)", () => {
+  // Antes se dejaba en duda a propósito. El dueño: la foto transcrita sigue las MISMAS reglas que el chat, y por chat «beta hcg cuantitativa» es la versión sin agregados (la «VARON» solo si se nombra).
+  it("Beta HCG cuantitativa → la general, como por chat (la de varón solo si la receta lo dice)", () => {
+    expect(quoted(photo("Beta HCG cuantitativa", "144", "145"))).toEqual(["144"]);
+    expect(quoted(photo("Beta HCG cuantitativa varon", "144", "145"))).toEqual(["145"]);
   });
 });

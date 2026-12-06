@@ -102,8 +102,14 @@ describe("lo que sigue en duda", () => {
     expect(quotedIds(result)).toEqual([]);
   });
 
-  it("una pasada dice que no hay estudio con ese nombre → no elige (la duda es si existe, no la versión)", () => {
+  // (05-dic, dueño: foto = texto) «IONOGRAMA» por chat es IONOGRAMA 1 (elección del laboratorio): aunque una pasada diga que no existe, la línea leída ya lo dice.
+  it("una pasada dice que no hay estudio con ese nombre, pero la línea es un nombre que el chat cotiza → lo mismo que el chat", () => {
     const result = recipe([visual("IONOGRAMA")], [disagree("IONOGRAMA", match("iono1"), noMatch)]);
+    expect(quotedIds(result)).toEqual(["iono1"]);
+  });
+
+  it("una pasada dice que no hay estudio y la línea tampoco la resuelve el chat → no elige", () => {
+    const result = recipe([visual("ESTUDIO RARO")], [disagree("ESTUDIO RARO", match("iono1"), noMatch)]);
     expect(quotedIds(result)).toEqual([]);
   });
 

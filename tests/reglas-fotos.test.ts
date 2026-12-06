@@ -119,8 +119,9 @@ describe("reglas del laboratorio en las fotos de recetas", () => {
   it("«Ácido úrico» entre sangre y orina de 24 horas: el de SANGRE (muestra por defecto); si la receta dice orina, no se elige", () => {
     const blood = recipe([visual("ACIDO URICO")], [shadow("ACIDO URICO", ambiguous("urico", "urico-orina"))]);
     expect(quotedIds(blood)).toEqual(["urico"]);
+    // (05-dic, foto = texto) Si la línea dice orina, es la de orina, como por chat.
     const urine = recipe([visual("ACIDO URICO EN ORINA")], [shadow("ACIDO URICO EN ORINA", ambiguous("urico", "urico-orina"))]);
-    expect(urine.matches[0]!.semanticPrimary?.contrast).not.toBe("LAB_RULE");
+    expect(quotedIds(urine)).toEqual(["urico-orina"]);
     // El documento declara la muestra (orina): manda sobre la regla, aunque la línea solo diga «ácido úrico».
     const declared = recipe([visual("ACIDO URICO")], [shadow("ACIDO URICO", ambiguous("urico", "urico-orina"))], { ...PRINTED, context: { lines: ["MUESTRA: ORINA DE 24 HORAS"], muestra: "orina", conflicts: [] } });
     expect(quotedIds(declared)).toEqual([]);
@@ -144,10 +145,11 @@ describe("lo que la regla NO decide (sigue en duda con opciones, como antes)", (
     expect(result.internal?.pending.map((item) => item.candidates?.map((c) => c.id).sort())).toEqual([["hbcore", "hbsag"]]);
   });
 
-  it("el modelo duda entre versiones Y otro estudio (TSH ECLIA/FIA y T4): no elige", () => {
+  // (05-dic, dueño: foto = texto) La línea dice «TSH»: el chat cotiza la TSH (la más barata). Que el modelo dude también con la T4 no cambia lo escrito.
+  it("el modelo duda entre versiones Y otro estudio (TSH ECLIA/FIA y T4), la línea dice «TSH» → la TSH, como por chat", () => {
     const result = recipe([visual("TSH")], [shadow("TSH", ambiguous("tsh-eclia", "tsh-fia", "t4-total"))]);
-    expect(result.matches[0]!.semanticPrimary?.contrast).toBe("NO_SEMANTIC_MATCH");
-    expect(quotedIds(result)).toEqual([]);
+    expect(result.matches[0]!.semanticPrimary?.contrast).toBe("LAB_RULE");
+    expect(quotedIds(result)).toEqual(["tsh-fia"]);
   });
 
   // (05-dic, decisión del usuario) Si las dos pasadas solo difieren en la VERSIÓN del mismo estudio, decide la regla (antes: no elegía). Estudios distintos siguen en duda
@@ -158,8 +160,13 @@ describe("lo que la regla NO decide (sigue en duda con opciones, como antes)", (
     expect(quotedIds(result)).toEqual(["tsh-fia"]);
   });
 
-  it("las dos pasadas no coinciden entre estudios distintos (TSH o T4): no elige", () => {
+  it("las dos pasadas no coinciden entre estudios distintos (TSH o T4), la línea dice «TSH» → la TSH, como por chat", () => {
     const result = recipe([visual("TSH")], [shadow("TSH", ambiguous("tsh-eclia", "t4-total"), false)]);
+    expect(quotedIds(result)).toEqual(["tsh-fia"]);
+  });
+
+  it("estudios distintos y la línea tampoco la resuelve el chat → no elige", () => {
+    const result = recipe([visual("HORMONA X")], [shadow("HORMONA X", ambiguous("tsh-eclia", "t4-total"), false)]);
     expect(result.matches[0]!.semanticPrimary?.contrast).not.toBe("LAB_RULE");
     expect(quotedIds(result)).toEqual([]);
   });

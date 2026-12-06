@@ -341,7 +341,17 @@ export const mentionsOtherSample = (text: string): boolean => normalizeStudyKey(
 //   · varias versiones del MISMO estudio sin decir cuál → la regla de versiones (sangre, TOTAL, IgG + IgM, la más barata; empate → la más rápida).
 // Nunca elige entre estudios distintos (hepatitis B antígeno vs. anticore): ahí sigue la duda con opciones (el médico lo especifica; la lectura debe captarlo).
 //   · (25-nov) la línea es EXACTAMENTE el nombre (o un alias) de UNA de las opciones («GLUCOSA», «AMONIO») → esa; la carga viral solo si la receta la nombra; el mismo examen con otro nombre → SAME_EXAM.
-export type ReadingChoice = { studies: CatalogStudy[]; rule: "LAB_GROUP" | "VERSION" | "EXACT_NAME" | "SAME_EXAM"; note?: string };
+export type ReadingChoice = { studies: CatalogStudy[]; rule: "LAB_GROUP" | "VERSION" | "EXACT_NAME" | "SAME_EXAM" | "TEXT_RULES"; note?: string };
+// FOTO = TEXTO (dueño, 05-dic, regla de siempre): una vez que la foto pasó a texto, cada línea leída sigue EXACTAMENTE las mismas reglas técnicas que el chat (versiones, la más barata, TOTAL,
+// IgG + IgM, sangre por defecto, elecciones del laboratorio, sinónimos, moleculares solo si se nombran). Si esas reglas cotizan la línea completa y sin dudas, eso es lo que se cotiza, sin importar
+// qué versión eligió o dudó el modelo (caso «BETA HCG CUANTITATIVA»: por texto la general, por foto quedaba en duda con la «VARON»). Solo si el texto no decide se usa la lectura del modelo.
+// Si el documento declara otra muestra («MUESTRA: ORINA») y la línea no la nombra, la línea sola no basta: sigue el camino de la foto, que mira el documento.
+export function textRulesDecide(text: string, catalog: readonly CatalogStudy[], options: { bloodDefault?: boolean } = {}): CatalogStudy[] | undefined {
+  if (options.bloodDefault === false && !mentionsOtherSample(text)) return undefined;
+  const decision = textDecisionFor(text, catalog);
+  if (decision.unresolved || decision.doubt.length > 0 || decision.sure.length === 0 || !decision.sure.every((study) => study.active)) return undefined;
+  return decision.sure;
+}
 // El texto sin las palabras que solo dicen que la muestra es sangre.
 const withoutBloodWords = (text: string): string => text.replace(/\b(?:serico|serica|plasmatico|plasmatica|sanguineo|sanguinea|en sangre)\b/g, " ").replace(/\s+/g, " ").trim();
 // Pruebas moleculares (carga viral, detección por PCR): nunca por defecto; solo si la línea las nombra («CMV» → IgG + IgM, no la carga viral de Bs 600).
@@ -499,10 +509,14 @@ function mentionDecision(text: string, catalog: readonly CatalogStudy[]): Mentio
   return first;
 }
 function mentionDecisionAsWritten(text: string, catalog: readonly CatalogStudy[]): MentionDecision {
-  const group = groupOf(coreOfMention(text), catalog);
-  if (group) return group.pending ? { sure: [], doubt: group.studies, unresolved: false } : { sure: group.studies, doubt: [], unresolved: false };
   const core = coreOfMention(text);
   const withoutBlood = withoutBloodWords(core);
+  // Nombre de grupo del laboratorio, también con palabras que solo dicen «sangre» («galactomanano sérico») o con una aclaración entre paréntesis («LIPIDOS (PERFIL LIPIDICO)»). Estas dos
+  // reglas eran solo de las fotos (#109): ahora son de las dos rutas (foto = texto, dueño 05-dic).
+  const group = groupOf(core, catalog) ?? (withoutBlood !== core && withoutBlood !== "" ? groupOf(withoutBlood, catalog) : undefined);
+  if (group) return group.pending ? { sure: [], doubt: group.studies, unresolved: false } : { sure: group.studies, doubt: [], unresolved: false };
+  const fromParenthesis = groupFromParenthesis(text, catalog);
+  if (fromParenthesis) return { sure: fromParenthesis.studies, doubt: [], unresolved: false };
   const forms = [...new Set([text, core, sampleAsAdjective(core), withoutBlood].filter((form) => form.length >= 2))];
   const byId = new Map(catalog.map((study) => [study.id, study]));
   for (const form of forms) {
