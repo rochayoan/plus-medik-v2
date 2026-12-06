@@ -464,7 +464,41 @@ export function textDecisionFor(text: string, rawCatalog: readonly CatalogStudy[
   return { sure: [...sure.values()], doubt: [...doubt.values()], unresolved };
 }
 
-function mentionDecision(text: string, catalog: readonly CatalogStudy[]): { sure: CatalogStudy[]; doubt: CatalogStudy[]; unresolved: boolean } {
+type MentionDecision = { sure: CatalogStudy[]; doubt: CatalogStudy[]; unresolved: boolean };
+export const isMolecular = (study: CatalogStudy): boolean => MOLECULAR_NAME.test(normalizeStudyKey(study.name));
+// (05-dic) Una SIGLA que el catálogo solo usa en la prueba molecular: «CMV» está en el nombre de la carga viral (Bs 600) pero no en «CITOMEGALOVIRUS IgG / IgM»; «CMV IgG» solo
+// aparecía en el ToRCH. Si sin pedir una prueba molecular lo escrito da solo la carga viral o nada seguro, se prueba con sus sinónimos aprobados (study-synonyms.ts: cmv = citomegalovirus),
+// y se usa ese resultado solo si es seguro, sin dudas y sin pruebas moleculares ni paneles. Mismo criterio que la regla de fotos («CMV» → IgG + IgM, no la carga viral).
+// Un combo de varios estudios en un solo nombre («ToRCH IgG IgM Toxo, Rubeola, CMV, HSV 1/2 COMBO») o un panel: no es «el» estudio que se nombró con una sigla.
+const isBundle = (study: CatalogStudy): boolean => isPanel(study) || /\b(?:combo|torch)\b/.test(normalizeStudyKey(study.name));
+// ¿Pidió una prueba molecular? En la mención o en el renglón completo donde estaba, si se separó («cmv por pcr» → «cmv»).
+export const asksMolecular = (text: string, whole: readonly string[] = []): boolean => [text, ...whole].some((item) => MOLECULAR_ASKED.test(normalizeStudyKey(coreOfMention(item))));
+// ¿Vale probar los sinónimos? Solo si NO se pidió una prueba molecular y: lo SEGURO es la carga viral / detección («cmv»), o entre todo lo encontrado no queda nada que no sea
+// molecular, combo o panel («cmv igg» → solo el ToRCH). Si no se encontró nada, no se toca. «tuberculosis» encuentra también una qPCR, pero tiene sus IgG/IgM: no se toca.
+export const mayRetryWithSynonym = (text: string, sure: readonly CatalogStudy[], found: readonly CatalogStudy[], whole: readonly string[] = []): boolean =>
+  !asksMolecular(text, whole) && found.length > 0 && (sure.some(isMolecular) || !found.some(usableBySynonym));
+// Lo que sirve de la segunda búsqueda (con el sinónimo): ni pruebas moleculares ni combos.
+export const usableBySynonym = (study: CatalogStudy | undefined): study is CatalogStudy => study !== undefined && !isMolecular(study) && !isBundle(study);
+export function synonymForms(core: string): string[] {
+  const words = normalizeStudyKey(core).split(" ").filter((word) => word !== "");
+  const forms = new Set<string>();
+  for (let start = 0; start < words.length; start++) {
+    for (let end = Math.min(words.length, start + 4); end > start; end--) {
+      for (const other of synonymsOf(words.slice(start, end).join(" "))) forms.add([...words.slice(0, start), other, ...words.slice(end)].join(" "));
+    }
+  }
+  return [...forms];
+}
+function mentionDecision(text: string, catalog: readonly CatalogStudy[]): MentionDecision {
+  const first = mentionDecisionAsWritten(text, catalog);
+  if (!mayRetryWithSynonym(text, first.sure, [...first.sure, ...first.doubt])) return first;
+  for (const form of synonymForms(coreOfMention(text))) {
+    const other = mentionDecisionAsWritten(form, catalog);
+    if (other.sure.length > 0 && other.doubt.length === 0 && !other.unresolved && other.sure.every(usableBySynonym)) return other;
+  }
+  return first;
+}
+function mentionDecisionAsWritten(text: string, catalog: readonly CatalogStudy[]): MentionDecision {
   const group = groupOf(coreOfMention(text), catalog);
   if (group) return group.pending ? { sure: [], doubt: group.studies, unresolved: false } : { sure: group.studies, doubt: [], unresolved: false };
   const core = coreOfMention(text);
