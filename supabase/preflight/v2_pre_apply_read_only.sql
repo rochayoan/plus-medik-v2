@@ -1,4 +1,4 @@
--- PlusMedik V2 — verificación ANTES de aplicar las 26 migraciones (solo lectura)
+-- PlusMedik V2 — verificación ANTES de aplicar las 27 migraciones (solo lectura)
 -- GENERADO por scripts/migration-manifest.ts a partir de supabase/migrations/*.sql. NO editar a mano (una prueba falla si no coincide).
 -- SOLO LECTURA: una sola sentencia SELECT. No contiene DDL, DML, RPC ni datos clínicos; devuelve metadatos y conteos.
 -- Ejecutar exclusivamente en el proyecto Supabase cvokrtrdzxfchntwwslz (verificar el identificador en la URL del panel ANTES de ejecutar),
@@ -34,6 +34,7 @@
 --   24  20261112000000_plusmedik_conversation_events.sql  78b1b697b54b04e7bd41dd91c63755d64c8c96727b874b8b219f0b5e56b74bf9
 --   25  20261113000000_plusmedik_agent_pilot.sql  192775dc58fd553b9351ea494f60e7bd1c91d3330e2d865a7fce4e2f9ea51201
 --   26  20261119000000_plusmedik_agent_menu_events.sql  99e60628bfc84fcb2a1738649c35d00892a9c9bc083d43e5f530c9982bdde87f
+--   27  20261206000000_plusmedik_photo_in_progress.sql  2d1de738b41035975d9853e72d43806e7e05350903fa7a271a4a2dce220e973b
 --
 -- Resultado: una tabla (orden, seccion, comprobacion, estado, detalle). Estados: OK · INFO · WARN (revisar) · BLOCK (detenerse).
 -- La primera fila es el VEREDICTO. Guardar el resultado completo: las filas INSTANTANEA deben ser IDÉNTICAS antes y después.
@@ -344,7 +345,10 @@ manifest(mig, kind, name, parent) as (
     (26, 'function', 'plusmedik_agent_menu_event', ''),
     (26, 'function', 'plusmedik_agent_menu_report', ''),
     (26, 'index', 'plusmedik_agent_menu_events_at_idx', 'plusmedik_agent_menu_events'),
-    (26, 'table', 'plusmedik_agent_menu_events', '')
+    (26, 'table', 'plusmedik_agent_menu_events', ''),
+    (27, 'column', 'pause_exempt_at', 'plusmedik_audit_runs'),
+    (27, 'function', 'plusmedik_audit_photo_exempt', ''),
+    (27, 'function', 'plusmedik_audit_run_is_photo', '')
 ),
 migration_files(mig, file) as (
   values
@@ -373,7 +377,8 @@ migration_files(mig, file) as (
     (23, '20261111000000_plusmedik_message_history_phone.sql'),
     (24, '20261112000000_plusmedik_conversation_events.sql'),
     (25, '20261113000000_plusmedik_agent_pilot.sql'),
-    (26, '20261119000000_plusmedik_agent_menu_events.sql')
+    (26, '20261119000000_plusmedik_agent_menu_events.sql'),
+    (27, '20261206000000_plusmedik_photo_in_progress.sql')
 ),
 service_functions(name) as (
   values

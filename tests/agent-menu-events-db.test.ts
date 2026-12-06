@@ -15,9 +15,10 @@ const MIGRATIONS = readdirSync(dir).filter((name) => name.endsWith(".sql")).sort
 
 describe("migración 26 (plusmedik_agent_menu_events): forma estática", () => {
   const code = readFileSync(join(dir, FILE), "utf8").replaceAll("\r\n", "\n").split("\n").filter((line) => !/^\s*--/.test(line)).join("\n");
-  it("es la última de la cadena, posterior a la del piloto (25)", () => {
-    expect(MIGRATIONS.at(-1)).toBe(FILE);
-    expect(MIGRATIONS.at(-2)).toBe("20261113000000_plusmedik_agent_pilot.sql");
+  it("es la vigesimosexta, posterior a la del piloto (25); después viene la de la foto en curso (27)", () => {
+    expect(MIGRATIONS.at(-1)).toBe("20261206000000_plusmedik_photo_in_progress.sql");
+    expect(MIGRATIONS.at(-2)).toBe(FILE);
+    expect(MIGRATIONS.at(-3)).toBe("20261113000000_plusmedik_agent_pilot.sql");
   });
   it("es ADITIVA: una tabla y dos funciones; no borra ni modifica nada; sin texto ni teléfonos", () => {
     expect([...code.matchAll(/create table if not exists public\.([a-z_0-9]+)/g)].map((m) => m[1])).toEqual(["plusmedik_agent_menu_events"]);

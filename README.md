@@ -291,7 +291,7 @@ Sobre la auditoría y el control humano, el webhook puede coordinar turnos, resp
 
 | Orden | Bandera (`=on`) | Depende de | Migraciones | Qué hace |
 | --- | --- | --- | --- | --- |
-| 1 | `PLUSMEDIK_HUMAN_CONTROL` + `PLUSMEDIK_CONTACT_HMAC_KEY` | — | 01–05 | Pausa de la IA cuando una persona escribe desde WhatsApp Business (desde el 05-dic solo con `PLUSMEDIK_HUMAN_AUTO_PAUSE=on`; sin ella, que recepción escriba no pausa al agente y la pausa manual del CRM sigue igual) |
+| 1 | `PLUSMEDIK_HUMAN_CONTROL` + `PLUSMEDIK_CONTACT_HMAC_KEY` | — | 01–05 | Pausa de la IA cuando una persona escribe desde WhatsApp Business (06-dic: la foto que el agente ya estaba cotizando termina y se envía, migración `20261206000000`; después se calla. `PLUSMEDIK_HUMAN_AUTO_PAUSE=off` la apaga solo para pruebas; la pausa manual del CRM gana siempre) |
 | 2 | `PLUSMEDIK_TURNS` | 1 | 01–07 | Coordina mensajes consecutivos de un contacto (un solo envío en vuelo) |
 | 3 | `PLUSMEDIK_REPLY_GUARD` (+ `_CONFIG` opcional) | 2 | 10 | Protección contra bucles y exceso de respuestas (se recomienda **antes** que el texto) |
 | 4 | `PLUSMEDIK_TEXT_HANDLER` | 2 | — | Responde texto con textos fijos **borrador**; sin datos médicos ni cifras |
