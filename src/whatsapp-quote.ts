@@ -9,7 +9,7 @@ import { buildPublicQuote, type PublicQuote } from "./partial-auto.js";
 import { summarizeAiFailures } from "./provider-error.js";
 import { DOUBTFUL_LIMIT, formatDoctorConfirms, formatDoubtfulOptions } from "./quote-options.js";
 import { reasonAboutPhoto, readPhoto } from "./photo-reading.js";
-import { formatReasonedChoices, type DoubtResolver } from "./medical-reasoning.js";
+import type { DoubtResolver } from "./medical-reasoning.js";
 import type { CatalogStudy } from "./types.js";
 
 // Integración mínima WhatsApp (Kapso): recibir una imagen -> motor de PlusMedik -> responder con la cotización. Esta capa NO decide nada del AUTO MATCH:
@@ -299,9 +299,8 @@ export function imageProducer(image: IncomingImage, deps: QuoteDeps): TurnProduc
         deps.turns?.convState?.artifact({ from: image.from, key: image.messageId, kind: "RECIPE", studyIds: readIds, unrecognized: analysis.internal?.pending.length ?? 0 });
         // RAZONAMIENTO MÉDICO antes de preguntar (dueño, 06-dic; src/medical-reasoning.ts) y qué se cotiza / qué se ofrece: lo decide src/photo-reading.ts, el MISMO código que usa el cotizador web (foto = texto).
         const reasoning = await reasonAboutPhoto(analysis, catalog, { ...(deps.medicalReasoning ? { resolver: deps.medicalReasoning } : {}), ...(image.caption ? { caption: image.caption } : {}) });
-        const { reasoned, allDoubtsDecided, chosenStudies } = reasoning;
+        const { allDoubtsDecided, chosenStudies } = reasoning;
         const read = readPhoto(analysis, catalog, reasoning);
-        const reasonedBlock = formatReasonedChoices(reasoned);
         if (read.acceptedQuote) {
           const effectiveQuote = read.acceptedQuote;
           // Lo elegido por el razonamiento se suma a las líneas cotizadas (precio del catálogo).
@@ -330,7 +329,6 @@ export function imageProducer(image: IncomingImage, deps: QuoteDeps): TurnProduc
             }
           }
           // Lo que la receta pide y no se pudo confirmar, pero el catálogo tiene: debajo, con su precio y fuera del total, para que el paciente confirme (no se rechaza en silencio).
-          if (reasonedBlock) reply = `${reply}\n\n${reasonedBlock}`;
           const possible = read.offered;
           const options = formatDoubtfulOptions(possible, true, catalog);
           if (options) {
@@ -364,7 +362,6 @@ export function imageProducer(image: IncomingImage, deps: QuoteDeps): TurnProduc
                 deps.log("quote_preparation_skipped", { reason: "APPEND_FAILED" });
               }
             }
-            if (reasonedBlock) reply = `${reply}\n\n${reasonedBlock}`;
             const rest = formatDoubtfulOptions(remaining, true, catalog);
             if (rest) reply = `${reply}\n\n${rest}`;
             result = "quoted";
