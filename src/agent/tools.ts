@@ -5,7 +5,7 @@ import type { ConversationReader } from "../conversation-state-store.js";
 import { detectTopics, type KnowledgeAnswer } from "../knowledge-answers.js";
 import { formatDoctorConfirms, formatGroupedOptions, OPTIONS_PER_MENTION, OPTIONS_TOTAL_LIMIT } from "../quote-options.js";
 import { formatReasonedChoices, type DoubtDecision, type DoubtResolver } from "../medical-reasoning.js";
-import { evaluateSession, extractWithNotes, formatSessionQuote, isKnownStudyPhrase, preferredByMethod, preferredBySample, QUOTE_TEXTS, type SessionItem } from "../quote-session.js";
+import { evaluateSession, extractWithNotes, formatSessionQuote, isKnownStudyPhrase, QUOTE_TEXTS, type SessionItem } from "../quote-session.js";
 import { splitStudyMentions } from "../study-mentions.js";
 import { ambiguousQuantification, onlyDescriptive, reliesOnDescriptive, sharesIdentity, withoutAmbiguousQuantification } from "../mention-guards.js";
 import type { CatalogStudy } from "../types.js";
@@ -13,7 +13,7 @@ import { emojiFor, formatBs, turnaroundSuffix } from "../whatsapp-quote.js";
 import type { Fact, ToolCall, ToolContext, ToolDef, ToolErrorCode, ToolRun } from "./contracts.js";
 import { isOnlyAsking, needOf, restOfNeed } from "../study-needs.js";
 import { antibodyClassClash, combinedStudyFor, isExactCatalogName, isOnlyMethod, truncatedCatalogName, withoutDiseaseWords, withoutSampleSite, withoutUnavailableMethod } from "../mention-cleanup.js";
-import { chooseAmong, knownNamesOf, reviewFuzzy, sampleAsAdjective, typoSuggestions, coreOfMention, allNameWords, namedChoice, namesWord, IG_WORDS, FORM_WORDS, STOP_WORDS, isPanel, hasWord, versionBase, withVersionSiblings, chooseVersions, withJoinedAcronyms, groupOf, plainMention, textDecisionFor } from "../study-choice.js";
+import { chooseAmong, knownNamesOf, reviewFuzzy, sampleAsAdjective, typoSuggestions, coreOfMention, namesWord, isPanel, chooseVersions, withJoinedAcronyms, groupOf, plainMention, textDecisionFor } from "../study-choice.js";
 export { chooseVersions, coreOfMention, sampleAsAdjective, withVersionSiblings } from "../study-choice.js";
 import { asksMolecular, isMolecular, synonymForms, usableBySynonym } from "../study-choice.js";
 

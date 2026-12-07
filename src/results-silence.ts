@@ -21,7 +21,6 @@ const RESULTS_HOURS =/\b(horario\w* (de )?(entrega|retiro|recogida) (de )?result
 
 // Consultas sobre un resultado YA realizado (¿ya está?, ¿puedo recogerlo?, enviarlo, contraseña, acceso): una persona verifica con el nombre del paciente o el comprobante. Se distinguen de preguntar
 // cuánto TARDA un resultado (información para hacerse un estudio), que sigue el flujo normal con los tiempos del catálogo.
-const READY_INTENT = /\b(ya (esta|estan|salio|salieron|llego|llegaron|puedo|pueden)|estan? listos?|cuando (me |nos )?(entregan|entregaran|estan|esta|salen|sale|llegan)|como (va|vas|van)|recoger|recojo|retirar|retiro|buscar|pasar\w* (a|por|el|los)|enviar\w*|mandar\w*|por este medio|link|enlace|contrasena|clave|acceso|entrar|ingresar|sistema|descarg\w*|pdf|a que hora (entregan|puedo|pasar|salen|estan))\b/;
 const TURNAROUND_INFO = /\b(cuanto (tiempo )?(demora|demoran|tarda|tardan|tardara|tardaran)|en cuanto tiempo|en cuantos dias|cuantos dias (demora|tarda|tardan))\b/;
 const MINE = /\b(mis|mi|me|nos|ya esta|ya estan|ya salio|ya salieron|recoger|enlace|link|contrasena|sistema)\b/;
 const INTERPRET = /\b(significa\w*|interpret\w*|positivo|negativo|alto|baja|bajo|normal|enfermedad|diagnos\w*)\b/;

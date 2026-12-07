@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { asksStudyTurnaround, filterAdministrativeQuoteCalls } from "../src/agent/intent-guard.js";
+import { onlyAsksWhatThePhotoAnswers } from "../src/agent/photo-followup.js";
 import { searchCatalog } from "../src/catalog-search.js";
 import { sharesIdentity } from "../src/mention-guards.js";
 import { isOnlyFiller } from "../src/quote-session.js";
@@ -66,5 +68,18 @@ describe("regresiones de producción (06-07 dic)", () => {
     expect(isOnlyFiller("igual")).toBe(true);
     expect(isOnlyFiller("Me podria indicar")).toBe(true);
     expect(isOnlyFiller("datos de esa paciente")).toBe(true);
+  });
+
+  it("intent-guard y photo-followup alineados con plazos condicionales y precio+entrega tras foto", () => {
+    expect(asksStudyTurnaround("Cuando me. Podrían entregar los resultados?")).toBe(true);
+    const filtered = filterAdministrativeQuoteCalls(
+      [{ tool: "quote_studies", input: { studies: ["lipasa"] } }],
+      [{ text: "Cuando me. Podrían entregar los resultados?", topic: "RESULTS" }]
+    );
+    expect(filtered.suppressed).toBe(false);
+    expect(filtered.calls).toHaveLength(1);
+
+    expect(onlyAsksWhatThePhotoAnswers("Buenas noches precio y cuando saldría el resultado??")).toBe(true);
+    expect(onlyAsksWhatThePhotoAnswers("¿Tengo que ir en ayunas?")).toBe(false);
   });
 });

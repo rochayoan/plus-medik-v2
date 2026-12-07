@@ -254,7 +254,6 @@ export function decideFuzzy(allHits: readonly SearchHit[], mention: string, mode
 }
 
 // Sin método especificado: el MÁS BARATO entre las versiones de un mismo estudio que solo difieren en el método (laboratorio, 24-nov; antes «ECLIA primero», 12-nov). Si empatan en precio, no se elige.
-const METHOD_TAG = /\b(eclia|clia|cmia|fia|elisa|ifi|quimioluminiscencia|fluorescencia|inmunofluorescencia)\b/i;
 const withoutMethod = (name: string): string => normalizeStudyKey(name.replace(/\([^)]*\)/g, " ").replace(/\([^)]*$/, " "));
 // ¿Es una frase de la lista de nombres habituales (G5.9)? Solo para no cortar por su «y» un nombre conocido entero («grupo sanguíneo y factor Rh»); no decide ningún estudio.
 export const isKnownStudyPhrase = (phrase: string): boolean => synonymsOf(phrase).length > 0;

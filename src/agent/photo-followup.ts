@@ -12,11 +12,13 @@ const DO_YOU_DO = /^(?:y )?(?:ustedes )?(?:realizan|realiza|hacen|hace|tienen|ti
 const DEM = "(?:esto|eso|ese|esa|este|esta|estos|esos|estas|esas|el|la|los|las|mi|mis|todo)";
 const NOUN = "(?:estudio|estudios|analisis|examen|examenes|laboratorio|laboratorios|lavoratorio|prueba|pruebas|orden|receta)";
 const TAIL = `(?: (?:de |del )?${DEM})?(?: ${NOUN})?`;
+// «cotización por favor», «me lo cotiza», «cuánto sale esto», «precio y cuándo saldría el resultado»: la foto ya responde precio y plazo de entrega.
+const TURNAROUND_TAIL = /(?:(?: y|,) (?:en )?(?:cuando|cuanto(?: tiempo)?)(?: (?:me|nos))? (?:saldria|saldrian|sale|salen|estaria|estarian|esta|estan|demora|demoran|tarda|tardan|entregan|entregarian)(?: el| los)?(?: resultados?)?|(?: y|,) (?:su |el )?tiempo de entrega)/;
 const PRICE_OF_THIS = new RegExp(
   `^(?:(?:me )?(?:lo |la |los |las )?(?:puede |pueden |podria |podrian )?(?:cotiza|cotizan|cotizar|cotizame|cotizarme|cotice|coticeme|cotizacion)` +
   `|(?:(?:pasar|dar|enviar|mandar|indicar|saber)(?: el| los)? )?(?:el |los |la )?(?:precio|precios|costo|costos)` +
   `|(?:y )?(?:que|cual (?:es|seria) el) (?:costo|precio)(?: (?:tendria|tiene|tienen|seria|es|sale|tendrian))?` +
-  `|cuanto (?:me )?(?:sale|salen|saldria|cuesta|cuestan|costaria|es|seria|vale|valen))${TAIL}$`
+  `|cuanto (?:me )?(?:sale|salen|saldria|cuesta|cuestan|costaria|es|seria|vale|valen))${TAIL}(?:${TURNAROUND_TAIL.source})?$`
 );
 const COURTESY_WORDS = /\b(?:por favor|porfa|porfavor|porfabor|porfi|porfis|xfa|xfavor|gracias|disculpe|disculpa|(?:buen(?:os|as)?|buenas?) (?:dias?|tardes?|noches?)|buenas|hola|estare esperando su respuesta|estoy atenta|estoy atento|quisiera|queria|me podria|me puede|me pueden|una consulta)\b/g;
 
