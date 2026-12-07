@@ -13,7 +13,8 @@ import { verifyReply } from "./verify.js";
 import { directQuoteNeed } from "../study-needs.js";
 import { unansweredRecent } from "./unanswered.js";
 import { asksVisit, VISIT_GUIDE } from "./visit-intent.js";
-import { standingHoursFact } from "../business-answers.js";
+import { postQuoteConfirmMessage, standingHoursFact } from "../business-answers.js";
+import { isStrictYesAfterQuote } from "../quote-confirm.js";
 import { lastQuotePreparation } from "./visit-facts.js";
 
 // Tubería FIJA y corta del agente conversacional (no un bucle libre del modelo): 1) el modelo decide qué consultar (a veces nada: saludos, agradecimientos, charla) → 2) herramientas de solo lectura →
@@ -136,7 +137,16 @@ export async function runAgentTurn(deps: AgentDeps, input: AgentTurnInput): Prom
   }
 
   // «sí» / «ok» solo ante una lista de VARIAS opciones (p. ej. «🔎 Falta confirmar … ¿Es esto lo que falta?»): se pregunta cuáles, sin modelo y sin adivinar (05-dic).
-  if (isBareYesToOptions(input.utterances.map((utterance) => utterance.text).join(" "), recent)) return done({ status: "VERIFIED", reply: ASK_WHICH_OPTIONS, planFallback: "options_which" });
+  const combinedUtterance = input.utterances.map((utterance) => utterance.text).join(" ");
+  if (isBareYesToOptions(combinedUtterance, recent)) return done({ status: "VERIFIED", reply: ASK_WHICH_OPTIONS, planFallback: "options_which" });
+  // «sí» estricto justo después de una cotización entregada: confirma la visita sin volver a pedir estudios ni mostrar el menú.
+  if (isStrictYesAfterQuote(combinedUtterance, recent)) {
+    const prep = lastQuotePreparation(recent);
+    const reply = prep
+      ? `${postQuoteConfirmMessage(now)}\n\n${prep.text.replace(/^[^\n]*\n/, "🧪 *Recuerda:* ")}`
+      : postQuoteConfirmMessage(now);
+    return done({ status: "VERIFIED", reply, planFallback: "yes_after_quote" });
+  }
 
   // 1. El modelo decide qué consultar. Una salida del plan que no se puede leer NO tumba el turno: se responde sin herramientas (y el motivo queda en el registro).
   const availableTools = deps.tools.list();

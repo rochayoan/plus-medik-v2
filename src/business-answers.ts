@@ -49,3 +49,20 @@ export function answerFromBusinessData(question: string, now: Date = new Date(),
     unavailable: []
   };
 }
+
+/**
+ * Mensaje de confirmación tras una cotización cuando el paciente responde «sí».
+ * Usa únicamente los datos comerciales confirmados y vigentes en `BUSINESS_DATA`.
+ */
+export function postQuoteConfirmMessage(now: Date = new Date(), source: readonly DataSection[] = sections()): string {
+  const { usable } = availableSections(source, now);
+  const hasHours = usable.some((section) => section.id === "HORARIOS");
+  const hasBranch = usable.some((section) => section.id === "SUCURSALES");
+  const header = hasHours
+    ? "¡Perfecto! Te esperamos sin necesidad de cita previa; atendemos las 24 horas, todos los días del año."
+    : "¡Perfecto! Queda confirmada tu cotización.";
+  const location = hasBranch
+    ? "\n\n📍 Calle Cuellar casi esquina Santa Bárbara (diagonal a la puerta principal del hospital San Juan de Dios), Santa Cruz de la Sierra.\n🗺️ https://maps.app.goo.gl/DU3r4eedeEWKHHZ2A"
+    : "";
+  return `${header}${location}\n\nSi deseas toma de muestra a domicilio o tienes otra consulta, escríbenos por aquí.`;
+}

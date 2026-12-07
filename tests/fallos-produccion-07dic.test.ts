@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { asksStudyTurnaround, filterAdministrativeQuoteCalls } from "../src/agent/intent-guard.js";
 import { onlyAsksWhatThePhotoAnswers } from "../src/agent/photo-followup.js";
+import { runAgentTurn } from "../src/agent/pipeline.js";
+import { createToolRegistry } from "../src/agent/tools.js";
 import { searchCatalog } from "../src/catalog-search.js";
 import { sharesIdentity } from "../src/mention-guards.js";
+import { isStrictYes, isStrictYesAfterQuote } from "../src/quote-confirm.js";
 import { isOnlyFiller } from "../src/quote-session.js";
 import { routeResultsMessage } from "../src/results-silence.js";
 import { splitStudyMentions } from "../src/study-mentions.js";
@@ -81,5 +84,59 @@ describe("regresiones de producción (06-07 dic)", () => {
 
     expect(onlyAsksWhatThePhotoAnswers("Buenas noches precio y cuando saldría el resultado??")).toBe(true);
     expect(onlyAsksWhatThePhotoAnswers("¿Tengo que ir en ayunas?")).toBe(false);
+  });
+
+  it("«sí» estricto tras una cotización entregada confirma la visita en lugar de preguntar qué estudio necesita", async () => {
+    const deliveredQuote = [
+      "🩺 *PlusMedik* · Cotización",
+      "💧 EXAMEN GENERAL DE ORINA COMPLETA — Bs 35 (entrega: 2 horas)",
+      "💰 *Total de los estudios cotizados: Bs 35*",
+      "",
+      "🧪 *PREPARACIÓN Y AYUNO*",
+      "▫️ *EXAMEN GENERAL DE ORINA COMPLETA*",
+      "• Colectar la 1ra orina de la mañana, previo aseo, chorro medio",
+      "",
+      "Respóndenos por este chat para continuar. 😊"
+    ].join("\n");
+
+    expect(isStrictYes("Si")).toBe(true);
+    expect(isStrictYes("sí por favor")).toBe(true);
+    expect(isStrictYes("ok")).toBe(false);
+    expect(isStrictYes("dale")).toBe(false);
+    expect(isStrictYes("si?")).toBe(false);
+
+    expect(isStrictYesAfterQuote("Si", [{ from: "ASSISTANT", text: deliveredQuote }])).toBe(true);
+    expect(isStrictYesAfterQuote("ok", [{ from: "ASSISTANT", text: deliveredQuote }])).toBe(false);
+    expect(
+      isStrictYesAfterQuote("Si", [
+        { from: "ASSISTANT", text: "¿Eso es todo? Responde SÍ y te paso la cotización, o envíame los estudios que falten." }
+      ])
+    ).toBe(false);
+
+    const decision = await runAgentTurn(
+      {
+        model: {
+          plan: async () => {
+            throw new Error("no debe llamar al planner ante «sí» estricto post-cotización");
+          },
+          respond: async () => {
+            throw new Error("no debe llamar al responder ante «sí» estricto post-cotización");
+          }
+        },
+        tools: createToolRegistry([])
+      },
+      {
+        utterances: [{ text: "Si", topic: "OTHER" }],
+        recent: [{ from: "ASSISTANT", text: deliveredQuote }],
+        capabilities: { handoff: false, quote: true },
+        now: new Date("2026-12-07T20:00:00Z")
+      }
+    );
+    expect(decision.status).toBe("VERIFIED");
+    expect(decision.planFallback).toBe("yes_after_quote");
+    expect(decision.reply).toContain("24 horas");
+    expect(decision.reply).toContain("https://maps.app.goo.gl/DU3r4eedeEWKHHZ2A");
+    expect(decision.reply).toContain("Colectar la 1ra orina");
+    expect(decision.reply).not.toContain("¿Qué estudio necesitas");
   });
 });
