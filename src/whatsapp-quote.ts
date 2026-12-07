@@ -7,8 +7,9 @@ import type { MessageHistory } from "./message-history.js";
 import { runGuardedTurn, type Produced, type TurnContext, type TurnProducer, type TurnsConfig } from "./guarded-turn.js";
 import { buildPublicQuote, type PublicQuote } from "./partial-auto.js";
 import { summarizeAiFailures } from "./provider-error.js";
-import { DOUBTFUL_LIMIT, doubtfulLinesFromAnalysis, formatDoctorConfirms, formatDoubtfulOptions, possibleStudiesFromAnalysis, unlistedStudiesFromAnalysis } from "./quote-options.js";
-import { formatReasonedChoices, type DoubtDecision, type DoubtResolver } from "./medical-reasoning.js";
+import { DOUBTFUL_LIMIT, formatDoctorConfirms, formatDoubtfulOptions } from "./quote-options.js";
+import { reasonAboutPhoto, readPhoto } from "./photo-reading.js";
+import type { DoubtResolver } from "./medical-reasoning.js";
 import type { CatalogStudy } from "./types.js";
 
 // Integración mínima WhatsApp (Kapso): recibir una imagen -> motor de PlusMedik -> responder con la cotización. Esta capa NO decide nada del AUTO MATCH:
@@ -294,35 +295,14 @@ export function imageProducer(image: IncomingImage, deps: QuoteDeps): TurnProduc
         await ctx.persist("evidence", (audit, runId, lease) => audit.recordEvidence(runId, { analysis, aiCalls, catalog: catalogFingerprint(catalog) }, lease));
         // Memoria en sombra (memoria del agente): la receta leída, solo con ids de estudios y cuántos puntos quedaron pendientes (nunca precios ni texto). Mejor esfuerzo: no espera ni lanza.
         const effectiveLines = analysis.captionQuote?.lines ?? analysis.internal?.quoted.lines ?? analysis.quote?.lines ?? [];
-        const effectiveQuote = analysis.captionQuote ? buildPublicQuote(effectiveLines) : analysis.publicQuote;
         const readIds = effectiveLines.map((line) => line.id);
         deps.turns?.convState?.artifact({ from: image.from, key: image.messageId, kind: "RECIPE", studyIds: readIds, unrecognized: analysis.internal?.pending.length ?? 0 });
-        // RAZONAMIENTO MÉDICO antes de preguntar (dueño, 06-dic; src/medical-reasoning.ts): las líneas de la receta que quedaron en duda ENTRE opciones del catálogo (no las que dependen de un dato del
-        // paciente) se le pasan con toda la receta y el pie de foto. En «on», lo que elige se cotiza (suma al total) con una nota de qué se eligió; en «shadow» solo se registra. Si no decide, sigue como hoy.
-        const docTypeEarly = analysis.internal?.document.type;
-        const requestLike = (docTypeEarly === "TEXT_EXPLICIT_REQUEST" || docTypeEarly === "MARK_DEPENDENT_FORM" || docTypeEarly === "HANDWRITTEN_REQUEST") && !analysis.reasons.includes("not_a_request");
-        let reasoned: DoubtDecision[] = [];
-        const decidedIds = new Set<string>();
-        let allDoubtsDecided = false;
-        if (deps.medicalReasoning && requestLike) {
-          const doubtfulLines = doubtfulLinesFromAnalysis(analysis, catalog).filter((line) => !line.asksPatient);
-          const groups = doubtfulLines.map((line) => ({ label: line.text, candidates: line.studies.filter((study) => !readIds.includes(study.id)) }));
-          if (groups.length > 0) {
-            const context = [...(image.caption ? [`Pie de foto: ${image.caption}`] : []), ...analysis.matches.map((match) => `Línea de la receta: ${match.matchedText}`)];
-            const decisions = await deps.medicalReasoning.resolve({ context, quoted: effectiveLines.map((line) => line.name), groups, source: "PHOTO" });
-            if (deps.medicalReasoning.mode === "on") reasoned = decisions;
-            let decidedLines = 0;
-            for (const group of groups) {
-              if (!reasoned.some((decision) => decision.chosen.length > 0 && decision.chosen.every((study) => group.candidates.some((candidate) => candidate.id === study.id)))) continue;
-              decidedLines++;
-              for (const study of group.candidates) decidedIds.add(study.id);
-            }
-            allDoubtsDecided = decidedLines > 0 && decidedLines === (analysis.internal?.pending.length ?? 0);
-          }
-        }
-        const chosenStudies = [...new Map(reasoned.flatMap((decision) => decision.chosen).filter((study) => !readIds.includes(study.id)).map((study) => [study.id, study])).values()];
-        const reasonedBlock = formatReasonedChoices(reasoned);
-        if (effectiveQuote && (analysis.captionQuote || analysis.outcome !== "HUMAN_REVIEW")) {
+        // RAZONAMIENTO MÉDICO antes de preguntar (dueño, 06-dic; src/medical-reasoning.ts) y qué se cotiza / qué se ofrece: lo decide src/photo-reading.ts, el MISMO código que usa el cotizador web (foto = texto).
+        const reasoning = await reasonAboutPhoto(analysis, catalog, { ...(deps.medicalReasoning ? { resolver: deps.medicalReasoning } : {}), ...(image.caption ? { caption: image.caption } : {}) });
+        const { allDoubtsDecided, chosenStudies } = reasoning;
+        const read = readPhoto(analysis, catalog, reasoning);
+        if (read.acceptedQuote) {
+          const effectiveQuote = read.acceptedQuote;
           // Lo elegido por el razonamiento se suma a las líneas cotizadas (precio del catálogo).
           const quoteLines = chosenStudies.length > 0 ? [...effectiveLines, ...chosenStudies.map((study) => ({ id: study.id, code: study.code, name: study.name, priceBs: study.priceBs }))] : effectiveLines;
           const quoteShown = chosenStudies.length > 0 ? buildPublicQuote(quoteLines) : effectiveQuote;
@@ -349,16 +329,14 @@ export function imageProducer(image: IncomingImage, deps: QuoteDeps): TurnProduc
             }
           }
           // Lo que la receta pide y no se pudo confirmar, pero el catálogo tiene: debajo, con su precio y fuera del total, para que el paciente confirme (no se rechaza en silencio).
-          const confirmationIds = new Set(analysis.confirmationStudyIds ?? []);
-          if (reasonedBlock) reply = `${reply}\n\n${reasonedBlock}`;
-          const possible = [...new Map([...possibleStudiesFromAnalysis(analysis, catalog), ...catalog.filter((study) => study.active && confirmationIds.has(study.id))].filter((study) => !readIds.includes(study.id) && !decidedIds.has(study.id)).map((study) => [study.id, study])).values()];
+          const possible = read.offered;
           const options = formatDoubtfulOptions(possible, true, catalog);
           if (options) {
             reply = `${reply}\n\n${options}`;
             deps.log("quote_possible_studies", { messageId: image.messageId, count: Math.min(possible.length, DOUBTFUL_LIMIT) });
           }
           // Lo que se leyó con claridad y el catálogo no tiene se nombra: lo confirma la doctora (antes desaparecía de la respuesta).
-          const unlisted = formatDoctorConfirms(unlistedStudiesFromAnalysis(analysis));
+          const unlisted = formatDoctorConfirms(read.unlisted);
           if (unlisted) reply = `${reply}\n\n${unlisted}`;
           else if (!options && partial) reply = `${reply}\n\n${MISSING_STUDY_PROMPT}`;
           result = "quoted";
@@ -366,22 +344,16 @@ export function imageProducer(image: IncomingImage, deps: QuoteDeps): TurnProduc
         } else {
           // Solo una imagen que SÍ parece una solicitud de estudios (receta, formulario o manuscrito) merece pedir una mejor foto. Si no es una solicitud, o no se sabe qué es (documento sin clasificar), se calla: casi siempre es una
           // imagen de una conversación interna (comprobantes, muestras, fotos de otros laboratorios) y el mensaje solo confunde. Un humano la ve en el chat.
-          const docType = analysis.internal?.document.type;
-          const looksLikeRequest = docType === "TEXT_EXPLICIT_REQUEST" || docType === "MARK_DEPENDENT_FORM" || docType === "HANDWRITTEN_REQUEST";
-          // Una receta sin ningún estudio seguro pero con estudios POSIBLES del catálogo: se le ofrecen con su precio para que elija, en vez de «no pude identificar».
-          const possible = looksLikeRequest && !analysis.reasons.includes("not_a_request") ? possibleStudiesFromAnalysis(analysis, catalog) : [];
-          // El bloqueo por cero estudios confirmados sigue impidiendo AUTO, pero no una pregunta de confirmación.
-          const canClarify = looksLikeRequest && !analysis.reasons.includes("not_a_request") &&
-            !analysis.reasons.includes("handwritten_out_of_scope") && !analysis.reasons.includes("document_type_uncertain") &&
-            (analysis.internal?.recipeStops ?? []).every((stop) => stop === "no_requested_studies");
-          const ids = new Set(canClarify ? analysis.confirmationStudyIds ?? [] : []);
-          const confirmation = catalog.filter((study) => study.active && ids.has(study.id));
+          const { looksLikeRequest, canClarify } = read;
+          // Una receta sin ningún estudio seguro pero con estudios POSIBLES del catálogo (o por confirmar): se le ofrecen con su precio para que elija, en vez de «no pude identificar».
+          // El bloqueo por cero estudios confirmados sigue impidiendo AUTO, pero no una pregunta de confirmación (canClarify).
+          const possible = read.offered;
           if (chosenStudies.length > 0 && canClarify) {
             const lines = chosenStudies.map((study) => ({ id: study.id, code: study.code, name: study.name, priceBs: study.priceBs }));
             const chosenQuote = buildPublicQuote(lines);
             const turnaroundById = new Map(catalog.map((study) => [study.id, study.turnaroundText ?? null]));
             const withTurnaround = { ...chosenQuote, studies: chosenQuote.studies.map((study, index) => ({ ...study, turnaroundText: turnaroundById.get(lines[index]!.id) ?? null })) };
-            const remaining = possible.filter((study) => !decidedIds.has(study.id));
+            const remaining = possible;
             reply = formatQuoteMessage(withTurnaround, { partial: !allDoubtsDecided, instant });
             if (deps.quotePreparations) {
               try {
@@ -390,22 +362,21 @@ export function imageProducer(image: IncomingImage, deps: QuoteDeps): TurnProduc
                 deps.log("quote_preparation_skipped", { reason: "APPEND_FAILED" });
               }
             }
-            if (reasonedBlock) reply = `${reply}\n\n${reasonedBlock}`;
             const rest = formatDoubtfulOptions(remaining, true, catalog);
             if (rest) reply = `${reply}\n\n${rest}`;
             result = "quoted";
             deps.turns?.convState?.artifact({ from: image.from, key: image.messageId, kind: "QUOTE", studyIds: lines.map((line) => line.id) });
             deps.log("quote_reasoned_without_sure", { messageId: image.messageId, chosen: lines.length, remaining: remaining.length });
           } else {
-            const options = formatDoubtfulOptions(possible.length > 0 ? possible : confirmation, false, catalog);
-            const clarification = canClarify && (analysis.unresolvedDisputes?.length > 0 || ids.size > 0)
+            const options = formatDoubtfulOptions(possible, false, catalog);
+            const clarification = canClarify && (analysis.unresolvedDisputes?.length > 0 || read.confirmationIds.size > 0)
               ? "🩺 *PlusMedik*\n\nHay estudios de tu solicitud que necesito confirmar. ¿Me indicas sus nombres completos para cotizarlos, por favor?" : undefined;
             reply = options ?? clarification ?? (analysis.reasons.includes("not_a_request")
               ? NOT_RECIPE_MESSAGE
               : analysis.reasons.some((reason) => reason.startsWith("catalog_") || reason.startsWith("semantic_") || reason === "package_alternative_unresolved")
                 ? STUDIES_UNRESOLVED_MESSAGE
                 : instant ? NO_QUOTE_MESSAGE_INSTANT : NO_QUOTE_MESSAGE);
-            if (options) deps.log("quote_possible_studies", { messageId: image.messageId, count: Math.min(possible.length || confirmation.length, DOUBTFUL_LIMIT), withoutQuote: true });
+            if (options) deps.log("quote_possible_studies", { messageId: image.messageId, count: Math.min(possible.length, DOUBTFUL_LIMIT), withoutQuote: true });
             result = "no_quote";
             quiet = analysis.reasons.includes("not_a_request") || !looksLikeRequest;
           }

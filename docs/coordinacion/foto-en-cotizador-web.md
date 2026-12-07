@@ -2,7 +2,7 @@
 
 Actualizado el 30-nov-2026. **El cotizador de los médicos vive dentro del CRM** (`rochayoan/CRM-PLUSMEDIK`, pantalla `/portal/cotizar`). Quien llama a esta ruta es el **servidor del CRM** (`src/lib/portal/photo-agent.ts` y `src/app/api/portal/photo/route.ts`); el navegador del médico nunca habla con el agente. (El cotizador independiente `julico155/plus-medik-cotizador` es el anterior y no recibe esta función.)
 
-El médico sube la **foto de una receta** y el cotizador llena el carrito con los estudios que se leyeron. La lectura es **la misma que usa WhatsApp** (mismo motor, mismas reglas del laboratorio, mismas banderas): la web no lee nada por su cuenta ni copia lógica de lectura. Esta página explica cómo llamarla y cómo mostrar lo que devuelve.
+El médico sube la **foto de una receta** y el cotizador llena el carrito con los estudios que se leyeron. La lectura es **la misma que usa WhatsApp** (mismo motor, mismas reglas del laboratorio, mismas banderas): la web no lee nada por su cuenta ni copia lógica de lectura. Desde el 06-dic la traducción del resultado también es **el mismo código** que usa WhatsApp (`src/photo-reading.ts`): estudios por confirmar del motor, razonamiento médico, biopsia / cultivo de secreción y el tope de dudas se deciden en un solo lugar (prueba de paridad: `tests/web-photo-igual-whatsapp-06dic.test.ts`). Esta página explica cómo llamarla y cómo mostrar lo que devuelve.
 
 ## Reglas del dueño
 
@@ -37,7 +37,9 @@ El límite es **4 MB** (Vercel no admite cuerpos mayores a 4,5 MB). Una foto de 
   "complete": false,
   "sure":     [{ "id": "uuid", "name": "HEMOGRAMA COMPLETO" }],
   "possible": [{ "id": "uuid", "name": "TSH (ECLIA)" }],
+  "doubts": [{ "text": "hormona tiroidea", "studies": [{ "id": "uuid", "name": "TSH (ECLIA)" }] }],
   "unlisted": ["histamina fecal"],
+  "unresolved": ["linea ilegible de la receta"],
   "pendingCount": 2
 }
 ```
@@ -46,6 +48,8 @@ El límite es **4 MB** (Vercel no admite cuerpos mayores a 4,5 MB). Una foto de 
 |---|---|---|
 | `sure` | Estudios leídos con certeza | Ponerlos en el carrito (marcados como «de la foto») |
 | `possible` | Parecen estar en la receta pero no se pudieron confirmar | Mostrarlos **aparte, sin agregar**, con «Agregar» / «Descartar» |
+| `doubts` | Lo mismo que `possible`, **agrupado por línea de la receta** (06-dic): cada duda trae sus opciones; con una sola opción es «¿Es X?», con varias «¿Cuál de estos es?». Si el estudio depende de un dato de la muestra (biopsia, cultivo de secreción, microalbuminuria) trae `note`; en la biopsia `studies` va vacío (como en WhatsApp: el laboratorio confirma el precio por el tamaño) | Preferir `doubts` a `possible`. Una duda sin `studies` se muestra como aviso (solo el texto y la nota) |
+| `unresolved` | Líneas de la receta que no se pudieron confirmar y no tienen ninguna opción que ofrecer (solo el texto de la línea) | Mostrarlas como «no se pudo confirmar: …» para buscarlas a mano. Ninguna línea se pierde en silencio |
 | `unlisted` | La receta los pide con claridad y el catálogo no los tiene (solo el nombre) | Avisar: «Este estudio no está en el catálogo: consúltalo con el laboratorio» |
 | `complete` | Toda la receta quedó leída, sin pendientes | Si es `false`, pedir al médico que **revise la receta** contra el carrito |
 | `pendingCount` | Líneas de la receta sin confirmar | Texto «N líneas no se pudieron confirmar» |
@@ -90,6 +94,7 @@ curl -X POST "$URL/api/web/photo" \
 - `src/web-photo.ts`: la ruta y la traducción del resultado (`webPhotoResult`).
 - `src/web-photo-runtime.ts` y `api/web/photo.ts`: cableado de producción.
 - `src/engine-flags.ts`: banderas del motor, compartidas con WhatsApp.
-- Pruebas: `tests/web-photo.test.ts`.
+- `src/photo-reading.ts`: qué se cotiza y qué se ofrece, compartido con `imageProducer` de WhatsApp.
+- Pruebas: `tests/web-photo.test.ts` y `tests/web-photo-igual-whatsapp-06dic.test.ts`.
 - Cómo lee el motor y quién toca qué: `docs/coordinacion/fotos-de-recetas.md`.
 - Quien la usa (repo `CRM-PLUSMEDIK`): `src/lib/portal/photo-agent.ts` (llamada servidor a servidor), `src/app/api/portal/photo/route.ts`, `src/modules/portal/lib/photo.ts` (qué entra al carrito y qué queda por revisar) y el botón «Foto de receta» en `src/modules/portal/components/quoter.tsx`. Variables del CRM: `PLUSMEDIK_WEB_API_URL` y `PLUSMEDIK_WEB_API_TOKEN`.

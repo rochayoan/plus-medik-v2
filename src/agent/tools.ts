@@ -4,7 +4,7 @@ import { normalizeStudyKey } from "../consensus.js";
 import type { ConversationReader } from "../conversation-state-store.js";
 import { detectTopics, type KnowledgeAnswer } from "../knowledge-answers.js";
 import { formatDoctorConfirms, formatGroupedOptions, OPTIONS_PER_MENTION, OPTIONS_TOTAL_LIMIT } from "../quote-options.js";
-import { formatReasonedChoices, type DoubtDecision, type DoubtResolver } from "../medical-reasoning.js";
+import type { DoubtDecision, DoubtResolver } from "../medical-reasoning.js";
 import { evaluateSession, extractWithNotes, formatSessionQuote, isKnownStudyPhrase, QUOTE_TEXTS, type SessionItem } from "../quote-session.js";
 import { splitStudyMentions } from "../study-mentions.js";
 import { ambiguousQuantification, onlyDescriptive, reliesOnDescriptive, sharesIdentity, withoutAmbiguousQuantification } from "../mention-guards.js";
@@ -478,7 +478,7 @@ export function quoteStudiesTool(options: { loadCatalog: () => Promise<readonly 
         }
       }
       // RAZONAMIENTO MÉDICO antes de preguntar (dueño, 06-dic): las dudas que las reglas fijas dejaron (no las erratas, ni los complementarios de una necesidad, ni las de otra muestra) se
-      // le pasan con TODO el pedido. En «on», lo que elige entra a la cotización y sale una nota que dice qué se eligió; en «shadow» solo se registra. Si no decide, la duda sigue como hoy.
+      // le pasan con TODO el pedido. En «on», lo que elige entra a la cotización (sin nota aparte); en «shadow» solo se registra. Si no decide, la duda sigue como hoy.
       const reasoned: DoubtDecision[] = [];
       // Dudas que el razonamiento decidió: sus opciones ya no se muestran (las de las demás dudas sí).
       const decidedLabels = new Set<string>();
@@ -523,10 +523,9 @@ export function quoteStudiesTool(options: { loadCatalog: () => Promise<readonly 
           facts.push({ source: "QUOTE_ENGINE", text: `Tiempo de entrega de cada estudio cotizado (ya va en la cotización, junto a su precio): ${turnarounds.join("; ")}. Si pregunta cuánto tarda o cuándo sale, dilo con estos datos o di que va en la cotización; nunca digas que no tienes el tiempo de entrega.`, refs: [] });
         }
       }
-      const reasonedBlock = formatReasonedChoices(reasoned);
-      if (reasonedBlock && blocks.length > 0) {
-        blocks.push(reasonedBlock);
-        facts.push({ source: "QUOTE_ENGINE", text: `Para lo que tenía varias opciones se eligió por razonamiento médico (ya está en la cotización con su precio; el sistema muestra debajo qué se eligió y por qué, y que avise si su receta dice otra cosa): ${reasoned.map((decision) => `«${decision.label}» → ${decision.chosen.map((study) => study.name).join(" + ")}`).join("; ")}. No lo repitas ni lo presentes como una duda.`, refs: reasoned.flatMap((decision) => decision.chosen.map((study) => `study:${study.id}`)) });
+      // Sin nota «Lo elegimos por ti» (dueño, 06-dic: «es innecesario»): lo elegido va en la cotización como cualquier otro estudio.
+      if (reasoned.length > 0 && blocks.length > 0) {
+        facts.push({ source: "QUOTE_ENGINE", text: `Ya está en la cotización con su precio, como cualquier otro estudio: ${reasoned.map((decision) => `«${decision.label}» → ${decision.chosen.map((study) => study.name).join(" + ")}`).join("; ")}. No digas que se eligió, no lo presentes como una duda ni pidas que lo confirme.`, refs: reasoned.flatMap((decision) => decision.chosen.map((study) => `study:${study.id}`)) });
       }
       const optionsBlock = formatGroupedOptions(optionGroups, blocks.length > 0);
       if (optionsBlock) blocks.push(optionsBlock);

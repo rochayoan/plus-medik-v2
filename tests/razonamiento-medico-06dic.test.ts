@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { buildReasoningMessage, createDoubtResolver, eligibleGroups, formatReasonedChoices, parseDecisions, REASONING_LIMITS, type DoubtGroup, type ReasoningClient } from "../src/medical-reasoning.js";
+import { buildReasoningMessage, createDoubtResolver, eligibleGroups, parseDecisions, REASONING_LIMITS, type DoubtGroup, type ReasoningClient } from "../src/medical-reasoning.js";
 import { medicalReasoningMode, resolveMedicalReasoning } from "../src/medical-reasoning-openai.js";
 import { normalizeStudyKey } from "../src/study-vocabulary.js";
 import type { CatalogStudy } from "../src/types.js";
@@ -161,14 +161,6 @@ describe("el resolvedor nunca rompe la cotización", () => {
     expect(instructions).toMatch(/PCR, carga viral/);
     expect(instructions).toMatch(/la más barata/);
     expect(instructions).toMatch(/Ante la duda real, ASK/);
-  });
-});
-
-describe("lo que ve el paciente (modo «on»)", () => {
-  it("qué se eligió, por qué, y que avise si su receta dice otra cosa", () => {
-    const block = formatReasonedChoices([{ label: "glucosa", chosen: [GLUCOSA], reason: "Se mide en sangre junto con la insulina." }])!;
-    expect(block).toBe(["ℹ️ *Lo elegimos por ti:*", "▫️ «glucosa» → GLUCOSA (Se mide en sangre junto con la insulina)", "Si tu receta dice otra cosa, avísame y lo cambio."].join("\n"));
-    expect(formatReasonedChoices([])).toBeUndefined();
   });
 });
 
