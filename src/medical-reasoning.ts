@@ -218,12 +218,3 @@ export function createDoubtResolver(options: {
   };
 }
 
-// Lo que ve el paciente cuando el razonamiento eligió por él (modo «on»): qué se eligió y por qué, y que avise si su receta dice otra cosa.
-export function formatReasonedChoices(decisions: readonly DoubtDecision[]): string | undefined {
-  if (decisions.length === 0) return undefined;
-  return [
-    "ℹ️ *Lo elegimos por ti:*",
-    ...decisions.map((decision) => `▫️ «${decision.label}» → ${decision.chosen.map((study) => study.name).join(" + ")}${decision.reason ? ` (${decision.reason.replace(/\.$/, "")})` : ""}`),
-    "Si tu receta dice otra cosa, avísame y lo cambio."
-  ].join("\n");
-}

@@ -51,15 +51,16 @@ describe("chat: «hepatitis» deja tres opciones; el razonamiento elige antes de
     expect(refs(result).some((ref) => ref.startsWith("study:"))).toBe(false);
   });
 
-  it("«on»: cotiza directo lo elegido, dice qué eligió y por qué, y ya no muestra esas opciones", async () => {
+  it("«on»: cotiza directo lo elegido, sin nota aparte, y ya no muestra esas opciones", async () => {
     const { resolver, calls } = fake(choose(3, "En el control prenatal se pide la hepatitis B"));
     const result = await chat(["hepatitis"], "hepatitis para mi control prenatal", resolver);
     expect(refs(result)).toContain("study:hbs");
     expect(refs(result).filter((ref) => ref.startsWith("option:"))).toEqual([]);
     const text = (result.blocks ?? []).join("\n");
     expect(text).toContain("HEPATITIS B ANTIGENO DE SUPERFICIE (HBsAg)");
-    expect(text).toContain("ℹ️ *Lo elegimos por ti:*");
-    expect(text).toContain("▫️ «hepatitis» → HEPATITIS B ANTIGENO DE SUPERFICIE (HBsAg) (En el control prenatal se pide la hepatitis B)");
+    // Sin nota aparte (dueño, 06-dic): lo elegido va en la cotización como cualquier otro estudio.
+    expect(text).not.toContain("Lo elegimos");
+    expect(text).not.toContain("Si tu receta dice otra cosa");
     expect(text).not.toContain("HEPATITIS A IgM");
     // El modelo vio el pedido completo y las tres opciones.
     expect(calls[0]).toContain("hepatitis para mi control prenatal");
@@ -131,13 +132,14 @@ describe("foto: la línea que quedó en duda entre opciones del catálogo", () =
     expect(body).toContain("Bs 45*");
   });
 
-  it("«on»: lo elegido suma al total, se dice qué se eligió y ya no hay «Falta confirmar» ni «parcial»", async () => {
+  it("«on»: lo elegido suma al total, sin nota aparte, y ya no hay «Falta confirmar» ni «parcial»", async () => {
     const { resolver, calls } = fake(choose(1, "Para fertilidad se pide la FSH"));
     const { result, body } = await photo(withQuote(), resolver);
     expect(result).toBe("quoted");
     expect(body).toContain("FSH — Bs 90");
     expect(body).toContain("Bs 135*");
-    expect(body).toContain("▫️ «Hormona» → FSH (Para fertilidad se pide la FSH)");
+    expect(body).not.toContain("Lo elegimos");
+    expect(body).not.toContain("Para fertilidad se pide la FSH");
     expect(body).not.toContain("Falta confirmar");
     expect(body).not.toContain("Cotización parcial");
     // Vio el pie de foto y las líneas de la receta.
@@ -150,7 +152,7 @@ describe("foto: la línea que quedó en duda entre opciones del catálogo", () =
     const { result, body } = await photo(recipe([["Hormona", ambiguous("fsh", "lh")]]), resolver);
     expect(result).toBe("quoted");
     expect(body).toContain("LH — Bs 90");
-    expect(body).toContain("▫️ «Hormona» → LH");
+    expect(body).not.toContain("Lo elegimos");
     expect(body).not.toContain("FSH — Bs 90");
   });
 
