@@ -32,8 +32,13 @@ export function onlyDescriptive(mention: string): boolean {
 }
 
 // Dos palabras nombran lo mismo: iguales, una es el comienzo de la otra (abreviatura, plural, palabras pegadas) o una errata.
-const sameWord = (written: string, known: string): boolean =>
-  written === known || isTypoOf(written, known) || (Math.min(written.length, known.length) >= 5 && (known.startsWith(written) || written.startsWith(known)));
+// Verbos comunes («indicar» ≠ «indican») o nombres de laboratorio («inmunolab» ≠ «inmuno») no se confunden con estudios.
+const VERB_NOT_INDICAN = new Set(["indicar", "indicaron", "indico", "indica", "indicando"]);
+const sameWord = (written: string, known: string): boolean => {
+  if (known === "indican" && VERB_NOT_INDICAN.has(written)) return false;
+  if (known === "inmuno" && written.endsWith("lab")) return false;
+  return written === known || isTypoOf(written, known) || (Math.min(written.length, known.length) >= 5 && (known.startsWith(written) || written.startsWith(known)));
+};
 
 // ¿El estudio sugerido comparte con lo escrito (o con sus sinónimos) alguna palabra que identifique? Sin palabras identificadoras en lo escrito no se puede juzgar: se deja pasar.
 export function sharesIdentity(mention: string, study: CatalogStudy): boolean {

@@ -37,7 +37,7 @@ const PENDING_DELIVERY = /\b(?:me|nos|le|les) (?:tenian|tenia|iban|iba|habian|ha
 const SAMPLE_DONE =/\b(ya )?(me (tomaron|sacaron)|le (tomaron|sacaron)|deje|traje|lleve|envie|mande|entregue) (la |mi |las |mis |una |unas |su |sus )?muestras?\b/g;
 // Problemas para ver el resultado en línea («me pide orden y contraseña», «no logro entrar a su sistema»): son del camino de resultados aunque no digan «resultado».
 const PORTAL = /\b(contrasena|clave)\b.*\b(orden|entrar|ingresar|resultado\w*|sistema|pagina)\b|\b(orden|entrar|ingresar)\b.*\b(contrasena|clave)\b|\b(entrar|ingresar|acceder|abrir)\b.*\b(sistema|pagina|portal|plataforma)\b/;
-const HYPOTHETICAL = /\b(entregarian|entregaria|estaria|estarian|saldria|saldrian|tendria|tendrian|demoraria|demorarian|tardaria|tardarian)\b/;
+const HYPOTHETICAL = /\b(entregarian|entregaria|estaria|estarian|saldria|saldrian|tendria|tendrian|demoraria|demorarian|tardaria|tardarian)\b|\b(?:podria|podrian|pueden)\s+(?:entregar\w*|salir|estar|tener\w*)\b/;
 const HOW_LONG = /\b(en cuanto( tiempo)?|cuantas horas|cuantos dias|en que tiempo|que tiempo)\b/;
 const NEED_BY = /\b(?:necesito|necesitaria|debo tener|tengo que tener|tendria que tener|me hace falta|los necesito|lo necesito|los requiero)\b[^.?!\n]{0,50}\bpara (?:el|la|mi|este|esta|el dia) ?(?:lunes|martes|miercoles|jueves|viernes|sabado|domingo|manana|pasado manana|consulta|cita|control|viaje|trabajo|operacion|cirugia|\d{1,2})\b/;
 const ALREADY = /\b(ya|listos?|salio|salieron|ayer|anoche|esta manana|hace \d+ dias|el (lunes|martes|miercoles|jueves|viernes|sabado|domingo))\b/;

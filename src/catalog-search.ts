@@ -17,7 +17,12 @@ export interface SearchHit {
 }
 
 // Palabras que no distinguen un estudio de otro en una búsqueda.
-const STOP = new Set(["de", "del", "la", "el", "los", "las", "en", "un", "una", "unos", "unas", "para", "por", "mi", "mis", "con", "y", "e", "o", "estudio", "estudios", "examen", "examenes", "analisis", "prueba", "pruebas", "test", "laboratorio", "quiero", "necesito", "cotizar", "cotiza", "cotizame", "precio", "hacer", "hacerme", "realizar", "sacar", "favor", "hola", "buenas"]);
+const STOP = new Set([
+  "de", "del", "la", "el", "los", "las", "en", "un", "una", "unos", "unas", "para", "por", "mi", "mis", "con", "y", "e", "o",
+  "estudio", "estudios", "examen", "examenes", "analisis", "prueba", "pruebas", "test", "laboratorio",
+  "quiero", "necesito", "cotizar", "cotiza", "cotizame", "precio", "hacer", "hacerme", "realizar", "sacar", "favor", "hola", "buenas",
+  "indicar", "indicaron", "indico", "indica", "indicando", "esta", "esto", "igual", "registro", "paciente", "datos", "ambas", "ambos", "sirve", "sirven"
+]);
 
 const tokensOf = (value: string): string[] => normalizeStudyKey(value).split(" ").filter(Boolean);
 const meaningful = (tokens: readonly string[]): string[] => tokens.filter((token) => !STOP.has(token));
@@ -52,11 +57,17 @@ function levenshtein(a: string, b: string): number {
 }
 
 // Parecido entre dos palabras sueltas: igual = 1; prefijo/plural = 0.85; error de ortografía (distancia de edición acotada) < 0.95. Las palabras cortas (< 4) solo valen si son iguales.
+// Un nombre de laboratorio («inmunolab») no se toma como prefijo de método («inmuno»).
 function tokenSimilarity(a: string, b: string): number {
   if (a === b) return 1;
   const shortest = Math.min(a.length, b.length);
   if (shortest < 4) return 0;
-  if (a.startsWith(b) || b.startsWith(a)) return shortest >= 5 || Math.abs(a.length - b.length) <= 1 ? 0.85 : 0;
+  if (a.startsWith(b) || b.startsWith(a)) {
+    const longer = a.length >= b.length ? a : b;
+    const shorter = a.length < b.length ? a : b;
+    if (shorter === "inmuno" && longer.endsWith("lab")) return 0;
+    return shortest >= 5 || Math.abs(a.length - b.length) <= 1 ? 0.85 : 0;
+  }
   const longest = Math.max(a.length, b.length);
   const similarity = 1 - levenshtein(a, b) / longest;
   return similarity >= 0.75 ? similarity * 0.95 : 0;

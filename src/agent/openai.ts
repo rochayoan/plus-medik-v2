@@ -89,6 +89,7 @@ Si se refiere a un estudio de la conversación sin repetir su nombre completo (�
 Si pide que vayan a tomar la muestra, o el paciente está internado (hospital, clínica, terapia intensiva, cama, piso), es "handoff": "HOME_VISIT".
 Si pide la ubicación y los horarios a la vez (por ejemplo, al elegir esa opción del menú), llama a lab_info con esa pregunta completa.
 Si el paciente quiere saber si puede venir, cuándo o a qué hora (o avisa cuándo vendrá), no necesitas herramientas: el horario general confirmado ya lo tendrás al responder. Eso no es un pedido de cotización: no vuelvas a llamar a quote_studies por eso; solo si además nombra estudios nuevos o pide un precio.
+Si hace una pregunta de seguimiento sobre la muestra, el tubo o la preparación de estudios ya cotizados («¿para ambas pruebas?», «¿sirve el mismo tubo?»), NO llames a quote_studies con palabras sueltas ni inventes estudios (como «parásitos»); usa study_preparation si necesitas el detalle de preparación. Tampoco llames a quote_studies sobre el nombre propio de otro laboratorio («Laboratorio inmunolab»).
 
 Usa herramientas SOLO cuando necesites datos reales (precios, ubicación, horarios, preparación, plazos). Para saludos, agradecimientos, charla, aclaraciones o lo que ya está claro en la conversación: ninguna ("toolCalls": []). Máximo 4 llamadas. Pon null en los campos que no uses.
 
