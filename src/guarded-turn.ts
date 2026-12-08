@@ -243,9 +243,11 @@ export async function beginTurn(ref: TurnRef, deps: QuoteDeps): Promise<{ claime
     const { body: reply, result, processingStatus } = produced;
     // Respuesta «silenciosa si va sola» (un audio que no se pudo escuchar, una imagen que no es una solicitud, un fallo técnico de lectura): sola no se envía, porque un mensaje en vano confunde al paciente
     // y quien atiende ve el contenido en el chat. La corrida se cierra «sin respuesta» (con evidencia del análisis solo se permite foldTurn). En un lote con otras respuestas sí se conserva.
-    if (produced.quiet === true) {
+    // Un fallo técnico (sin crédito o caída de OpenAI, foto que no se pudo procesar) NUNCA se le cuenta al paciente (dueño, 08-dic: «debe hacer silencio, no deben enterarse los clientes»).
+    // Quien atiende ve el mensaje en el chat.
+    if (produced.quiet === true || result === "technical_issue") {
       if (guarded) await context.persist("fold", (audit, runId, held) => (audit.foldTurn ? audit.foldTurn(runId, held) : audit.recordIgnored(runId, "NO_REPLY", held)));
-      deps.log("reply_suppressed", { messageId: ref.messageId, phone: ref.who, result, reason: "QUIET_ALONE" });
+      deps.log("reply_suppressed", { messageId: ref.messageId, phone: ref.who, result, reason: result === "technical_issue" ? "TECHNICAL_SILENT" : "QUIET_ALONE" });
       return "ignored";
     }
     // RESERVA DE ENVÍO: la única autorización para llamar a Kapso. Se concede una sola vez, a la ejecución que posee el lease vigente y mientras nadie haya
@@ -262,7 +264,7 @@ export async function beginTurn(ref: TurnRef, deps: QuoteDeps): Promise<{ claime
       for (;;) {
         try {
           // La guarda (G3.2) solo acompaña a lo conversacional; la base lo vuelve a comprobar (una imagen o una cotización nunca se limitan).
-          const guard = deps.turns?.replyGuard && ref.kind !== "IMAGE" && (result === "conversation" || result === "technical_issue") ? { config: deps.turns.replyGuard, ...(produced.signature ? { signature: guardSignature(produced.signature) } : {}) } : undefined;
+          const guard = deps.turns?.replyGuard && ref.kind !== "IMAGE" && result === "conversation" ? { config: deps.turns.replyGuard, ...(produced.signature ? { signature: guardSignature(produced.signature) } : {}) } : undefined;
           reservation = deps.turns ? await deps.audit!.reserveSend(auditRunId!, result, lease!, { stale, ...(guard ? { guard } : {}), ...(produced.cap ? { cap: produced.cap } : deps.turns.dailyCap ? { cap: deps.turns.dailyCap } : {}) }) : await deps.audit!.reserveSend(auditRunId!, result, lease!);
         } catch (error) {
           reservation = "unavailable";

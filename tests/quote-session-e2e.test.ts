@@ -640,10 +640,12 @@ describe.skipIf(!bin)("sesiones de cotización de extremo a extremo contra Postg
       const w = setup();
       network.downFor.add("plusmedik_quote_item_begin");
       try {
+        // Silencio ante el fallo (dueño, 08-dic): ni aviso técnico ni cotización.
         await photo(w, p.phone, "A");
-        expect(last(w)).toBe(TECHNICAL_ISSUE_MESSAGE);
+        expect(w.sends).toHaveLength(0);
         await say(w, p.phone, "hemograma");
-        expect(last(w)).toBe(TECHNICAL_ISSUE_MESSAGE);
+        expect(w.sends).toHaveLength(0);
+        expect(TECHNICAL_ISSUE_MESSAGE).toContain("inconveniente");
       } finally {
         network.downFor.delete("plusmedik_quote_item_begin");
       }
@@ -652,7 +654,7 @@ describe.skipIf(!bin)("sesiones de cotización de extremo a extremo contra Postg
       expect((await run((await db.ok(`select kapso_message_id from public.plusmedik_audit_runs where contact_key = '${p.key}' order by created_at limit 1`)))).processing_status).toBe("FAILED");
     });
 
-    it("si cerrar falla (base caída al cotizar) no se cotiza: aviso técnico, y al reintentar «listo» la sesión sigue abierta y se cotiza", async () => {
+    it("si cerrar falla (base caída al cotizar) no se cotiza: silencio, y al reintentar «listo» la sesión sigue abierta y se cotiza", async () => {
       const p = patient();
       const w = setup();
       await say(w, p.phone, "hemograma");
@@ -662,7 +664,8 @@ describe.skipIf(!bin)("sesiones de cotización de extremo a extremo contra Postg
       } finally {
         network.downFor.delete("plusmedik_quote_session_close");
       }
-      expect(last(w)).toBe(TECHNICAL_ISSUE_MESSAGE);
+      expect(w.sends.map((s) => s.body)).not.toContain(TECHNICAL_ISSUE_MESSAGE);
+      expect(w.sends.every((s) => !hasPrice(s.body))).toBe(true);
       expect((await sessionsOf(p.key))[0]).toMatchObject({ status: "OPEN" });
       await say(w, p.phone, "listo");
       expect(last(w)).toContain("HEMOGRAMA COMPLETO — Bs 45");
@@ -673,7 +676,7 @@ describe.skipIf(!bin)("sesiones de cotización de extremo a extremo contra Postg
       const w = setup();
       w.quote.analyze = vi.fn(async () => { throw new Error(`modelo caído ${SENTINEL}`); });
       await photo(w, p.phone, "A");
-      expect(last(w)).toBe(TECHNICAL_ISSUE_MESSAGE);
+      expect(w.sends).toHaveLength(0); // silencio ante el fallo (dueño, 08-dic)
       await say(w, p.phone, "hemograma");
       await say(w, p.phone, "listo");
       expect(last(w)).toBe(QUOTE_TEXTS.review);

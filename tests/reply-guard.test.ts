@@ -228,11 +228,12 @@ describe("cableado con la máquina de turnos", () => {
     expect(without.audit.reserveSend).toHaveBeenCalledWith("run-1", "conversation", LEASE, { stale: "NEWER_TURN", guard: { config: guardConfig } });
   });
 
-  it("un fallo del manejador (aviso técnico) también pasa por la guarda; una imagen NUNCA lleva guarda", async () => {
+  it("un fallo del manejador NO se envía (silencio, dueño 08-dic); una imagen NUNCA lleva guarda", async () => {
     const failing = setup({ replyGuard: guardConfig, handlers: { text: async () => { throw new Error(`falló con ${SENTINEL}`); } } });
     await processTurns([turn("m1")], failing.deps);
-    expect(failing.audit.reserveSend).toHaveBeenCalledWith("run-1", "technical_issue", LEASE, { stale: "NEWER_TURN", guard: { config: guardConfig } });
-    expect(failing.sends).toEqual([TECHNICAL_ISSUE_MESSAGE]);
+    expect(failing.audit.reserveSend).not.toHaveBeenCalled();
+    expect(failing.sends).toEqual([]);
+    expect(TECHNICAL_ISSUE_MESSAGE).toContain("inconveniente");
     expect(JSON.stringify(failing.logs)).not.toContain(SENTINEL);
 
     const image = setup({ replyGuard: guardConfig, handlers: handlers("GREETING") });

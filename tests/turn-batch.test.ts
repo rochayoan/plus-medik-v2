@@ -112,11 +112,17 @@ describe("mergeProduced: todas las respuestas de un lote salen en UN mensaje", (
     expect(merged.included).toEqual([true, true]);
   });
 
-  it("el aviso técnico de una foto que falló se conserva junto a la cotización de otra y marca el estado FAILED", () => {
+  it("el aviso técnico de una foto que falló NO va en el mensaje (silencio, dueño 08-dic): sale solo la cotización de la otra y el estado queda FAILED", () => {
     const merged = mergeProduced([reply(TECHNICAL_ISSUE_MESSAGE, { result: "technical_issue", processingStatus: "FAILED" }), reply("Cotización", { result: "quoted", stale: "NONE" })]);
     expect(merged.produced).toMatchObject({ kind: "reply", result: "quoted", processingStatus: "FAILED", stale: "NONE" });
-    expect((merged.produced as { body: string }).body).toContain(TECHNICAL_ISSUE_MESSAGE);
-    expect((merged.produced as { body: string }).body).toContain("Cotización");
+    expect((merged.produced as { body: string }).body).not.toContain(TECHNICAL_ISSUE_MESSAGE);
+    expect((merged.produced as { body: string }).body).toBe("Cotización");
+    expect(merged.included).toEqual([true, true]);
+  });
+
+  it("si TODO el lote es aviso técnico, queda uno solo (el envío lo silencia)", () => {
+    const merged = mergeProduced([reply(TECHNICAL_ISSUE_MESSAGE, { result: "technical_issue", processingStatus: "FAILED" }), reply(TECHNICAL_ISSUE_MESSAGE, { result: "technical_issue", processingStatus: "FAILED" })]);
+    expect(merged.produced).toMatchObject({ kind: "reply", result: "technical_issue" });
   });
 
   it("solo avisos técnicos: el resultado sigue siendo technical_issue y puede quedar obsoleto", () => {
@@ -153,19 +159,22 @@ describe("mergeProduced: las respuestas genéricas ya resueltas no se concatenan
     expect(merged.included).toEqual([false, false, true]);
   });
 
-  it("se conservan, junto al resto, un aviso MÉDICO, una solicitud de ATENCIÓN HUMANA, un ERROR técnico y una COTIZACIÓN; lo genérico se va", () => {
+  it("se conservan, junto al resto, un aviso MÉDICO, una solicitud de ATENCIÓN HUMANA y una COTIZACIÓN; lo genérico y el ERROR técnico se van", () => {
     const medical = reply("No puedo darte orientación médica por este chat", { stale: "NEWER_TURN" });
     const human = reply("Una persona del equipo la revisará", { stale: "NONE" });
     const error = reply(TECHNICAL_ISSUE_MESSAGE, { result: "technical_issue", processingStatus: "FAILED" });
     const quote = reply("HEMOGRAMA — Bs 45", { result: "quoted", stale: "NONE" });
-    for (const kept of [medical, human, error, quote]) {
+    for (const kept of [medical, human, quote]) {
       const merged = mergeProduced([generic("Con gusto te ayudo a cotizar"), kept]);
       expect(merged.produced).toBe(kept);
       expect(merged.included).toEqual([false, true]);
     }
+    // El error técnico tampoco deja pasar lo genérico: sale el técnico solo y el envío lo silencia (dueño, 08-dic).
+    expect(mergeProduced([generic("Con gusto te ayudo a cotizar"), error]).produced).toMatchObject({ result: "technical_issue" });
     const all = mergeProduced([generic("Hola, ¿en qué te ayudo?"), medical, human, error, quote, generic("¿Sobre qué quieres saber?")]);
     const body = (all.produced as { body: string }).body;
-    for (const expected of ["orientación médica", "Una persona del equipo", TECHNICAL_ISSUE_MESSAGE, "HEMOGRAMA — Bs 45"]) expect(body).toContain(expected);
+    for (const expected of ["orientación médica", "Una persona del equipo", "HEMOGRAMA — Bs 45"]) expect(body).toContain(expected);
+    expect(body).not.toContain(TECHNICAL_ISSUE_MESSAGE);
     expect(body).not.toContain("en qué te ayudo");
     expect(body).not.toContain("Sobre qué quieres saber");
     expect(all.produced).toMatchObject({ result: "quoted", stale: "NONE", processingStatus: "FAILED" });
@@ -422,7 +431,8 @@ describe("processTurns: cómo termina la corrida de un mensaje cuyo contenido vi
     await processTurns([image("p1"), text("m2", "hola")], t.deps);
     expect(t.audit.recordFailure).toHaveBeenCalledTimes(1);
     expect(t.audit.foldTurn).not.toHaveBeenCalled();
-    expect(t.sends[0]).toContain(TECHNICAL_ISSUE_MESSAGE);
+    // El aviso técnico no sale (dueño, 08-dic): solo la respuesta del texto.
+    expect(t.sends).toEqual(["ok"]);
   });
 
   it("el turno que responde y los mensajes de texto unidos no se pliegan: el primero envía y los otros se cierran sin respuesta", async () => {
@@ -461,13 +471,13 @@ describe("processTurns: múltiples fotografías", () => {
     expect(t.sends[0]!.match(/HEMOGRAMA/g)!.length).toBe(1);
   });
 
-  it("si una foto falla, las demás NO se pierden: el aviso técnico viaja junto a la cotización de la otra", async () => {
+  it("si una foto falla, las demás NO se pierden: sale la cotización de la otra, SIN aviso técnico (dueño, 08-dic)", async () => {
     let calls = 0;
     const analyze = vi.fn(async () => { if (++calls === 1) throw new Error("boom"); return quoteOf("GLUCOSA", 30); });
     const t = setup({ analyze: analyze as unknown as QuoteDeps["analyze"] });
     await processTurns([image("p1"), image("p2")], t.deps);
     expect(t.sends).toHaveLength(1);
-    expect(t.sends[0]).toContain(TECHNICAL_ISSUE_MESSAGE);
+    expect(t.sends[0]).not.toContain(TECHNICAL_ISSUE_MESSAGE);
     expect(t.sends[0]).toContain("GLUCOSA");
     expect(t.audit.reserveSend).toHaveBeenCalledWith(expect.any(String), "quoted", LEASE, expect.anything());
     // la foto que falló conserva SU registro de fallo (no se pisa con un cierre «sin respuesta»)

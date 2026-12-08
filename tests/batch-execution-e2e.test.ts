@@ -365,12 +365,12 @@ describe.skipIf(!bin)("ejecutores del plan de un lote contra PostgreSQL real", (
     expect(logsOf(w, "batch_delegate_failed").length).toBeGreaterThanOrEqual(2);
   });
 
-  it("si FALLA el cierre de la sesión, el aviso médico se conserva, se agrega el aviso técnico, se audita el fallo y NO se cotiza", async () => {
+  it("si FALLA el cierre de la sesión, el aviso médico se conserva, el aviso técnico NO sale (dueño, 08-dic), se audita el fallo y NO se cotiza", async () => {
     const p = patient();
     const w = setup({ failQuoteClose: true });
     const ran = await batch(w, p.phone, ["quiero cotizar hemograma", "me duele mucho el pecho"]);
     expect(lastBody(w)).toContain(DRAFT_TEXTS.medical_unavailable);
-    expect(lastBody(w)).toContain(TECHNICAL_ISSUE_MESSAGE);
+    expect(lastBody(w)).not.toContain(TECHNICAL_ISSUE_MESSAGE);
     expect(hasPrice(lastBody(w))).toBe(false);
     // el fallo queda auditado (FAILED con su código) y la respuesta —con el aviso médico— sí se envió
     expect(await runOf(ran.messageId)).toMatchObject({ processing_status: "FAILED", error_code: "UNEXPECTED_PROCESSING_FAILED", send_state: "ACCEPTED" });

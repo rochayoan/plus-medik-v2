@@ -139,10 +139,10 @@ describe("seguridad, avisos y orden: nada se suprime ni se repite", () => {
     expect(reply.body).not.toContain(DRAFT_TEXTS.fallback);
   });
 
-  it("un error técnico se conserva junto a lo demás y marca el estado FAILED; solo, sale como «technical_issue»", () => {
+  it("un error técnico NO va junto a lo demás (dueño, 08-dic) pero marca el estado FAILED; solo, sale como «technical_issue» (y el envío lo silencia)", () => {
     const technical: Notice[] = [{ kind: "TECHNICAL_ERROR", count: 2 }];
     const withQuote = compose(plan({ kind: "QUOTE", studyIds: [A], closeBy: "INTENT" }, { notices: technical }), { quote: { body: "COTIZACION" } })!;
-    expect(withQuote.body.split("\n\n")).toEqual([TECHNICAL, "COTIZACION"]);
+    expect(withQuote.body.split("\n\n")).toEqual(["COTIZACION"]);
     expect(withQuote).toMatchObject({ result: "quoted", processingStatus: "FAILED" });
     const alone = compose(plan({ kind: "NONE", reason: "HANDLED_ELSEWHERE" }, { notices: technical }))!;
     expect(alone).toMatchObject({ body: TECHNICAL, result: "technical_issue", processingStatus: "FAILED", stale: "NEWER_TURN" });

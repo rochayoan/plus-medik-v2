@@ -188,12 +188,14 @@ describe("la firma de la respuesta cumple lo que exige la base (regresión PT422
   });
 });
 
-describe("ante cualquier problema responde el modo esencial (undefined)", () => {
+describe("ante un fallo del modelo: silencio; ante un texto no verificable: el modo esencial (undefined)", () => {
   it("modelo caído, verificación fallida (cifra inventada) y precio escrito por el modelo", async () => {
     const quota = Object.assign(new Error("x"), { name: "RateLimitError", status: 429, code: "insufficient_quota" });
     const failed = make({}, { failPlan: quota });
-    expect(await failed.pilot.produce({ from: PHONE, turns: [turn("w1", "tienen atención hoy")] })).toBeUndefined();
+    // Sin crédito en OpenAI: SILENCIO (dueño, 08-dic), nunca el modo esencial ni un aviso.
+    expect(await failed.pilot.produce({ from: PHONE, turns: [turn("w1", "tienen atención hoy")] })).toMatchObject({ body: "", silent: true, modelDown: true });
     expect(pilotLogs(failed.logs)[0]).toMatchObject({ status: "MODEL_ERROR", modelError: { cause: "QUOTA_OR_BILLING" } });
+    expect(pilotLogs(failed.logs).at(-1)).toMatchObject({ status: "SILENT_MODEL_DOWN", reason: "MODEL_ERROR" });
     const invented = make({}, { text: "Te respondemos en 24 horas sin falta." });
     expect(await invented.pilot.produce({ from: PHONE, turns: [turn("w1", "tienen atención hoy")] })).toBeUndefined();
     expect(pilotLogs(invented.logs)[0]).toMatchObject({ status: "REJECTED", violations: ["UNGROUNDED_FIGURE"], repairs: 1 });
@@ -208,17 +210,17 @@ describe("ante cualquier problema responde el modo esencial (undefined)", () => 
     expect(pilotLogs(media.logs)[0]).toMatchObject({ status: "FALLBACK", reason: "NO_TEXT" });
   });
 
-  it("el plazo vence: responde el modo esencial, el trabajo tardío ya no puede derivar a nadie", async () => {
+  it("el plazo vence: silencio (dueño, 08-dic), el trabajo tardío ya no puede derivar a nadie", async () => {
     const handoff = vi.fn(async () => true);
     const hung = make({ deadlineMs: 40, handoffEnabled: true }, { hang: true });
-    expect(await hung.pilot.produce({ from: PHONE, turns: [turn("w1", "tienen atención hoy")], handoff })).toBeUndefined();
-    expect(pilotLogs(hung.logs).at(-1)).toMatchObject({ status: "FALLBACK", reason: "DEADLINE" });
+    expect(await hung.pilot.produce({ from: PHONE, turns: [turn("w1", "tienen atención hoy")], handoff })).toMatchObject({ silent: true, modelDown: true });
+    expect(pilotLogs(hung.logs).at(-1)).toMatchObject({ status: "SILENT_MODEL_DOWN", reason: "DEADLINE" });
     // un modelo lento que termina DESPUÉS del plazo pidiendo una derivación: no se registra ningún caso tardío
     let release!: () => void;
     const gate = new Promise<void>((resolve) => { release = resolve; });
     const slowModel: AgentModel = { async plan() { await gate; return { toolCalls: [], handoff: "HUMAN_REQUEST" }; }, async respond() { return { text: "Te paso con una persona del laboratorio." }; } };
     const slow = make({ model: slowModel, deadlineMs: 30, handoffEnabled: true });
-    expect(await slow.pilot.produce({ from: PHONE, turns: [turn("w1", "quiero hablar con una persona")], handoff })).toBeUndefined();
+    expect(await slow.pilot.produce({ from: PHONE, turns: [turn("w1", "quiero hablar con una persona")], handoff })).toMatchObject({ silent: true, modelDown: true });
     release();
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(handoff).not.toHaveBeenCalled();
@@ -342,18 +344,18 @@ describe("alcance global: todos los contactos elegibles, exclusiones y corta-cir
     expect(model.plans).toBe(1);
   });
 
-  it("CORTA-CIRCUITO: tras 3 fallos seguidos del modelo deja de esperarlo un minuto (todos responden por la ruta de siempre al instante) y luego reintenta", async () => {
+  it("CORTA-CIRCUITO: tras 3 fallos seguidos del modelo deja de esperarlo un minuto (silencio al instante, sin llamar al modelo) y luego reintenta", async () => {
     const clock = { now: NOW };
     const quota = Object.assign(new Error("x"), { name: "RateLimitError", status: 429, code: "insufficient_quota" });
     const { pilot, model, logs } = live({ clock, script: { failPlan: quota } });
     const from = "59170000001";
-    for (let i = 0; i < 3; i++) expect(await pilot.produce({ from, turns: [turn(`w${i}`, "tienen atención hoy")] })).toBeUndefined();
+    for (let i = 0; i < 3; i++) expect(await pilot.produce({ from, turns: [turn(`w${i}`, "tienen atención hoy")] })).toMatchObject({ silent: true, modelDown: true });
     expect(model.plans).toBe(3);
     expect(logs.filter(([event]) => event === "agent_pilot_breaker")).toHaveLength(1);
     // abierto: sin llamar al modelo
-    expect(await pilot.produce({ from, turns: [turn("w4", "tienen atención hoy")] })).toBeUndefined();
+    expect(await pilot.produce({ from, turns: [turn("w4", "tienen atención hoy")] })).toMatchObject({ silent: true, modelDown: true });
     expect(model.plans).toBe(3);
-    expect(pilotLogs(logs).at(-1)).toMatchObject({ status: "FALLBACK", reason: "BREAKER_OPEN" });
+    expect(pilotLogs(logs).at(-1)).toMatchObject({ status: "SILENT_MODEL_DOWN", reason: "BREAKER_OPEN" });
     clock.now += PILOT_LIMITS.breakerOpenMs + 1;
     await pilot.produce({ from, turns: [turn("w5", "tienen atención hoy")] });
     expect(model.plans).toBe(4);
