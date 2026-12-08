@@ -348,7 +348,7 @@ describe("repeticiones: se descartan ANTES de reclamar el turno", () => {
     const w = setup({ sessions: false });
     (w.deps.turns!.handlers!.text as unknown) = vi.fn().mockRejectedValueOnce(new Error("caída")).mockResolvedValue({ body: "ok respuesta", stale: "NEWER_TURN" });
     const first = await processTurns([text("quiero cotizar mis estudios", "a")], w.deps);
-    expect(first[0]!.result).toBe("technical_issue");
+    expect(first[0]!.result).toBe("ignored"); // el fallo no se le cuenta al paciente (dueño, 08-dic)
     const second = await processTurns([text("quiero cotizar mis estudios", "b")], w.deps);
     expect(second[0]!.result).toBe("conversation");
   });

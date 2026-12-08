@@ -450,13 +450,14 @@ describe.skipIf(!bin)("piloto del nuevo agente de extremo a extremo contra Postg
       await say(refWorld, reference.phone, "tienen atención los domingos?");
       const expected = refWorld.sends.map((s) => s.body);
       const quota = Object.assign(new Error(`secreto ${SENTINEL}`), { name: "RateLimitError", status: 429, code: "insufficient_quota" });
-      const scripts: Array<[string, Script, number?]> = [["cuota", { fail: quota }], ["cifra inventada", { text: "Te respondemos en 24 horas sin falta." }], ["precio", { text: "El hemograma cuesta Bs 45." }], ["plazo", { hang: true }, 150]];
-      for (const [name, script, deadline] of scripts) {
+      // Texto no verificable: lo de siempre. Fallo del MODELO (cuota, plazo): SILENCIO, nada sale por el número (dueño, 08-dic).
+      const scripts: Array<[string, Script, number?, boolean?]> = [["cuota", { fail: quota }, undefined, true], ["cifra inventada", { text: "Te respondemos en 24 horas sin falta." }], ["precio", { text: "El hemograma cuesta Bs 45." }], ["plazo", { hang: true }, 150, true]];
+      for (const [name, script, deadline, silent] of scripts) {
         const p = patient();
         const w = setup({ pilot: { phones: [p.phone], model: fakeAgentModel(script), ...(deadline ? { deadlineMs: deadline } : {}) } });
         await switchTo(true);
         await say(w, p.phone, "tienen atención los domingos?");
-        expect(w.sends.map((s) => s.body), name).toEqual(expected);
+        expect(w.sends.map((s) => s.body), name).toEqual(silent ? [] : expected);
         expect(JSON.stringify(w.logs), name).not.toContain(SENTINEL);
       }
     });
@@ -652,8 +653,8 @@ describe.skipIf(!bin)("piloto del nuevo agente de extremo a extremo contra Postg
       expect(model.plans).toHaveLength(2);
     });
 
-    it("CAÍDA DEL PROVEEDOR: tras 3 fallos seguidos el corta-circuito deja de esperar al modelo; ningún paciente se queda sin respuesta y todos reciben exactamente lo de siempre", async () => {
-      const expected = await reference("tienen atención los domingos?");
+    it("CAÍDA DEL PROVEEDOR: tras 3 fallos seguidos el corta-circuito deja de esperar al modelo; NADIE recibe mensaje (silencio, dueño 08-dic)", async () => {
+      const expected: string[] = [];
       const quota = Object.assign(new Error("x"), { name: "RateLimitError", status: 429, code: "insufficient_quota" });
       const model = fakeAgentModel({ fail: quota });
       const w = setup({ pilot: { everyone: {}, model } });

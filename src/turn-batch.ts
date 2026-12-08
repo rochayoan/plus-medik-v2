@@ -74,8 +74,15 @@ const isSessionAck = (produced: Extract<Produced, { kind: "reply" }>) => produce
 
 export function mergeProduced(items: readonly Produced[]): { produced: Produced; included: boolean[] } {
   const included = items.map(() => false);
-  const replies = items.flatMap((produced, index) => (produced.kind === "reply" ? [{ produced, index }] : []));
-  if (replies.length === 0) return { produced: { kind: "none" }, included };
+  const allReplies = items.flatMap((produced, index) => (produced.kind === "reply" ? [{ produced, index }] : []));
+  if (allReplies.length === 0) return { produced: { kind: "none" }, included };
+  // El aviso técnico nunca va dentro del mensaje (dueño, 08-dic: silencio ante fallos técnicos). Si hay algo más, se manda solo eso; si todo es técnico, se deja uno y el envío lo silencia.
+  // Lo genérico («con gusto te ayudo…») junto a un fallo tampoco sale: sin nada concreto, silencio.
+  const technicalAny = allReplies.some((reply) => reply.produced.result === "technical_issue");
+  const concreteOthers = allReplies.filter((reply) => reply.produced.result !== "technical_issue" && reply.produced.generic !== true);
+  const nonTechnical = technicalAny && concreteOthers.length === 0 ? [] : allReplies.filter((reply) => reply.produced.result !== "technical_issue");
+  if (nonTechnical.length > 0) for (const reply of allReplies) if (reply.produced.result === "technical_issue") included[reply.index] = true;
+  const replies = nonTechnical.length > 0 ? nonTechnical : technicalAny ? allReplies.filter((reply) => reply.produced.result === "technical_issue").slice(-1) : allReplies.slice(-1);
 
   // Un acuse o pregunta de la sesión solo se descarta si lo sustituye una respuesta MÁS NUEVA que recoge el estado completo de la sesión (otro acuse/pregunta de la sesión o una cotización).
   // Si lo único que sigue es otra cosa (p. ej. una respuesta de información), la pregunta pendiente se conserva: si no, el paciente nunca vería las opciones.
@@ -105,7 +112,12 @@ export function mergeProduced(items: readonly Produced[]): { produced: Produced;
   const keptBodies = new Set(kept.map((reply) => reply.produced.body.trim()));
   for (const reply of afterGeneric) if (!included[reply.index] && keptBodies.has(reply.produced.body.trim())) included[reply.index] = true;
 
-  if (kept.length === 1) return { produced: kept[0]!.produced, included };
+  // Si se quitó un aviso técnico, el mensaje que sí sale conserva el estado FAILED (la auditoría sigue sabiendo que algo falló).
+  const technicalDropped = nonTechnical.length > 0 && nonTechnical.length < allReplies.length;
+  if (kept.length === 1) {
+    const only = kept[0]!.produced;
+    return { produced: technicalDropped ? { ...only, processingStatus: "FAILED" } : only, included };
+  }
 
   const parts = kept.map((reply) => reply.produced);
   const result = parts.some((p) => p.result === "quoted") ? "quoted"
@@ -118,7 +130,7 @@ export function mergeProduced(items: readonly Produced[]): { produced: Produced;
       kind: "reply",
       body: parts.map((p) => p.body.trim()).join("\n\n"),
       result,
-      processingStatus: parts.some((p) => p.processingStatus === "FAILED") ? "FAILED" : "COMPLETED",
+      processingStatus: technicalDropped || parts.some((p) => p.processingStatus === "FAILED") ? "FAILED" : "COMPLETED",
       // Una cotización o un aviso que no admite descarte (stale NONE) obliga a enviar el mensaje completo.
       stale: parts.some((p) => (p.stale ?? "NONE") === "NONE") ? "NONE" : "NEWER_TURN",
       // Solo es «silenciosa» si TODO lo que lleva lo es (varios audios fallidos juntos); con algo más, el aviso se conserva.

@@ -723,7 +723,7 @@ describe.skipIf(!bin)("motor global de lotes conectado a los turnos (apagado, so
       for (const name of Object.keys(offCounts)) if (!READS.has(name)) expect(backupCounts[name] ?? 0, name).toBe(offCounts[name]);
     });
 
-    it("si falla DESPUÉS de haber anotado (el cierre de la solicitud), NO vuelve a la ruta de siempre: no duplica lo anotado y responde con el aviso técnico", async () => {
+    it("si falla DESPUÉS de haber anotado (el cierre de la solicitud), NO vuelve a la ruta de siempre: no duplica lo anotado y NO sale ningún mensaje (silencio ante fallos, dueño 08-dic)", async () => {
       const p = patient();
       const w = setup({ engine: "on" });
       w.network.downFor.add("plusmedik_quote_session_close");
@@ -731,8 +731,8 @@ describe.skipIf(!bin)("motor global de lotes conectado a los turnos (apagado, so
       expect(logsOf(w, "batch_engine_fallback_used")).toEqual([]);
       expect(logsOf(w, "batch_engine_fallback")).toEqual([]);
       expect(w.network.calls.filter((name) => name === "plusmedik_quote_item_begin")).toHaveLength(1);
-      expect(w.sends).toHaveLength(1);
-      expect(hasPrice(w.sends[0]!.body)).toBe(false);
+      expect(w.sends).toHaveLength(0);
+      expect(w.sends.every((s) => !hasPrice(s.body))).toBe(true);
       expect((await itemStatuses(p.key)).length).toBe(1);
     });
   });

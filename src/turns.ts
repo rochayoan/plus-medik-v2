@@ -936,6 +936,8 @@ async function processContactBatch(
         if (!piloted) return routine(ctx);
         await Promise.all(drafts.map((draft) => draft.claimed.skip().catch(() => undefined)));
         included = runnable.map(() => true);
+        // Fallo del modelo (sin crédito, caída): silencio y la petición NO se da por atendida (la ve quien atiende en el chat).
+        if (piloted.modelDown) return closeSilent();
         // Silencio ante lo claramente ajeno al laboratorio: no se envía nada; la memoria da por atendida la petición para que no quede como pendiente.
         if (piloted.silent) {
           deps.turns?.convState?.agentReply({ from, messageId: `silent:${leadId}`, replyTo: leadId, reply: { body: "", result: "silent", quality: "ANSWER" } });

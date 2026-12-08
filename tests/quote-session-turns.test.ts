@@ -135,11 +135,11 @@ describe("foto en modo sesión", () => {
     expect(w.audit.reserveSend).toHaveBeenCalledWith("run-1", "conversation", LEASE, { stale: "NEWER_TURN" });
   });
 
-  it("si el análisis falla: aviso técnico, la foto queda pendiente y NO se la marca ilegible", async () => {
+  it("si el análisis falla: silencio, la foto queda pendiente y NO se la marca ilegible", async () => {
     const w = setup();
     w.analyze.mockRejectedValueOnce(new Error("modelo caído"));
     await processTurns([image()], w.deps);
-    expect(w.sends).toEqual([TECHNICAL_ISSUE_MESSAGE]);
+    expect(w.sends).toEqual([]); // fallo técnico: silencio (dueño, 08-dic)
     expect(w.audit.quoteFinish).toHaveBeenCalledWith("run-1", LEASE, expect.objectContaining({ status: "UNCERTAIN", reasons: ["ENGINE_PARTIAL"] }));
     expect(w.audit.recordFailure).toHaveBeenCalled();
   });
@@ -150,31 +150,31 @@ describe("foto en modo sesión", () => {
     (w.deps.turns as unknown as { crmHandoff: unknown }).crmHandoff = { submit };
     w.analyze.mockRejectedValueOnce(new Error("429"));
     await processTurns([image("m-fail")], w.deps);
-    expect(w.sends).toEqual([TECHNICAL_ISSUE_MESSAGE]);
+    expect(w.sends).toEqual([]); // fallo técnico: silencio (dueño, 08-dic)
     expect(submit).toHaveBeenCalledTimes(1);
     expect(submit.mock.calls[0]![1]).toEqual([{ kapsoMessageId: "m-fail", mediaId: "media", contactPhone: "59170000000", kind: "REVIEW_CASE", reasons: ["UNREADABLE_IMAGE"] }]);
   });
 
-  it("si el aviso al CRM falla, la respuesta técnica sale igual", async () => {
+  it("si el aviso al CRM falla, igual no sale ningún mensaje técnico", async () => {
     const w = setup();
     (w.deps.turns as unknown as { crmHandoff: unknown }).crmHandoff = { submit: vi.fn(async () => { throw new Error("CRM caído"); }) };
     w.analyze.mockRejectedValueOnce(new Error("429"));
     await processTurns([image("m-fail2")], w.deps);
-    expect(w.sends).toEqual([TECHNICAL_ISSUE_MESSAGE]);
+    expect(w.sends).toEqual([]); // fallo técnico: silencio (dueño, 08-dic)
     expect(w.audit.recordFailure).toHaveBeenCalled();
   });
 
-  it("FALLA CERRADO: un repositorio sin las operaciones de sesión (migración 11 ausente) no anota ni cotiza nada: aviso técnico", async () => {
+  it("FALLA CERRADO: un repositorio sin las operaciones de sesión (migración 11 ausente) no anota ni cotiza nada: silencio", async () => {
     const w = setup({ audit: fakeAudit({ noQuoteMethods: true }) });
     await processTurns([image()], w.deps);
-    expect(w.sends).toEqual([TECHNICAL_ISSUE_MESSAGE]);
+    expect(w.sends).toEqual([]); // fallo técnico: silencio (dueño, 08-dic)
     expect(w.analyze).not.toHaveBeenCalled();
   });
 
   it("FALLA CERRADO: si la base rechaza anotar la foto, no se analiza ni se confirma como anotada", async () => {
     const w = setup({ audit: fakeAudit({ begin: async () => { throw new Error("caída"); } }) });
     await processTurns([image()], w.deps);
-    expect(w.sends).toEqual([TECHNICAL_ISSUE_MESSAGE]);
+    expect(w.sends).toEqual([]); // fallo técnico: silencio (dueño, 08-dic)
     expect(w.analyze).not.toHaveBeenCalled();
   });
 });
@@ -493,11 +493,11 @@ describe("G5.9 · texto en modo sesión: cotizar sin «listo», acumular y pregu
   it("FALLA CERRADO: si la base rechaza anotar o cerrar, no se confirma ni se cotiza nada", async () => {
     const begin = start(fakeAudit({ begin: async () => { throw new Error("caída"); } }));
     await processTurns([text("cotiza hemograma")], begin.deps);
-    expect(begin.sends).toEqual([TECHNICAL_ISSUE_MESSAGE]);
+    expect(begin.sends).toEqual([]); // fallo técnico: silencio (dueño, 08-dic)
     const close = start(fakeAudit({ begin: here(1), read: ready(itemOf(1, { studyIds: [uuid(1)] })) }));
     close.audit.quoteClose.mockRejectedValueOnce(new Error("caída"));
     await processTurns([text("cotiza hemograma")], close.deps);
-    expect(close.sends).toEqual([TECHNICAL_ISSUE_MESSAGE]);
+    expect(close.sends).toEqual([]); // fallo técnico: silencio (dueño, 08-dic)
   });
 
   it("un reintento del mismo mensaje (el cierre ya ocurrió) repite la MISMA cotización guardada sin recalcular", async () => {

@@ -372,13 +372,12 @@ describe.skipIf(!bin)("buffering nativo de Kapso (lotes batch:true + data[]) con
       expect(body).not.toContain(DRAFT_TEXTS.greeting);
     });
 
-    it("un ERROR (foto que falla) se conserva y la respuesta genérica se va", async () => {
+    it("un ERROR (foto que falla) junto a una respuesta genérica: SILENCIO, no sale ni el aviso técnico ni lo genérico (dueño, 08-dic)", async () => {
       const p = patient();
       const w = setup({ sessions: true, failTags: ["X"] });
       await deliver(w, textEvent(id("txt"), p.phone, "Quiero cotizar"), imageEvent(id("img"), p.phone, "X"));
-      expect(w.sends).toHaveLength(1);
-      expect(w.sends[0]!.body).toContain(TECHNICAL_ISSUE_MESSAGE);
-      noGeneric(w.sends[0]!.body);
+      expect(w.sends).toHaveLength(0);
+      expect(TECHNICAL_ISSUE_MESSAGE).toContain("inconveniente");
     });
 
     it("una COTIZACIÓN se conserva completa y sin respuesta genérica ni acuses intermedios", async () => {

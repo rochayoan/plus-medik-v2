@@ -138,13 +138,14 @@ describe("modo turnos: texto", () => {
     expect(t.sends).toEqual([]);
   });
 
-  it("si el manejador falla: se registra el fallo (sin el texto del error) y se envía el aviso técnico, descartable por obsolescencia", async () => {
+  it("si el manejador falla: se registra el fallo (sin el texto del error) y NO sale ningún mensaje (silencio, dueño 08-dic)", async () => {
     const t = setup({ handlers: { text: async () => { throw new Error(`falla ${SENTINEL}`); } } });
     const [outcome] = await processTurns([turn({ messageId: "wamid.t1" })], t.deps);
-    expect(outcome!.result).toBe("technical_issue");
+    expect(outcome!.result).toBe("ignored");
     expect(t.audit.recordFailure).toHaveBeenCalledWith("run-1", "UNEXPECTED_PROCESSING_FAILED", LEASE);
-    expect(t.audit.reserveSend).toHaveBeenCalledWith("run-1", "technical_issue", LEASE, { stale: "NEWER_TURN" });
-    expect(t.sends[0]![1]).toBe(TECHNICAL_ISSUE_MESSAGE);
+    expect(t.audit.reserveSend).not.toHaveBeenCalled();
+    expect(t.sends).toEqual([]);
+    expect(TECHNICAL_ISSUE_MESSAGE).toContain("inconveniente");
     expect(JSON.stringify(t.logs)).not.toContain(SENTINEL);
   });
 
@@ -306,7 +307,7 @@ describe("lotes de turnos: el orden de numeración es el del mensaje", () => {
   it("un fallo en un turno del lote no impide los demás", async () => {
     const t = setup({ handlers: { text: async (turn) => { if (turn.messageId === "bad") throw new Error("boom"); return { body: turn.messageId }; } } });
     const outcomes = await processTurns([turn({ messageId: "bad", from: "59171000001" }), turn({ messageId: "good", from: "59171000002" })], t.deps);
-    expect(outcomes.map((o) => o.result)).toEqual(["technical_issue", "conversation"]);
+    expect(outcomes.map((o) => o.result)).toEqual(["ignored", "conversation"]);
   });
 });
 

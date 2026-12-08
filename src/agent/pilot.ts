@@ -106,6 +106,8 @@ export interface PilotReply {
   quotedStudyIds: string[];
   // true: no hay nada que enviar (mensaje claramente ajeno al laboratorio); los turnos cierran el lote sin respuesta.
   silent?: true;
+  // true (junto con silent): el modelo NO respondió (sin crédito, caída, plazo vencido). Silencio sin dar el pedido por atendido (dueño, 08-dic: ante un fallo de OpenAI no sale ningún mensaje).
+  modelDown?: true;
   // true: es el MENÚ del saludo (texto fijo del sistema). Los turnos esperan un poco antes de enviarlo: si el paciente escribe algo más, el menú no sale y ese mensaje se atiende con su contexto.
   menu?: true;
   // Medición del menú (códigos): eligió una opción con palabras justo después del menú, o escribió un número que no está en el menú.
@@ -144,6 +146,11 @@ export function createAgentPilot(options: AgentPilotOptions): AgentPilot {
   const now = options.now ?? Date.now;
   const deadlineMs = options.deadlineMs ?? PILOT_LIMITS.deadlineMs;
   const fallback = (reason: string, extra: Record<string, unknown> = {}): undefined => { options.log("agent_pilot", { status: "FALLBACK", reason, ...extra }); return undefined; };
+  // Fallo del MODELO (sin crédito, 429, caída, plazo): silencio. Antes caía a la ruta de siempre, que sin modelo respondía textos genéricos o cotizaba palabras sueltas (07-dic, OpenAI sin crédito).
+  const modelDown = (reason: string, extra: Record<string, unknown> = {}): PilotReply => {
+    options.log("agent_pilot", { status: "SILENT_MODEL_DOWN", reason, ...extra });
+    return { body: "", result: "conversation", processingStatus: "COMPLETED", stale: "NEWER_TURN", quality: "ANSWER", quotedStudyIds: [], silent: true, modelDown: true };
+  };
   const isPilot = (phone: string): boolean => {
     const own = digits(phone);
     if (options.everyone) return !options.everyone.exclude.has(own) && identifiable(options.everyone.contactKeyFor(phone));
@@ -173,7 +180,7 @@ export function createAgentPilot(options: AgentPilotOptions): AgentPilot {
       try {
         // 1. Interruptor: apagado o ilegible → ruta de siempre, sin tocar el modelo.
         if (!(await options.switch.enabled())) return fallback("SWITCH_OFF");
-        if (now() < openUntil) return fallback("BREAKER_OPEN");
+        if (now() < openUntil) return modelDown("BREAKER_OPEN");
         const run = (async (): Promise<PilotReply | undefined> => {
           // 2. Mensajes del lote, mensajes recientes y herramientas.
           const prepared = await prepareAgentTurn(options.context, from, turns);
@@ -213,6 +220,7 @@ export function createAgentPilot(options: AgentPilotOptions): AgentPilot {
           options.log("agent_pilot", { ...summarizeDecision(decision, { utterances: prepared.utterances.length, mediaSkipped: prepared.mediaSkipped, latencyMs: now() - started, model: options.modelName }), ...(decision.handoffRegistered ? { handoff: "REGISTERED" } : {}) });
           // El modelo «funcionó» si respondió (aunque el verificador lo rechazara); falló si hubo error del proveedor.
           noteOutcome(decision.status !== "MODEL_ERROR");
+          if (decision.status === "MODEL_ERROR") return modelDown("MODEL_ERROR");
           // Claramente ajeno al laboratorio y nada pendiente: no se responde (el turno se cierra sin respuesta, sin caer al modo esencial).
           if (decision.status === "SILENT" && !cancelled) return { body: "", result: "conversation", processingStatus: "COMPLETED", stale: "NEWER_TURN", quality: "ANSWER", quotedStudyIds: [], silent: true };
           // Un texto rechazado con la cotización del sistema ya armada trae una respuesta de respaldo (frase fija + cotización): se envía esa, no el modo esencial (01-dic).
@@ -231,11 +239,11 @@ export function createAgentPilot(options: AgentPilotOptions): AgentPilot {
         })();
         const limit = new Promise<"TIMEOUT">((resolve) => { timer = setTimeout(() => resolve("TIMEOUT"), deadlineMs); timer.unref?.(); });
         const winner = await Promise.race([run, limit]);
-        if (winner === "TIMEOUT") { cancelled = true; noteOutcome(false); return fallback("DEADLINE", { latencyMs: now() - started }); }
+        if (winner === "TIMEOUT") { cancelled = true; noteOutcome(false); return modelDown("DEADLINE", { latencyMs: now() - started }); }
         return winner;
       } catch {
         cancelled = true;
-        return fallback("ERROR");
+        return modelDown("ERROR");
       } finally {
         if (timer) clearTimeout(timer);
       }
