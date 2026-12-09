@@ -21,6 +21,10 @@ import { classifyText, DRAFT_TEXTS } from "./text-handler.js";
 import { joinStudyFragments } from "./text-fragments.js";
 import { deferClosing, mergeContactTurns, mergeProduced, type BatchUnit } from "./turn-batch.js";
 import { imageCaptionOf, imageProducer, maskPhone, TECHNICAL_ISSUE_MESSAGE, type IncomingImage, type QuoteDeps } from "./whatsapp-quote.js";
+import { createTraceCollector, type TraceCollector } from "./trace.js";
+import { classifyIntents, mergeUnansweredTexts } from "./agent/intent-router.js";
+import { executeRoutedIntents } from "./agent/intent-handlers.js";
+import { buildAgentTools } from "./agent/shadow.js";
 
 // Turnos conversacionales (G2.0): cualquier mensaje ENTRANTE de un contacto (imagen, texto u otro) se procesa con la misma máquina de seguridad que ya protegía a las
 // imágenes (guarded-turn.ts: claim con lease, reserva de envío, comprobación de pausa humana, un envío incierto jamás se reenvía) más lo que necesitan varios
@@ -331,15 +335,48 @@ export const hasProcessableTurns = (turns: IncomingTurn[], deps: QuoteDeps): boo
 export async function processTurns(input: IncomingTurn[], deps: QuoteDeps): Promise<TurnReport[]> {
   // Copia local: los audios se sustituyen en su lugar por su transcripción (o su aviso) sin tocar lo que recibió quien llama.
   const turns = input.map((turn) => ({ ...turn }));
+  const traceSink = deps.turns?.traceSink;
+  const tracesByPhone = new Map<string, TraceCollector>();
+  const traceFor = (from: string): TraceCollector | undefined => {
+    if (!traceSink) return undefined;
+    let collector = tracesByPhone.get(from);
+    if (!collector) {
+      collector = createTraceCollector({
+        contactPhone: from,
+        contactKey: deps.turns?.contactKeyFor?.(from),
+        sink: traceSink
+      });
+      tracesByPhone.set(from, collector);
+    }
+    return collector;
+  };
+  for (const turn of turns) {
+    traceFor(turn.from)?.add("INGEST", "TURN_RECEIVED", "INFO", `Mensaje entrante (${turn.kind}): ${turn.kind === "TEXT" ? (turn.text ?? "").slice(0, 120) : turn.kind}`, {
+      messageId: turn.messageId,
+      kind: turn.kind,
+      text: turn.text ?? null,
+      timestamp: turn.timestamp ?? null
+    });
+  }
+  const routerConfig = deps.turns?.intentRouter;
+  const routerOn = routerConfig?.mode === "on";
   // Métodos de pago IGNORADOS (no bloqueados): del texto se quitan las frases que tratan de cómo pagar y se atiende lo demás; un mensaje que es solo de pagos no se atiende (como una repetición, ni se reclama).
   // «hola» + «quiero cotizar hemograma» + «voy a pagar por QR» → se cotiza el hemograma y del QR no se dice nada. Una frase de salud o de pedir a una persona se conserva aunque nombre un pago.
   const paymentOnly = new Set<number>();
-  if (deps.turns?.ignorePayment) {
+  if (deps.turns?.ignorePayment && !routerOn) {
     const options = { keep: (clause: string) => { const category = classifyText(clause); return category === "MEDICAL" || category === "HUMAN_REQUEST"; } };
     for (const [index, turn] of turns.entries()) {
       if (turn.kind !== "TEXT" || typeof turn.text !== "string") continue;
-      if (isPaymentOnly(turn.text, options)) paymentOnly.add(index);
-      else turn.text = stripPaymentTalk(turn.text, options);
+      if (isPaymentOnly(turn.text, options)) {
+        paymentOnly.add(index);
+        traceFor(turn.from)?.add("INGEST", "PAYMENT_IGNORED", "DROP", "Mensaje descartado por tratar solo de métodos de pago.", { text: turn.text });
+      } else {
+        const stripped = stripPaymentTalk(turn.text, options);
+        if (stripped !== turn.text) {
+          traceFor(turn.from)?.add("INGEST", "PAYMENT_STRIPPED", "WARN", "Se recortaron frases de pago del mensaje antes de clasificar.", { before: turn.text, after: stripped });
+          turn.text = stripped;
+        }
+      }
     }
   }
   const audio = deps.turns?.audio;
@@ -370,7 +407,7 @@ export async function processTurns(input: IncomingTurn[], deps: QuoteDeps): Prom
   // Solo un texto que es apenas un número; el historial se lee solo en ese caso.
   const menuChoice = deps.turns?.menuChoice;
   const chosenByNumber = new Set<string>();
-  if (menuChoice) {
+  if (menuChoice && !routerOn) {
     for (const [from, indices] of perContact) {
       for (const index of indices) {
         const turn = turns[index]!;
@@ -382,8 +419,10 @@ export async function processTurns(input: IncomingTurn[], deps: QuoteDeps): Prom
         if (canonical) {
           // «sí» a la pregunta de cambio de opción (greeting-menu.ts, menuSwitchOffer) cuenta como elegir con palabras.
           const via = menuNumberOf(turn.text) !== undefined ? "NUMBER" : "WORDS";
+          const originalText = turn.text;
           turn.text = canonical;
           const option = MENU_OPTIONS.find((candidate) => candidate.canonical === canonical)?.code ?? "OTHER";
+          traceFor(from)?.add("INGEST", "MENU_NUMBER_TRANSLATED", "INFO", `Opción de menú (${via} -> ${option}): «${originalText}» sobrescrito por «${canonical}».`, { originalText, canonical, option, via, alreadyAnswered: Boolean(turn.menuAlreadyAnswered) });
           deps.log("agent_menu", { event: "CHOSEN", via, option, ...(turn.menuAlreadyAnswered ? { crossed: "ALREADY_ANSWERED" } : {}) });
           chosenByNumber.add(from);
           const key = deps.turns!.contactKeyFor(from);
@@ -395,7 +434,9 @@ export async function processTurns(input: IncomingTurn[], deps: QuoteDeps): Prom
   // Silencio SOLO si TODOS los turnos del contacto en este lote son texto y
   // la solicitud completa se refiere únicamente al estado/acceso a resultados.
   // Se evalúa ANTES de consultar modelos o catálogos y sin reservar envíos.
-  const resultsRouting = new Map([...perContact.entries()].flatMap(([from, indices]) => {
+  const resultsRouting = routerOn
+    ? new Map<string, ReturnType<typeof routeResultsMessage>>()
+    : new Map([...perContact.entries()].flatMap(([from, indices]) => {
     // Excepción: «¿ya está mi resultado?» (READY_CHECK) también se reconoce con fotos adjuntas (comprobante, orden, papel del resultado): las fotos no se analizan y una persona verifica.
     const textIndices = indices.filter((index) => turns[index]!.kind === "TEXT" && typeof turns[index]!.text === "string");
     if (textIndices.length === 0) return [];
@@ -420,48 +461,54 @@ export async function processTurns(input: IncomingTurn[], deps: QuoteDeps): Prom
   // Camino 3: alguien ya está en el laboratorio y encuentra la puerta cerrada (src/at-door.ts). Es lo más urgente del lote: sale el texto fijo del dueño en el último mensaje que lo dice; el resto del lote
   // se cierra sin respuesta (también lo de resultados que venga junto).
   const atDoor = new Map<string, number>();
-  for (const [from, indices] of perContact) {
-    const doorIndices = indices.filter((index) => turns[index]!.kind === "TEXT" && typeof turns[index]!.text === "string" && isAtClosedDoor(turns[index]!.text!));
-    if (doorIndices.length === 0) continue;
-    atDoor.set(from, doorIndices[doorIndices.length - 1]!);
-    deps.log("at_door", {});
+  if (!routerOn) {
+    for (const [from, indices] of perContact) {
+      const doorIndices = indices.filter((index) => turns[index]!.kind === "TEXT" && typeof turns[index]!.text === "string" && isAtClosedDoor(turns[index]!.text!));
+      if (doorIndices.length === 0) continue;
+      atDoor.set(from, doorIndices[doorIndices.length - 1]!);
+      deps.log("at_door", {});
+    }
   }
   const isGreetingOnly = (text: string) => /^(hola|holi|buen(os|as)? (dias|tardes|noches)|buenas|buen dia|que tal|saludos)( \w+)?$/.test(plainText(text));
   // CAMINO 5 «Hablar con una persona» (src/human-request.ts, dueño 21-nov): el pedido recibe el texto fijo en el último mensaje que lo dice; si ya se le envió en las últimas 24 h, el agente calla con
   // ese contacto (la persona lo atiende). Solo la persona en la puerta va antes.
   const personReply = new Map<string, number>();
   const personSilent = new Set<string>();
-  for (const [from, indices] of perContact) {
-    // Solo para los contactos del agente conversacional (en producción, todos cuando el interruptor está encendido). La ruta de respaldo ya responde «Un asesor la revisará y te atenderá…».
-    if (atDoor.has(from) || !deps.turns?.agentPilot?.isPilot(from)) continue;
-    const asks = indices.filter((index) => turns[index]!.kind === "TEXT" && typeof turns[index]!.text === "string" && isHumanRequest(turns[index]!.text!));
-    const waiting = deps.turns?.waitingForPerson ? await deps.turns.waitingForPerson({ from, messageId: turns[indices[0]!]!.messageId, excludeIds: indices.map((index) => turns[index]!.messageId) }).catch(() => false) : false;
-    if (waiting) {
-      personSilent.add(from);
-      deps.log("human_request_path", { action: "SILENT" });
-    } else if (asks.length > 0 && indices.every((index) => turns[index]!.kind === "TEXT" && typeof turns[index]!.text === "string" && (isHumanRequest(turns[index]!.text!) || isCourtesy(turns[index]!.text!) || isGreetingOnly(turns[index]!.text!)))) {
-      // Solo si el lote es el pedido (y cortesía o saludo): mezclado con otra cosa (p. ej. una urgencia médica) sigue el camino de siempre, que conserva sus avisos de seguridad.
-      personReply.set(from, asks[asks.length - 1]!);
-      deps.log("human_request_path", { action: "ACK" });
+  if (!routerOn) {
+    for (const [from, indices] of perContact) {
+      // Solo para los contactos del agente conversacional (en producción, todos cuando el interruptor está encendido). La ruta de respaldo ya responde «Un asesor la revisará y te atenderá…».
+      if (atDoor.has(from) || !deps.turns?.agentPilot?.isPilot(from)) continue;
+      const asks = indices.filter((index) => turns[index]!.kind === "TEXT" && typeof turns[index]!.text === "string" && isHumanRequest(turns[index]!.text!));
+      const waiting = deps.turns?.waitingForPerson ? await deps.turns.waitingForPerson({ from, messageId: turns[indices[0]!]!.messageId, excludeIds: indices.map((index) => turns[index]!.messageId) }).catch(() => false) : false;
+      if (waiting) {
+        personSilent.add(from);
+        deps.log("human_request_path", { action: "SILENT" });
+      } else if (asks.length > 0 && indices.every((index) => turns[index]!.kind === "TEXT" && typeof turns[index]!.text === "string" && (isHumanRequest(turns[index]!.text!) || isCourtesy(turns[index]!.text!) || isGreetingOnly(turns[index]!.text!)))) {
+        // Solo si el lote es el pedido (y cortesía o saludo): mezclado con otra cosa (p. ej. una urgencia médica) sigue el camino de siempre, que conserva sus avisos de seguridad.
+        personReply.set(from, asks[asks.length - 1]!);
+        deps.log("human_request_path", { action: "ACK" });
+      }
     }
   }
   // CORREGIR UN DATO DEL RESULTADO (src/result-correction.ts, revisión del 21-nov): «me lo pueden corregir el nombre» (con o sin la foto del resultado) recibe un texto fijo cálido UNA vez y el caso va al
   // CRM; lo que mande después sobre la corrección («Es Yuselin», «con U») se deja a la Dra. Solo la persona en la puerta y el pedido de una persona van antes.
   const correctionReply = new Map<string, number>();
   const correctionSilent = new Set<string>();
-  for (const [from, indices] of perContact) {
-    if (atDoor.has(from) || personReply.has(from) || personSilent.has(from) || !deps.turns?.agentPilot?.isPilot(from)) continue;
-    const textIndices = indices.filter((index) => turns[index]!.kind === "TEXT" && typeof turns[index]!.text === "string");
-    const asks = textIndices.filter((index) => isResultCorrection(turns[index]!.text!));
-    if (asks.length > 0) {
-      correctionReply.set(from, asks[asks.length - 1]!);
-      deps.log("result_correction_path", { action: "ACK" });
-      continue;
-    }
-    if (!deps.turns?.correctionAcked || !indices.every((index) => turns[index]!.kind === "IMAGE" || (textIndices.includes(index) && (isCorrectionFollowUp(turns[index]!.text!) || isCourtesy(turns[index]!.text!))))) continue;
-    if (await deps.turns.correctionAcked({ from, messageId: turns[indices[0]!]!.messageId, excludeIds: indices.map((index) => turns[index]!.messageId) }).catch(() => false)) {
-      correctionSilent.add(from);
-      deps.log("result_correction_path", { action: "SILENT" });
+  if (!routerOn) {
+    for (const [from, indices] of perContact) {
+      if (atDoor.has(from) || personReply.has(from) || personSilent.has(from) || !deps.turns?.agentPilot?.isPilot(from)) continue;
+      const textIndices = indices.filter((index) => turns[index]!.kind === "TEXT" && typeof turns[index]!.text === "string");
+      const asks = textIndices.filter((index) => isResultCorrection(turns[index]!.text!));
+      if (asks.length > 0) {
+        correctionReply.set(from, asks[asks.length - 1]!);
+        deps.log("result_correction_path", { action: "ACK" });
+        continue;
+      }
+      if (!deps.turns?.correctionAcked || !indices.every((index) => turns[index]!.kind === "IMAGE" || (textIndices.includes(index) && (isCorrectionFollowUp(turns[index]!.text!) || isCourtesy(turns[index]!.text!))))) continue;
+      if (await deps.turns.correctionAcked({ from, messageId: turns[indices[0]!]!.messageId, excludeIds: indices.map((index) => turns[index]!.messageId) }).catch(() => false)) {
+        correctionSilent.add(from);
+        deps.log("result_correction_path", { action: "SILENT" });
+      }
     }
   }
   const resultsOnly = new Set([...resultsRouting.entries()].filter(([from, action]) => action === "SILENT" && !atDoor.has(from) && !personReply.has(from) && !personSilent.has(from) && !correctionReply.has(from)).map(([from]) => from));
@@ -472,36 +519,38 @@ export async function processTurns(input: IncomingTurn[], deps: QuoteDeps): Prom
   // resto del lote se cierra sin respuesta. Las fotos no se analizan.
   const resultsStage = deps.turns?.resultsStage;
   const resultsReply = new Map<string, { action: Exclude<ResultsAction, "SILENT">; responder: number; option?: number }>();
-  for (const [from, indices] of perContact) {
-    const routing = resultsRouting.get(from);
-    if (atDoor.has(from) || personReply.has(from) || personSilent.has(from) || correctionReply.has(from) || routing === "SILENT" || routing === "OFFICE_HOURS") continue;
-    const textOf = (index: number): string | undefined => (turns[index]!.kind === "TEXT" && typeof turns[index]!.text === "string" ? turns[index]!.text! : undefined);
-    const texts = indices.flatMap((index) => textOf(index) ?? []);
-    const hasImage = indices.some((index) => turns[index]!.kind === "IMAGE");
-    const query = routing === "READY_CHECK";
-    const dataLike = indices.every((index) => turns[index]!.kind === "IMAGE" || (textOf(index) !== undefined && (looksLikeIdentification(textOf(index)!) || isCourtesy(textOf(index)!))));
-    if (!query && !dataLike) continue;
-    const stage = resultsStage ? await resultsStage({ from, messageId: turns[indices[0]!]!.messageId, excludeIds: indices.map((index) => turns[index]!.messageId) }).catch(() => undefined) : undefined;
-    // Un lote que es SOLO un número del menú («3»): mientras se esperan los datos se ofrece cambiar a esa opción (revisión del 23-nov).
-    const menuNumber = indices.length === 1 && texts.length === 1 ? menuNumberOf(texts[0]!) : undefined;
-    // El nombre en la misma pregunta («resultados de Jeremías Gonzales», 04-dic) se distingue de un estudio con las palabras del catálogo; si el catálogo no carga, se piden los datos como antes.
-    const studyWords = query && !hasImage && texts.some(mayNameAfterResult) ? await Promise.resolve().then(() => deps.loadCatalog()).then(studyWordsOf, () => undefined) : undefined;
-    const action = decideResultsAction({ stage, query, data: patientDataIn(texts, hasImage, studyWords), courtesy: !hasImage && texts.length > 0 && texts.every(isCourtesy), pickup: texts.some(asksOtherPersonPickup), ...(menuNumber !== undefined ? { menuNumber } : {}) });
-    if (!action) continue;
-    deps.log("results_path", { action, stage: stage ?? "NONE" });
-    if (action === "SILENT") {
-      resultsOnly.add(from);
-      continue;
+  if (!routerOn) {
+    for (const [from, indices] of perContact) {
+      const routing = resultsRouting.get(from);
+      if (atDoor.has(from) || personReply.has(from) || personSilent.has(from) || correctionReply.has(from) || routing === "SILENT" || routing === "OFFICE_HOURS") continue;
+      const textOf = (index: number): string | undefined => (turns[index]!.kind === "TEXT" && typeof turns[index]!.text === "string" ? turns[index]!.text! : undefined);
+      const texts = indices.flatMap((index) => textOf(index) ?? []);
+      const hasImage = indices.some((index) => turns[index]!.kind === "IMAGE");
+      const query = routing === "READY_CHECK";
+      const dataLike = indices.every((index) => turns[index]!.kind === "IMAGE" || (textOf(index) !== undefined && (looksLikeIdentification(textOf(index)!) || isCourtesy(textOf(index)!))));
+      if (!query && !dataLike) continue;
+      const stage = resultsStage ? await resultsStage({ from, messageId: turns[indices[0]!]!.messageId, excludeIds: indices.map((index) => turns[index]!.messageId) }).catch(() => undefined) : undefined;
+      // Un lote que es SOLO un número del menú («3»): mientras se esperan los datos se ofrece cambiar a esa opción (revisión del 23-nov).
+      const menuNumber = indices.length === 1 && texts.length === 1 ? menuNumberOf(texts[0]!) : undefined;
+      // El nombre en la misma pregunta («resultados de Jeremías Gonzales», 04-dic) se distingue de un estudio con las palabras del catálogo; si el catálogo no carga, se piden los datos como antes.
+      const studyWords = query && !hasImage && texts.some(mayNameAfterResult) ? await Promise.resolve().then(() => deps.loadCatalog()).then(studyWordsOf, () => undefined) : undefined;
+      const action = decideResultsAction({ stage, query, data: patientDataIn(texts, hasImage, studyWords), courtesy: !hasImage && texts.length > 0 && texts.every(isCourtesy), pickup: texts.some(asksOtherPersonPickup), ...(menuNumber !== undefined ? { menuNumber } : {}) });
+      if (!action) continue;
+      deps.log("results_path", { action, stage: stage ?? "NONE" });
+      if (action === "SILENT") {
+        resultsOnly.add(from);
+        continue;
+      }
+      const textIndices = indices.filter((index) => textOf(index) !== undefined);
+      resultsReply.set(from, { action, responder: textIndices.length > 0 ? textIndices[textIndices.length - 1]! : indices[indices.length - 1]!, ...(action === "SWITCH_OFFER" && menuNumber !== undefined ? { option: menuNumber } : {}) });
     }
-    const textIndices = indices.filter((index) => textOf(index) !== undefined);
-    resultsReply.set(from, { action, responder: textIndices.length > 0 ? textIndices[textIndices.length - 1]! : indices[indices.length - 1]!, ...(action === "SWITCH_OFFER" && menuNumber !== undefined ? { option: menuNumber } : {}) });
   }
   // CAMINO 4 «Estudios a domicilio» (src/home-visit.ts, dueño 21-nov): después del texto fijo, los datos del paciente (nombre, edad, servicio, piso, cama, dirección) se agradecen UNA vez y desde ahí
   // silencio en todo lo del domicilio (lo confirma la Dra). Estudios, la foto de la receta o una pregunta siguen el flujo normal (se cotizan o se responden).
   const homeVisitStage = deps.turns?.homeVisitStage;
   const homeThanks = new Map<string, number>();
   const homeSilent = new Set<string>();
-  if (homeVisitStage) {
+  if (homeVisitStage && !routerOn) {
     for (const [from, indices] of perContact) {
       if (atDoor.has(from) || personReply.has(from) || correctionReply.has(from) || resultsReply.has(from) || resultsOnly.has(from) || resultsRouting.has(from)) continue;
       const isText = (index: number) => turns[index]!.kind === "TEXT" && typeof turns[index]!.text === "string";
@@ -531,7 +580,9 @@ export async function processTurns(input: IncomingTurn[], deps: QuoteDeps): Prom
   for (const [from, action] of resultsRouting) {
     if (action !== "OFFICE_HOURS") continue;
     const indices = perContact.get(from)!;
+    const originalTexts = indices.map((index) => turns[index]!.text ?? "");
     for (const index of indices) turns[index]!.text = index === indices[indices.length - 1] ? "¿Cuál es el horario de atención?" : "";
+    traceFor(from)?.add("PRE_LLM", "RESULTS_OFFICE_HOURS_REWRITE", "WARN", "routeResultsMessage detectó OFFICE_HOURS: sobrescribió el texto original por «¿Cuál es el horario de atención?».", { originalTexts });
     deps.log("results_query_filtered", { action: "OFFICE_HOURS" });
   }
   const silenceProducer: TurnProducer = async (ctx) => {
@@ -600,7 +651,7 @@ export async function processTurns(input: IncomingTurn[], deps: QuoteDeps): Prom
   };
   // Un contacto del PILOTO (solo mensajes de texto o audio) también se atiende como lote, aunque traiga un solo mensaje: así su respuesta sale por la misma ruta de un solo envío por lote.
   const pilot = deps.turns?.agentPilot;
-  const isPilotBatch = (from: string, indices: readonly number[]) => Boolean(pilot?.isPilot(from)) && indices.every((index) => turns[index]!.kind === "TEXT" || turns[index]!.kind === "AUDIO");
+  const isPilotBatch = (from: string, indices: readonly number[]) => Boolean(pilot?.isPilot(from) || routerOn) && indices.every((index) => turns[index]!.kind === "TEXT" || turns[index]!.kind === "AUDIO");
   const batched = new Set([...perContact.entries()].filter(([from, indices]) => !resultsOnly.has(from) && !resultsReply.has(from) && !atDoor.has(from) && !personReply.has(from) && !correctionReply.has(from) && !homeThanks.has(from) && !homeSilent.has(from) && (indices.length > 1 || isPilotBatch(from, indices))).map(([from]) => from));
 
   const claims = new Map<number, ClaimedTurn>();
@@ -682,12 +733,27 @@ export async function processTurns(input: IncomingTurn[], deps: QuoteDeps): Prom
   for (const from of batched) {
     work.push((async () => {
       await resolveFor(perContact.get(from)!);
-      await processContactBatch(perContact.get(from)!, turns, claims, reports, deps, forget);
+      await processContactBatch(perContact.get(from)!, turns, claims, reports, deps, forget, traceFor(from));
     })());
   }
   await Promise.all(work);
   // Las escrituras de la memoria en sombra terminan (acotadas, nunca lanzan) antes de que la función termine.
   await convState?.flush();
+  if (tracesByPhone.size > 0) {
+    for (const [from, indices] of perContact) {
+      if (atDoor.has(from)) traceFor(from)?.add("PRE_LLM", "AT_DOOR_INTERCEPTED", "INFO", "Interceptado por regla at_door (puerta cerrada) antes del LLM.");
+      if (personReply.has(from)) traceFor(from)?.add("PRE_LLM", "HUMAN_REQUEST_ACK", "INFO", "Interceptado por regla human-request (texto fijo) antes del LLM.");
+      if (personSilent.has(from)) traceFor(from)?.add("PRE_LLM", "HUMAN_REQUEST_SILENT", "DROP", "Silenciado por waitingForPerson antes del LLM.");
+      if (correctionReply.has(from)) traceFor(from)?.add("PRE_LLM", "RESULT_CORRECTION_ACK", "INFO", "Interceptado por regla result-correction antes del LLM.");
+      if (correctionSilent.has(from)) traceFor(from)?.add("PRE_LLM", "RESULT_CORRECTION_SILENT", "DROP", "Silenciado por correctionAcked antes del LLM.");
+      if (resultsReply.has(from)) traceFor(from)?.add("PRE_LLM", "RESULTS_PATH_INTERCEPTED", "INFO", `Interceptado por results-silence (${resultsReply.get(from)!.action}) antes del LLM.`);
+      if (resultsOnly.has(from) && !personSilent.has(from) && !correctionSilent.has(from)) traceFor(from)?.add("PRE_LLM", "RESULTS_SILENCED", "DROP", "Silenciado por results-silence antes del LLM.");
+      if (homeThanks.has(from)) traceFor(from)?.add("PRE_LLM", "HOME_VISIT_THANKS", "INFO", "Interceptado por home-visit (gracias) antes del LLM.");
+      if (homeSilent.has(from)) traceFor(from)?.add("PRE_LLM", "HOME_VISIT_SILENT", "DROP", "Silenciado por home-visit (ya agradecido) antes del LLM.");
+      if (indices.some((index) => pausedIndices.has(index))) traceFor(from)?.add("PRE_LLM", "HUMAN_PAUSED", "DROP", "Contacto en pausa humana (recepción atiende); el agente no responde.");
+    }
+    await Promise.all([...tracesByPhone.values()].map((t) => t.flush())).catch(() => undefined);
+  }
   return reports;
 }
 
@@ -702,7 +768,8 @@ async function processContactBatch(
   claims: Map<number, ClaimedTurn>,
   reports: TurnReport[],
   deps: QuoteDeps,
-  forget: (source: IncomingTurn) => void
+  forget: (source: IncomingTurn) => void,
+  contactTrace?: TraceCollector
 ): Promise<void> {
   // Solo participan los mensajes que ESTA ejecución reclamó: un duplicado (ya atendido) o un claim fallido no se vuelve a leer ni se une a nada. Así un texto no se pierde ni se repite
   // aunque el último mensaje del lote no se haya podido reclamar.
@@ -776,17 +843,30 @@ async function processContactBatch(
       ? responder.produce
       : async (ctx) => {
           const own = deferClosing(ctx);
+          contactTrace?.add("PRE_LLM", "MIXED_BATCH_START", "INFO", `Lote mixto (${contactTurns.map((t) => t.kind).join(" + ")}); absorbiendo ${drafts.length} turno(s) previo(s) antes de responder.`, {
+            kinds: contactTurns.map((t) => t.kind),
+            draftsCount: drafts.length,
+            responderKind: responder.unit.turn.kind
+          });
           // Primero los demás mensajes del lote (en paralelo entre sí) y DESPUÉS el que responde: con sesiones de cotización, «listo» debe encontrar la solicitud ya abierta y sin turnos anteriores en proceso.
           // Si empezara a la vez, podría leer la sesión antes de que la primera foto la abra y contestar «todavía no tengo estudios anotados».
           const absorbed = await Promise.all(drafts.map((draft) => draft.claimed.absorb(draft.produce, ctx, BATCH_TRACE_STAGES)));
+          contactTrace?.add("TOOLS", "MIXED_BATCH_DRAFTS_DONE", "INFO", `Turno(s) previo(s) completados (${absorbed.map((a) => a.kind).join(", ")}).`, {
+            absorbed: absorbed.map((a) => ({ kind: a.kind, ...(a.kind === "reply" ? { result: a.result, bodyLength: a.body.length } : {}) }))
+          });
           // Red de seguridad: si el trabajo del último turno se rompe, lo de los demás no se pierde.
-          const last = await responder.produce(own.ctx).catch((): Produced => {
+          const last = await responder.produce(own.ctx).catch((err): Produced => {
+            contactTrace?.add("ERROR", "MIXED_BATCH_RESPONDER_ERROR", "ERROR", `Error en último turno del lote mixto: ${err instanceof Error ? err.message : String(err)}`);
             deps.log("turn_failed", { stage: "batch_responder", kind: responder.unit.turn.kind });
             return { kind: "none" };
           });
           const settled = [...absorbed, last];
           const merged = mergeProduced(settled);
           included = merged.included;
+          contactTrace?.add("DELIVERY", "MIXED_BATCH_MERGED", "INFO", `Lote mixto resuelto (kind=${merged.produced.kind}).`, {
+            kind: merged.produced.kind,
+            ...(merged.produced.kind === "reply" ? { result: merged.produced.result, bodyLength: merged.produced.body.length } : {})
+          });
           // Nada que enviar: la corrida del último turno se cierra como habría hecho por su cuenta. Si hay algo que enviar, ese cierre se omite (la corrida termina con el envío).
           if (merged.produced.kind === "none") await own.flush();
           return merged.produced;
@@ -886,11 +966,189 @@ async function processContactBatch(
       };
     }
 
+    // ROUTER LLM-FIRST (Fase 1, PLUSMEDIK_INTENT_ROUTER=on): sin filtros ni atajos por palabras clave; todo texto pasa directo por el modelo router y sus ramas modulares.
+    const routerConfig = deps.turns?.intentRouter;
+    if (routerConfig?.mode === "on" && contactTurns.length > 0 && contactTurns.every((turn) => turn.kind === "TEXT" && typeof turn.text === "string")) {
+      const crm = deps.turns?.crmHandoff;
+      const leadId = responder.unit.turn.messageId;
+      const REASONS = { HUMAN_REQUEST: "HUMAN_REQUEST", MEDICAL: "MEDICAL_QUERY", OUT_OF_SCOPE: "NO_APPROVED_ANSWER", ALLIED_LAB: "HUMAN_REQUEST", HOME_VISIT: "NO_APPROVED_ANSWER", STUDY_TO_CONFIRM: "UNRESOLVED_TEXT" } as const;
+      const LABELS: Partial<Record<keyof typeof REASONS, "ALLIED_LAB" | "HOME_VISIT" | "STUDY_TO_CONFIRM">> = { ALLIED_LAB: "ALLIED_LAB", HOME_VISIT: "HOME_VISIT", STUDY_TO_CONFIRM: "STUDY_TO_CONFIRM" };
+      produce = async (ctx) => {
+        const closeSilent = async (): Promise<Produced> => {
+          await ctx.persist("close", (audit, runId, lease) => audit.recordIgnored(runId, "NO_REPLY", lease)).catch(() => undefined);
+          return { kind: "none" };
+        };
+        const contactKey = deps.turns?.contactKeyFor(from);
+        // FOTO EN CURSO: si una foto del mismo contacto se está leyendo, el texto espera para no responder duplicado.
+        const photoInProgress = deps.turns?.photoInProgress;
+        const firstWrittenAt = contactTurns.reduce<number | undefined>((earliest, turn) => (turn.timestamp !== undefined && (earliest === undefined || turn.timestamp < earliest) ? turn.timestamp : earliest), undefined);
+        let photoJustAnswered = false;
+        if (photoInProgress && contactKey && firstWrittenAt !== undefined) {
+          const outcome = await waitForPhotoInProgress(photoInProgress, contactKey, firstWrittenAt * 1000).catch((): PhotoWaitOutcome => ({ kind: "NO_PHOTO" }));
+          if (outcome.kind !== "NO_PHOTO") deps.log("photo_in_progress", { outcome: outcome.kind, waitedMs: outcome.waitedMs, ...(outcome.kind === "PHOTO_DONE" ? { answered: outcome.answered } : {}) });
+          if (outcome.kind === "PHOTO_DONE" && outcome.answered) {
+            photoJustAnswered = true;
+            if (photoInProgress.onlyAsksWhatThePhotoAnswers && contactTurns.every((turn) => photoInProgress.onlyAsksWhatThePhotoAnswers!(turn.text!))) {
+              await Promise.all(drafts.map((draft) => draft.claimed.skip().catch(() => undefined)));
+              included = runnable.map(() => true);
+              contactTrace?.add("DELIVERY", "PHOTO_IN_PROGRESS_SILENT", "DROP", "Foto en curso ya respondió lo que preguntaba el texto; se cierra en silencio.", { waitedMs: outcome.waitedMs });
+              deps.turns?.convState?.agentReply({ from, messageId: `silent:${leadId}`, replyTo: leadId, reply: { body: "", result: "silent", quality: "ANSWER" } });
+              return closeSilent();
+            }
+          }
+        }
+        const rawTexts = contactTurns.map((t) => t.text!);
+        const greetingWait = deps.turns?.greetingWait;
+        const replyDefer = deps.turns?.replyDefer;
+        const lastWrittenAt = contactTurns.reduce<number | undefined>((latest, turn) => (turn.timestamp !== undefined && (latest === undefined || turn.timestamp > latest) ? turn.timestamp : latest), undefined);
+
+        // VENTANA DE ASENTAMIENTO (debounce): si el cliente está mandando 2+ mensajes seguidos con pocos segundos de diferencia,
+        // esperamos brevemente antes de gastar LLM y cedemos en silencio si ya entró un turno más nuevo (Supabase o Kapso).
+        const settleMs = routerConfig.settleMs ?? 0;
+        if (settleMs > 0 && ((greetingWait && ctx.seq !== undefined && contactKey) || (replyDefer && lastWrittenAt !== undefined))) {
+          const sleep = greetingWait?.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+          const pollMs = Math.min(1000, settleMs);
+          let waited = 0;
+          while (waited < settleMs) {
+            const step = Math.min(pollMs, settleMs - waited);
+            await sleep(step);
+            waited += step;
+            if (greetingWait && ctx.seq !== undefined && contactKey && (await greetingWait.newerTurn(contactKey, ctx.seq).catch(() => false))) {
+              await Promise.all(drafts.map((draft) => draft.claimed.skip().catch(() => undefined)));
+              included = runnable.map(() => true);
+              contactTrace?.add("PRE_LLM", "ROUTER_SETTLE_SUPERSEDED", "DROP", `Llegó un mensaje más nuevo durante la espera (${waited} ms); este turno cede para responder todo junto.`, { waitedMs: waited });
+              return closeSilent();
+            }
+          }
+          if (replyDefer && lastWrittenAt !== undefined && (await replyDefer.pendingInbound(from, lastWrittenAt).catch(() => false))) {
+            await Promise.all(drafts.map((draft) => draft.claimed.skip().catch(() => undefined)));
+            included = runnable.map(() => true);
+            contactTrace?.add("PRE_LLM", "ROUTER_SETTLE_KAPSO_PENDING", "DROP", "Kapso retiene un mensaje más nuevo del paciente; este turno cede para responder todo junto.", { waitedMs: waited });
+            return closeSilent();
+          }
+        }
+
+        const recent = routerConfig.context.recent && contactKey
+          ? await routerConfig.context.recent({ from, messageId: leadId, contactKey, excludeIds: contactTurns.map((t) => t.messageId) }).catch(() => [])
+          : [];
+        const now = new Date();
+        const mergedInput = mergeUnansweredTexts(rawTexts, recent, now);
+        const texts = mergedInput.texts;
+        if (mergedInput.mergedCount > 0) {
+          contactTrace?.add("PRE_LLM", "ROUTER_MERGED_UNANSWERED", "INFO", `Se fusionaron ${mergedInput.mergedCount} mensaje(s) previos sin respuesta con el turno actual.`, {
+            mergedCount: mergedInput.mergedCount,
+            texts
+          });
+        }
+        const routing = await classifyIntents({
+          client: routerConfig.client,
+          input: { texts, recent },
+          ...(contactTrace ? { trace: contactTrace } : {})
+        });
+        // Blindaje ante caída/timeout/JSON roto del modelo: cerramos en silencio sin marcar como atendido para que recepción lo vea y nunca mandemos una respuesta rota.
+        if (routing.modelDown) {
+          await Promise.all(drafts.map((draft) => draft.claimed.skip().catch(() => undefined)));
+          included = runnable.map(() => true);
+          contactTrace?.add("ERROR", "ROUTER_MODEL_DOWN_SILENT", "ERROR", `Fallo técnico del router (${routing.error ?? "UNKNOWN"}); se cierra en silencio sin marcar atendido.`);
+          return closeSilent();
+        }
+        // Si la foto recién terminó de responder y el texto que llegó mientras tanto solo pedía cotizar la receta (sin estudios nuevos ni otra pregunta), no pedimos otra vez la foto.
+        if (
+          photoJustAnswered &&
+          routing.intents.every(
+            (i) =>
+              (i.intent === "QUOTE_STUDIES" && i.subAction === "ASK_HOW_TO_QUOTE" && i.studies.length === 0) ||
+              i.intent === "COURTESY_ACK" ||
+              i.intent === "GREETING_MENU"
+          )
+        ) {
+          await Promise.all(drafts.map((draft) => draft.claimed.skip().catch(() => undefined)));
+          included = runnable.map(() => true);
+          contactTrace?.add("POST_PLAN", "ROUTER_PHOTO_ALREADY_ANSWERED", "DROP", "La foto recién cotizó la receta; el texto que pedía cotizarla se cierra en silencio sin pedir foto de nuevo.", {
+            intents: routing.intents.map((i) => `${i.intent}:${i.subAction}`)
+          });
+          deps.turns?.convState?.agentReply({ from, messageId: `silent:${leadId}`, replyTo: leadId, reply: { body: "", result: "silent", quality: "ANSWER" } });
+          return closeSilent();
+        }
+        const tools = buildAgentTools(routerConfig.context, contactKey);
+        const routed = await executeRoutedIntents(routing, {
+          texts,
+          recent,
+          now,
+          tools,
+          capabilities: { handoff: crm !== undefined, quote: routerConfig.context.capabilities?.quote ?? true },
+          client: routerConfig.client,
+          ...(crm ? { handoff: async (reason: keyof typeof REASONS) => (await crm.submit(ctx, [{ kapsoMessageId: leadId, contactPhone: from, kind: "CONVERSATION", reasons: [REASONS[reason]], ...(LABELS[reason] ? { label: LABELS[reason] } : {}) }]))[0]?.state === "REGISTERED" } : {}),
+          ...(contactTrace ? { trace: contactTrace } : {})
+        });
+        await Promise.all(drafts.map((draft) => draft.claimed.skip().catch(() => undefined)));
+        included = runnable.map(() => true);
+        if (routed.silent) {
+          contactTrace?.add("DELIVERY", "ROUTER_SILENT", "INFO", "Turno cerrado en silencio por el router.");
+          deps.turns?.convState?.agentReply({ from, messageId: `silent:${leadId}`, replyTo: leadId, reply: { body: "", result: "silent", quality: "ANSWER" } });
+          return closeSilent();
+        }
+        // MENÚ del saludo: espera breve por si el paciente sigue escribiendo su pedido justo después de decir «hola».
+        if (routed.menu && greetingWait && greetingWait.waitMs > 0 && ctx.seq !== undefined && contactKey) {
+          const sleep = greetingWait.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+          const pollMs = greetingWait.pollMs ?? 3000;
+          let waited = 0;
+          while (waited < greetingWait.waitMs) {
+            const step = Math.min(pollMs, greetingWait.waitMs - waited);
+            await sleep(step);
+            waited += step;
+            if (await greetingWait.newerTurn(contactKey, ctx.seq).catch(() => false)) {
+              contactTrace?.add("DELIVERY", "ROUTER_MENU_SKIPPED", "DROP", "Paciente siguió escribiendo tras el saludo; menú cancelado.", { waitedMs: waited });
+              deps.turns?.convState?.agentReply({ from, messageId: `silent:${leadId}`, replyTo: leadId, reply: { body: "", result: "silent", quality: "ANSWER" } });
+              return closeSilent();
+            }
+          }
+          const greetedAt = contactTurns.at(-1)?.timestamp;
+          if (greetingWait.pendingInbound && greetedAt !== undefined && (await greetingWait.pendingInbound(from, greetedAt).catch(() => false))) {
+            contactTrace?.add("DELIVERY", "ROUTER_MENU_SKIPPED_KAPSO", "DROP", "Kapso retiene mensaje nuevo tras el saludo; menú cancelado.", { waitedMs: waited });
+            deps.turns?.convState?.agentReply({ from, messageId: `silent:${leadId}`, replyTo: leadId, reply: { body: "", result: "silent", quality: "ANSWER" } });
+            return closeSilent();
+          }
+        }
+        // Si mientras el modelo pensaba llegó otro mensaje del paciente (Supabase o Kapso), no respondemos a medias: el turno más nuevo responderá todo junto.
+        if (!routed.menu && greetingWait && ctx.seq !== undefined && contactKey && (await greetingWait.newerTurn(contactKey, ctx.seq).catch(() => false))) {
+          contactTrace?.add("DELIVERY", "ROUTER_SUPERSEDED_AFTER_LLM", "DROP", "Llegó un mensaje más nuevo mientras el router respondía; se cede al siguiente turno.");
+          return closeSilent();
+        }
+        if (!routed.menu && replyDefer && lastWrittenAt !== undefined && (await replyDefer.pendingInbound(from, lastWrittenAt).catch(() => false))) {
+          contactTrace?.add("DELIVERY", "REPLY_DEFERRED_KAPSO", "DROP", "Respuesta descartada porque Kapso tiene mensajes nuevos retenidos.", { lastWrittenAt });
+          return closeSilent();
+        }
+        if (routed.quotedStudyIds.length > 0) {
+          deps.turns?.convState?.artifact({ from, key: leadId, kind: "QUOTE", studyIds: routed.quotedStudyIds });
+        }
+        let body = routed.body;
+        if (routed.result === "quoted" && routed.quotedStudyIds.length > 0 && deps.quotePreparations) {
+          try {
+            body = await deps.quotePreparations(body, routed.quotedStudyIds, await deps.loadCatalog(), ctx);
+          } catch {
+            deps.log("quote_preparation_skipped", { reason: "APPEND_FAILED" });
+          }
+        }
+        if (routed.result === "quoted") body = chatQuote(body);
+        contactTrace?.add("DELIVERY", "ROUTER_REPLY_READY", "INFO", `Respuesta del router lista (${routed.result}, ${body.length} chars).`, { result: routed.result, body, quotedStudyIds: routed.quotedStudyIds });
+        return {
+          kind: "reply",
+          body,
+          result: routed.result,
+          processingStatus: "COMPLETED",
+          stale: "NONE",
+          ...(routed.signature ? { signature: routed.signature } : {}),
+          quality: routed.result === "quoted" ? "QUOTE" : "ANSWER"
+        };
+      };
+    }
+
     // PILOTO del nuevo agente: solo para un contacto de su lista y un lote de TEXTO. Intenta producir la respuesta con el núcleo conversacional; si no puede o no debe (interruptor apagado o ilegible, modelo caído,
     // verificación fallida, derivación no completada, plazo vencido), el lote sigue COMPLETO por la ruta de siempre, que todavía no ha tocado nada. Si responde, los demás mensajes del lote se cierran sin
     // respuesta y el envío lo hace la misma reserva de siempre (un solo envío por lote).
     const pilot = deps.turns?.agentPilot;
-    if (pilot?.isPilot(from) && contactTurns.length > 0 && contactTurns.every((turn) => turn.kind === "TEXT" && typeof turn.text === "string")) {
+    if (routerConfig?.mode !== "on" && pilot?.isPilot(from) && contactTurns.length > 0 && contactTurns.every((turn) => turn.kind === "TEXT" && typeof turn.text === "string")) {
       // Respaldo EXACTO de siempre: un contacto con UN solo mensaje seguía la ruta individual (no la del lote ni la del motor de lotes); con varios, la del lote, que es la que ya seguía.
       const routine = contactTurns.length === 1 && drafts.length === 0 ? responder.produce : produce;
       const crm = deps.turns?.crmHandoff;
@@ -908,6 +1166,7 @@ async function processContactBatch(
         if (contactTurns.length === 1 && contactTurns[0]!.menuAlreadyAnswered) {
           await Promise.all(drafts.map((draft) => draft.claimed.skip().catch(() => undefined)));
           included = runnable.map(() => true);
+          contactTrace?.add("DELIVERY", "MENU_CROSSED_SILENT", "DROP", "El número del menú ya fue atendido por una respuesta reciente; se cierra en silencio.");
           deps.log("agent_menu", { event: "CROSSED_SILENT" });
           deps.turns?.convState?.agentReply({ from, messageId: `silent:${leadId}`, replyTo: leadId, reply: { body: "", result: "silent", quality: "ANSWER" } });
           return closeSilent();
@@ -923,13 +1182,29 @@ async function processContactBatch(
           if (outcome.kind === "PHOTO_DONE" && outcome.answered && photoInProgress.onlyAsksWhatThePhotoAnswers && contactTurns.every((turn) => photoInProgress.onlyAsksWhatThePhotoAnswers!(turn.text!))) {
             await Promise.all(drafts.map((draft) => draft.claimed.skip().catch(() => undefined)));
             included = runnable.map(() => true);
+            contactTrace?.add("DELIVERY", "PHOTO_IN_PROGRESS_SILENT", "DROP", "Foto en curso ya respondió lo que preguntaba el texto; se cierra en silencio.", { waitedMs: outcome.waitedMs });
             deps.turns?.convState?.agentReply({ from, messageId: `silent:${leadId}`, replyTo: leadId, reply: { body: "", result: "silent", quality: "ANSWER" } });
             return closeSilent();
+          }
+        }
+        if (routerConfig?.mode === "shadow") {
+          const shadowKey = deps.turns?.contactKeyFor(from);
+          const shadowRecent = routerConfig.context.recent && shadowKey
+            ? await routerConfig.context.recent({ from, messageId: leadId, contactKey: shadowKey, excludeIds: contactTurns.map((t) => t.messageId) }).catch(() => [])
+            : [];
+          const shadowRouting = await classifyIntents({
+            client: routerConfig.client,
+            input: { texts: contactTurns.map((t) => t.text!), recent: shadowRecent },
+            ...(contactTrace ? { trace: contactTrace } : {})
+          }).catch(() => undefined);
+          if (shadowRouting) {
+            deps.log("intent_router_shadow", { intents: shadowRouting.intents.map((i) => i.intent), needsClarification: shadowRouting.needsClarification });
           }
         }
         const piloted = await pilot.produce({
           from,
           turns: contactTurns.map((turn) => ({ messageId: turn.messageId, kind: "TEXT" as const, text: turn.text!, ...(turn.timestamp !== undefined ? { timestamp: turn.timestamp } : {}) })),
+          ...(contactTrace ? { trace: contactTrace } : {}),
           // La derivación REAL: el caso entra a la cola del CRM con el lease de ESTA ejecución; solo cuenta si el CRM ya lo registró.
           ...(crm ? { handoff: async (reason: keyof typeof REASONS) => (await crm.submit(ctx, [{ kapsoMessageId: leadId, contactPhone: from, kind: "CONVERSATION", reasons: [REASONS[reason]], ...(LABELS[reason] ? { label: LABELS[reason] } : {}) }]))[0]?.state === "REGISTERED" } : {})
         });
@@ -937,9 +1212,13 @@ async function processContactBatch(
         await Promise.all(drafts.map((draft) => draft.claimed.skip().catch(() => undefined)));
         included = runnable.map(() => true);
         // Fallo del modelo (sin crédito, caída): silencio y la petición NO se da por atendida (la ve quien atiende en el chat).
-        if (piloted.modelDown) return closeSilent();
+        if (piloted.modelDown) {
+          contactTrace?.add("DELIVERY", "PILOT_MODEL_DOWN_SILENT", "ERROR", "Fallo del modelo (modelDown=true); se cierra en silencio sin marcar atendido.");
+          return closeSilent();
+        }
         // Silencio ante lo claramente ajeno al laboratorio: no se envía nada; la memoria da por atendida la petición para que no quede como pendiente.
         if (piloted.silent) {
+          contactTrace?.add("DELIVERY", "PILOT_SILENT", "INFO", "Turno cerrado en silencio (silent=true).");
           deps.turns?.convState?.agentReply({ from, messageId: `silent:${leadId}`, replyTo: leadId, reply: { body: "", result: "silent", quality: "ANSWER" } });
           return closeSilent();
         }
@@ -975,6 +1254,7 @@ async function processContactBatch(
         const replyDefer = deps.turns?.replyDefer;
         const lastWrittenAt = contactTurns.reduce<number | undefined>((latest, turn) => (turn.timestamp !== undefined && (latest === undefined || turn.timestamp > latest) ? turn.timestamp : latest), undefined);
         if (!piloted.menu && replyDefer && lastWrittenAt !== undefined && (await replyDefer.pendingInbound(from, lastWrittenAt).catch(() => false))) {
+          contactTrace?.add("DELIVERY", "REPLY_DEFERRED_KAPSO", "DROP", "Respuesta descartada porque Kapso tiene mensajes nuevos del paciente aún retenidos.", { lastWrittenAt });
           deps.log("agent_reply_deferred", { reason: "PATIENT_KEPT_WRITING_KAPSO", messages: contactTurns.length });
           return closeSilent();
         }
@@ -994,6 +1274,7 @@ async function processContactBatch(
           }
         }
         if (piloted.result === "quoted") body = chatQuote(body);
+        contactTrace?.add("DELIVERY", "REPLY_READY", "INFO", `Respuesta lista para enviar (${piloted.result}, ${body.length} chars).`, { result: piloted.result, body, quotedStudyIds: piloted.quotedStudyIds });
         return { kind: "reply", body, result: piloted.result, processingStatus: piloted.processingStatus, stale: piloted.stale, ...(piloted.signature ? { signature: piloted.signature } : {}), quality: piloted.quality };
       };
     }

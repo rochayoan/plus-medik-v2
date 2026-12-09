@@ -15,6 +15,7 @@ import { unansweredRecent } from "./unanswered.js";
 import { asksVisit, VISIT_GUIDE } from "./visit-intent.js";
 import { standingHoursFact } from "../business-answers.js";
 import { lastQuotePreparation } from "./visit-facts.js";
+import type { TraceCollector } from "../trace.js";
 
 // Tubería FIJA y corta del agente conversacional (no un bucle libre del modelo): 1) el modelo decide qué consultar (a veces nada: saludos, agradecimientos, charla) → 2) herramientas de solo lectura →
 // 3) el modelo redacta en TEXTO LIBRE con lo que devolvieron → 4) verificación por procedencia (cifras, dinero, promesas de una persona), con un segundo intento si algo se rechaza.
@@ -46,6 +47,8 @@ export interface AgentDeps {
   // Datos que el redactor tiene SIEMPRE, sin depender de que el plan los pida (04-dic): el horario general confirmado y la preparación ya indicada en la última cotización. Sin esto, por defecto,
   // salen de src/system-prompt.ts y de los mensajes recientes. El modelo decide si la conversación los necesita.
   standingFacts?: (input: { now: Date; recent: readonly RecentEntry[] }) => Array<Omit<Fact, "id">>;
+  // Trazas detalladas en tiempo real (opcional).
+  trace?: TraceCollector;
 }
 
 export function defaultStandingFacts(input: { now: Date; recent: readonly RecentEntry[] }): Array<Omit<Fact, "id">> {
@@ -124,19 +127,31 @@ export async function runAgentTurn(deps: AgentDeps, input: AgentTurnInput): Prom
   const done = (decision: Omit<AgentDecision, "usage" | "toolRuns" | "facts" | "violations"> & Partial<Pick<AgentDecision, "toolRuns" | "facts" | "violations">>): AgentDecision =>
     ({ toolRuns: [], facts: [], violations: [], ...decision, usage });
   if (input.utterances.length === 0) return done({ status: "VERIFIED" });
+  deps.trace?.add("PRE_LLM", "UTTERANCES_INPUT", "INFO", `Entraron ${input.utterances.length} mensaje(s) al agente (historial reciente: ${recent.length}).`, {
+    utterances: input.utterances.map((u) => ({ topic: u.topic, text: u.text })),
+    recentCount: recent.length,
+    capabilities
+  });
   // Mensajes del paciente de los últimos minutos que quedaron sin respuesta (04-dic: la respuesta no sale si el paciente sigue escribiendo; esta tanda los contesta junto con lo nuevo).
   const unanswered = unansweredRecent(recent, input.now ?? new Date()).filter((entry) => !isCourtesyOnly(entry.text));
   // Solo agradecimientos, despedidas o «ya me atendieron»: no se responde (sin llamar al modelo). Un mensaje con algo más sigue el camino de siempre (también si antes quedó una pregunta sin responder).
-  if (input.utterances.every((utterance) => isCourtesyOnly(utterance.text)) && unanswered.length === 0) return done({ status: "SILENT", planFallback: "courtesy_only" });
+  if (input.utterances.every((utterance) => isCourtesyOnly(utterance.text)) && unanswered.length === 0) {
+    deps.trace?.add("PRE_LLM", "COURTESY_SILENT", "DROP", "Cortocircuito: solo cortesía/agradecimiento sin mensajes previos pendientes; se silencia sin llamar al LLM.");
+    return done({ status: "SILENT", planFallback: "courtesy_only" });
+  }
   // Convenio o laboratorio aliado detectado por formato/regla: se registra y el agente calla siempre sin gastar modelo ni cotizar.
   if (input.utterances.some((utterance) => isAlliedLabMessage(utterance.text))) {
     const attempt = capabilities.handoff && deps.handoff && !deps.cancelled?.();
     const registered = attempt ? await deps.handoff!("ALLIED_LAB").catch(() => false) : false;
+    deps.trace?.add("PRE_LLM", "ALLIED_LAB_RULE", "DROP", "Regla de laboratorio aliado/convenio detectada antes del LLM; se silencia.", { registered });
     return done({ status: "SILENT", planFallback: "allied_lab_rule", handoffRequested: true, ...(registered ? { handoffRegistered: true } : {}) });
   }
 
   // «sí» / «ok» solo ante una lista de VARIAS opciones (p. ej. «🔎 Falta confirmar … ¿Es esto lo que falta?»): se pregunta cuáles, sin modelo y sin adivinar (05-dic).
-  if (isBareYesToOptions(input.utterances.map((utterance) => utterance.text).join(" "), recent)) return done({ status: "VERIFIED", reply: ASK_WHICH_OPTIONS, planFallback: "options_which" });
+  if (isBareYesToOptions(input.utterances.map((utterance) => utterance.text).join(" "), recent)) {
+    deps.trace?.add("PRE_LLM", "BARE_YES_OPTIONS", "INFO", "Cortocircuito: «sí/ok» suelto tras lista de opciones; pregunta cuál prefiere sin llamar al LLM.");
+    return done({ status: "VERIFIED", reply: ASK_WHICH_OPTIONS, planFallback: "options_which" });
+  }
 
   // 1. El modelo decide qué consultar. Una salida del plan que no se puede leer NO tumba el turno: se responde sin herramientas (y el motivo queda en el registro).
   const availableTools = deps.tools.list();
@@ -150,12 +165,20 @@ export async function runAgentTurn(deps: AgentDeps, input: AgentTurnInput): Prom
   let plan;
   if (directNeedQuote) {
     plan = { toolCalls: [{ tool: "quote_studies", input: { studies: needUtterances.map((utterance) => utterance.text) } }] };
+    deps.trace?.add("PRE_LLM", "DIRECT_NEED_BYPASS", "WARN", "Bypass de model.plan(): directQuoteNeed forzó quote_studies sin consultar al planificador LLM.", { toolCalls: plan.toolCalls });
   } else {
     try {
       plan = await deps.model.plan({ utterances: input.utterances, recent, tools: availableTools, capabilities });
       usage = addUsage(usage, plan.usage);
+      deps.trace?.add("LLM_PLAN", "PLAN_OUTPUT", plan.fallback ? "WARN" : "INFO", plan.fallback
+        ? `Planificador LLM devolvió fallback (${plan.fallback}); se perdieron herramientas/intención del plan.`
+        : `Planificador LLM decidió: tools=[${plan.toolCalls.map((c) => c.tool).join(", ")}]${plan.handoff ? `, handoff=${plan.handoff}` : ""}${plan.silent ? ", silent=true" : ""}.`,
+      { toolCalls: plan.toolCalls, silent: Boolean(plan.silent), handoff: plan.handoff ?? null, fallback: plan.fallback ?? null, usage: plan.usage ?? null });
     } catch (error) {
-      return done({ status: "MODEL_ERROR", modelError: modelFailure(error) });
+      const err = modelFailure(error);
+      const reason = err && "reason" in err && err.reason ? ` (${err.reason})` : "";
+      deps.trace?.add("LLM_PLAN", "PLAN_MODEL_ERROR", "ERROR", `Error en model.plan(): ${err?.cause ?? "UNKNOWN"}${reason}`, { modelError: err ?? null });
+      return done({ status: "MODEL_ERROR", modelError: err });
     }
   }
   // No cotizar por un error del planificador si el paciente está pidiendo
@@ -163,19 +186,37 @@ export async function runAgentTurn(deps: AgentDeps, input: AgentTurnInput): Prom
   // íntegra la cotización por texto y la continuidad de estudios.
   const guarded = filterAdministrativeQuoteCalls(plan.toolCalls, input.utterances);
   if (guarded.suppressed) {
+    deps.trace?.add("POST_PLAN", "INTENT_GUARD_SUPPRESSED", "DROP", "intent-guard suprimió quote_studies del plan porque el mensaje parece consulta de resultados/comprobante/orden.", {
+      before: plan.toolCalls,
+      after: guarded.calls
+    });
     plan = { ...plan, toolCalls: guarded.calls, fallback: plan.fallback ?? "administrative_quote_suppressed" };
   }
   // Opciones del último mensaje: solo entra lo que el paciente ELIGIÓ (número, palabra que la distingue, «todas», «sí»), nunca toda la lista (src/agent/option-choice.ts).
   const choice = applyOptionChoice(plan.toolCalls, input.utterances.map((utterance) => utterance.text).join("\n"), recent);
-  if (choice.changed) plan = { ...plan, toolCalls: choice.calls };
+  if (choice.changed) {
+    deps.trace?.add("POST_PLAN", "OPTION_CHOICE_APPLIED", "INFO", "option-choice modificó las llamadas a quote_studies según opciones previas.", {
+      picked: choice.picked,
+      removedUnchosen: choice.removedUnchosen,
+      questionOnly: choice.questionOnly,
+      calls: choice.calls
+    });
+    plan = { ...plan, toolCalls: choice.calls };
+  }
   // «¿Y cuánto cuesta?» sin nombrar nada tras una cotización: es sobre esa cotización; se vuelve a armar (si no eligió de una lista).
   if (choice.picked.length === 0) {
     const again = keepPreviousQuote(plan.toolCalls, input.utterances.map((utterance) => utterance.text).join("\n"), recent, choice.removedUnchosen);
-    if (again.changed) plan = { ...plan, toolCalls: again.calls };
+    if (again.changed) {
+      deps.trace?.add("POST_PLAN", "KEEP_PREVIOUS_QUOTE", "INFO", "keepPreviousQuote reinyectó estudios de la última cotización.", { calls: again.calls });
+      plan = { ...plan, toolCalls: again.calls };
+    }
     // «y el de glucosa también», «agrégame la urea»: lo nuevo se suma a la cotización vigente (no depende de que el modelo repita lo anterior).
     else {
       const added = addToPreviousQuote(plan.toolCalls, input.utterances.map((utterance) => utterance.text).join("\n"), recent);
-      if (added.changed) plan = { ...plan, toolCalls: added.calls };
+      if (added.changed) {
+        deps.trace?.add("POST_PLAN", "ADD_TO_PREVIOUS_QUOTE", "INFO", "addToPreviousQuote sumó estudios previos a quote_studies.", { calls: added.calls });
+        plan = { ...plan, toolCalls: added.calls };
+      }
     }
   }
   const planInfo = plan.fallback ? { planFallback: plan.fallback } : {};
@@ -188,10 +229,21 @@ export async function runAgentTurn(deps: AgentDeps, input: AgentTurnInput): Prom
     ["ASKED", "NAME_ASKED"].includes(resultsStageOf(recent) ?? "") ||
     (!closedByCourtesy &&
       (lastOffer(recent) !== undefined || lastEntry?.from === "PATIENT" || (lastEntry?.from === "ASSISTANT" && /\?/.test(lastEntry.text))));
-  if (plan.silent === true && input.utterances.every((utterance) => utterance.topic === "OTHER") && !hasPendingFlow) return done({ status: "SILENT", ...planInfo });
+  if (plan.silent === true) {
+    const allOther = input.utterances.every((utterance) => utterance.topic === "OTHER");
+    if (allOther && !hasPendingFlow) {
+      deps.trace?.add("POST_PLAN", "SILENT_CONFIRMED", "INFO", "El LLM propuso silent=true y el backend lo confirmó (topic=OTHER, sin flujo pendiente).");
+      return done({ status: "SILENT", ...planInfo });
+    }
+    deps.trace?.add("POST_PLAN", "SILENT_BLOCKED", "WARN", `El LLM propuso silent=true pero el backend lo BLOQUEÓ (allOther=${allOther}, hasPendingFlow=${hasPendingFlow}); sigue hacia respond().`, {
+      topics: input.utterances.map((u) => u.topic),
+      hasPendingFlow
+    });
+  }
   // Charla con risa o emojis, sin pregunta ni nada del laboratorio, con la conversación cerrada («No me gusta mi cara 😂», 03-dic): no se contesta aunque el modelo no lo marque.
   // El modelo a veces la deriva («una persona te atenderá»): una broma no ocupa a recepción. Pedir una persona sí se respeta (isSocialChitChat no la cuenta como charla).
   if (!hasPendingFlow && plan.toolCalls.length === 0 && plan.handoff !== "ALLIED_LAB" && plan.handoff !== "HOME_VISIT" && input.utterances.every((utterance) => utterance.topic === "OTHER" && isSocialChitChat(utterance.text))) {
+    deps.trace?.add("POST_PLAN", "SOCIAL_CHITCHAT_SILENT", "DROP", "Regla social_chit_chat silenció el mensaje aunque el LLM no marcó silent.");
     return done({ status: "SILENT", planFallback: "social_chit_chat" });
   }
 
@@ -206,6 +258,14 @@ export async function runAgentTurn(deps: AgentDeps, input: AgentTurnInput): Prom
   const patientText = [...unanswered.map((entry) => entry.text), ...input.utterances.map((utterance) => utterance.text)].join("\n");
   const tooled = await runToolCalls(deps.tools, plan.toolCalls, { now, patientText });
   const { runs, blocks } = tooled;
+  if (runs.length > 0) {
+    deps.trace?.add("TOOLS", "TOOL_EXECUTION", runs.some((r) => !r.ok) ? "WARN" : "INFO", `Ejecutadas ${runs.length} herramienta(s): ${runs.map((r) => `${r.tool}(${r.ok ? "ok" : r.error ?? "err"})`).join(", ")}.`, {
+      runs,
+      factsCount: tooled.facts.length,
+      blocksCount: blocks.length,
+      notes: tooled.notes
+    });
+  }
   // Orientación general (src/agent/clinical-guidance.ts): preparación o valores de referencia sin dato del laboratorio. Reemplaza el «sin datos» del conocimiento (no se le dice al modelo que no lo invente).
   // Pregunta por la preparación y el plan no la buscó: se busca la del laboratorio (lista de estudios) en lo que escribió y, si no nombra el estudio, en los mensajes recientes (p. ej. la cotización anterior).
   const preparationFacts = asksPreparation(patientText) && !tooled.facts.some((fact) => fact.refs.some((ref) => ref.startsWith("preparation:"))) ? await lookUpPreparation(deps.tools, patientText, recent, now) : [];
@@ -240,6 +300,13 @@ export async function runAgentTurn(deps: AgentDeps, input: AgentTurnInput): Prom
   // Una pregunta GENERAL de preparación o de valores de referencia no es una consulta médica: se responde con orientación general, sin derivar (si el plan la marcó MEDICAL).
   const plannedHandoff = plan.handoff === "MEDICAL" && guidance.length > 0 ? undefined : plan.handoff;
   const handoff = plannedHandoff !== undefined && capabilities.handoff && Boolean(deps.handoff) ? plannedHandoff : undefined;
+  if (plan.handoff && !handoff && plan.handoff !== "HOME_VISIT") {
+    deps.trace?.add("POST_PLAN", "HANDOFF_CLEARED", "WARN", `El LLM pidió handoff=${plan.handoff}, pero fue anulado (${plan.handoff === "MEDICAL" && guidance.length > 0 ? "guidanceFor clínico" : "capabilities.handoff=false"}).`, {
+      requestedHandoff: plan.handoff,
+      guidance,
+      capabilitiesHandoff: capabilities.handoff
+    });
+  }
   const base = { toolRuns: runs, facts, ...planInfo, ...guidanceInfo };
 
   // Estudios a DOMICILIO: texto fijo definido por el dueño (19-nov, como responde la Dra), sin redactor. Si además pidió precios, la cotización del catálogo va debajo. La promesa de que una persona confirma
@@ -271,8 +338,16 @@ export async function runAgentTurn(deps: AgentDeps, input: AgentTurnInput): Prom
       usage = addUsage(usage, response.usage);
       // Métodos de pago: por ahora no se dice nada. Si el redactor los menciona, esas oraciones se IGNORAN (no se rechaza el mensaje): queda lo demás.
       text = stripPaymentTalk(response.text, { split: "sentence" }).trim();
+      deps.trace?.add("LLM_RESPOND", "RESPOND_DRAFT", "INFO", `Borrador #${attempt} de model.respond() (${text.length} chars).`, {
+        attempt,
+        draft: text,
+        paymentStripped: text !== response.text.trim(),
+        usage: response.usage ?? null
+      });
     } catch (error) {
-      return done({ status: "MODEL_ERROR", ...base, modelError: modelFailure(error), ...(firstViolations ? { repairs: 1, firstViolations } : {}) });
+      const err = modelFailure(error);
+      deps.trace?.add("LLM_RESPOND", "RESPOND_MODEL_ERROR", "ERROR", `Error en model.respond() intento #${attempt}: ${err?.cause ?? "UNKNOWN"}`, { attempt, modelError: err ?? null });
+      return done({ status: "MODEL_ERROR", ...base, modelError: err, ...(firstViolations ? { repairs: 1, firstViolations } : {}) });
     }
     const problems = verifyReply({ text, facts, patientText, handoff: handoff !== undefined, guidanceFigures: preparationFigures });
     const repairInfo = firstViolations ? { repairs: 1, firstViolations } : {};
@@ -280,20 +355,29 @@ export async function runAgentTurn(deps: AgentDeps, input: AgentTurnInput): Prom
       // Pasar con una persona: el texto solo puede decirlo si el caso QUEDÓ registrado. Se ejecuta DESPUÉS de verificar y ANTES de entregar el mensaje; si no se registra, no hay mensaje.
       if (handoff !== undefined) {
         const registered = deps.handoff && !deps.cancelled?.() ? await deps.handoff(handoff).catch(() => false) : false;
-        if (!registered) return done({ status: "HANDOFF_FAILED", ...base, handoffRequested: true, ...repairInfo });
+        if (!registered) {
+          deps.trace?.add("VERIFY", "HANDOFF_FAILED", "ERROR", `La respuesta pasó verificación pero falló el registro de handoff=${handoff} en CRM.`, { handoff });
+          return done({ status: "HANDOFF_FAILED", ...base, handoffRequested: true, ...repairInfo });
+        }
       }
       // «Lo confirma la doctora» (estudios fuera del catálogo): aviso al CRM, mejor esfuerzo; la respuesta no depende de eso (dueño, 21-nov).
       if (blocks.some((block) => block.startsWith("👩‍⚕️")) && capabilities.handoff && deps.handoff && !deps.cancelled?.()) await deps.handoff("STUDY_TO_CONFIRM").catch(() => false);
       // La cotización (precios del catálogo) la agrega el SISTEMA tal cual la armó el motor.
       const reply = [guidance.includes("PREPARATION") ? withPreparationNote(text) : text, ...blocks].join("\n\n");
+      deps.trace?.add("VERIFY", "VERIFIED_OK", "INFO", `Respuesta verificada OK en intento #${attempt} (${reply.length} chars).`, { attempt, reply, hasQuoteBlock });
       return done({ status: "VERIFIED", ...base, reply, ...(hasQuoteBlock ? { quoted: true, ...(quotePartial ? { quotePartial: true } : {}) } : {}), ...(handoff !== undefined ? { handoffRequested: true, handoffRegistered: true } : {}), ...repairInfo });
     }
+    deps.trace?.add("VERIFY", "VERIFY_REJECTED", "WARN", `Verificador rechazó el borrador #${attempt}: [${problems.map((p) => p.code).join(", ")}].`, { attempt, violations: problems, rejectedText: text });
     if (attempt === MAX_ATTEMPTS) {
       // El TEXTO del redactor se rechazó dos veces, pero la cotización del sistema (precios del catálogo) ya estaba armada: se envía con una frase fija en vez de perderla y caer al texto
       // genérico «escríbeme los nombres de los estudios» (simulación del 01-dic: «¿y cuánto cuesta?» tras cotizar el cultivo micológico). Sin derivación de por medio.
       if (hasQuoteBlock && handoff === undefined && blocks.some((block) => block.startsWith("👩‍⚕️")) && capabilities.handoff && deps.handoff && !deps.cancelled?.()) await deps.handoff("STUDY_TO_CONFIRM").catch(() => false);
       // Sigue contando como RECHAZADO (la medición del verificador no cambia); el piloto envía esta respuesta de respaldo en vez del modo esencial.
-      if (hasQuoteBlock && handoff === undefined) return done({ status: "REJECTED", ...base, reply: [QUOTE_FALLBACK_TEXT, ...blocks].join("\n\n"), quoted: true, ...(quotePartial ? { quotePartial: true } : {}), violations: problems, ...repairInfo });
+      if (hasQuoteBlock && handoff === undefined) {
+        deps.trace?.add("VERIFY", "QUOTE_FALLBACK_USED", "DROP", "Redactor rechazado 2 veces; se descartó su texto y se envió frase fija + cotización.", { violations: problems });
+        return done({ status: "REJECTED", ...base, reply: [QUOTE_FALLBACK_TEXT, ...blocks].join("\n\n"), quoted: true, ...(quotePartial ? { quotePartial: true } : {}), violations: problems, ...repairInfo });
+      }
+      deps.trace?.add("VERIFY", "REJECTED_FINAL", "ERROR", "Redactor rechazado 2 veces sin cotización; se descarta la decisión del LLM y cae a modo esencial.", { violations: problems });
       return done({ status: "REJECTED", ...base, violations: problems, ...repairInfo });
     }
     feedback = firstViolations = problems;

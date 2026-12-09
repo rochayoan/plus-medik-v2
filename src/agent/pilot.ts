@@ -7,6 +7,7 @@ import { greetingMenu, isMenuMessage, lastAssistantMessage, MENU_CLOSING, MENU_L
 import { answerFingerprint } from "./answer-fingerprint.js";
 import { homeVisitMessage, runAgentTurn } from "./pipeline.js";
 import { asksPersonOnly, isOpeningOnly, isOpeningText, isQuoteAskOnly, isUnhelpfulReply, prepareAgentTurn, QUOTE_ASK_MESSAGE, summarizeDecision, type AgentContextOptions } from "./shadow.js";
+import type { TraceCollector } from "../trace.js";
 
 // PILOTO del nuevo agente (G7, Fase 4): el núcleo conversacional RESPONDE de verdad, pero SOLO a los números de una lista permitida y SOLO mientras el interruptor de la base diga «encendido». Para todos los demás
 // contactos nada cambia: no hay llamadas al modelo, no hay lecturas nuevas y responde el agente de siempre.
@@ -134,7 +135,7 @@ export interface AgentPilot {
   readonly mode: "pilot" | "live";
   isPilot(phone: string): boolean;
   // Decide y verifica la respuesta de UN lote de texto de un contacto del piloto. `undefined`: que responda la ruta de siempre.
-  produce(input: { from: string; turns: readonly ObservedTurn[]; handoff?: (reason: HandoffReason) => Promise<boolean> }): Promise<PilotReply | undefined>;
+  produce(input: { from: string; turns: readonly ObservedTurn[]; handoff?: (reason: HandoffReason) => Promise<boolean>; trace?: TraceCollector }): Promise<PilotReply | undefined>;
 }
 
 const digits = (phone: string): string => phone.replace(/\D/g, "");
@@ -172,22 +173,32 @@ export function createAgentPilot(options: AgentPilotOptions): AgentPilot {
   return {
     mode: options.everyone ? "live" : "pilot",
     isPilot,
-    async produce({ from, turns, handoff }) {
+    async produce({ from, turns, handoff, trace }) {
       if (!isPilot(from) || turns.length === 0) return undefined;
       const started = now();
       let cancelled = false;
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
         // 1. Interruptor: apagado o ilegible → ruta de siempre, sin tocar el modelo.
-        if (!(await options.switch.enabled())) return fallback("SWITCH_OFF");
-        if (now() < openUntil) return modelDown("BREAKER_OPEN");
+        if (!(await options.switch.enabled())) {
+          trace?.add("PRE_LLM", "PILOT_SWITCH_OFF", "FALLBACK" === "FALLBACK" ? "WARN" : "INFO", "Interruptor del agente apagado o ilegible; cae a modo esencial.");
+          return fallback("SWITCH_OFF");
+        }
+        if (now() < openUntil) {
+          trace?.add("PRE_LLM", "BREAKER_OPEN", "ERROR", "Corta-circuito abierto por fallos previos del LLM; silencio sin llamar al modelo.");
+          return modelDown("BREAKER_OPEN");
+        }
         const run = (async (): Promise<PilotReply | undefined> => {
           // 2. Mensajes del lote, mensajes recientes y herramientas.
           const prepared = await prepareAgentTurn(options.context, from, turns);
-          if (prepared.kind === "skip") return fallback(prepared.reason);
+          if (prepared.kind === "skip") {
+            trace?.add("PRE_LLM", `PREPARE_SKIP_${prepared.reason}`, "DROP", `prepareAgentTurn saltó el LLM (${prepared.reason}); cae a modo esencial.`, { reason: prepared.reason, mediaSkipped: prepared.mediaSkipped });
+            return fallback(prepared.reason);
+          }
           // Solo un saludo y nadie le respondió en las últimas 24 h (saludos previos sin respuesta no cuentan): el menú de intención, texto fijo del sistema (sin modelo).
           // Igual con una apertura sin intención concreta («Dra», «?», «¿con quién deseaba hablar?»): revisión del 21-nov.
           if (shouldShowGreetingMenu(isOpeningOnly(prepared.utterances), prepared.recent, isOpeningText)) {
+            trace?.add("PRE_LLM", "MENU_SHOWN", "INFO", "Solo saludo/apertura sin conversación previa; muestra menú fijo sin llamar al LLM.");
             options.log("agent_pilot", { status: "MENU", utterances: prepared.utterances.length, latencyMs: now() - started, model: options.modelName });
             options.log("agent_menu", { event: "SHOWN" });
             return { body: greetingMenu(new Date(now())), result: "conversation", processingStatus: "COMPLETED", stale: "NEWER_TURN", signature: "AGENT:MENU", quality: "ANSWER", quotedStudyIds: [], menu: true };
@@ -196,6 +207,7 @@ export function createAgentPilot(options: AgentPilotOptions): AgentPilot {
           const lone = prepared.utterances.length === 1 ? menuNumberOf(prepared.utterances[0]!.text) : undefined;
           const lastAssistant = lastAssistantMessage(prepared.recent);
           if (lone !== undefined && lastAssistant && isMenuMessage(lastAssistant)) {
+            trace?.add("PRE_LLM", "MENU_INVALID_CHOICE", "WARN", `Número fuera del menú (${lone}); reenvía opciones sin llamar al LLM.`, { number: lone });
             options.log("agent_menu", { event: "INVALID_CHOICE" });
             return { body: ["Esa opción no está en el menú 😊 Elige una de estas:", "", ...MENU_LINES, "", MENU_CLOSING].join("\n"), result: "conversation", processingStatus: "COMPLETED", stale: "NEWER_TURN", signature: "AGENT:MENU", quality: "ANSWER", quotedStudyIds: [], menuEvent: { event: "INVALID_CHOICE" } };
           }
@@ -204,6 +216,7 @@ export function createAgentPilot(options: AgentPilotOptions): AgentPilot {
           const afterMenu = lastAssistant !== undefined && isMenuMessage(lastAssistant);
           const quoteAskByNumber = prepared.utterances.some((utterance) => utterance.text === MENU_OPTIONS[0]!.canonical);
           if (isQuoteAskOnly(prepared.utterances) && (afterMenu || prepared.recent.every((entry) => entry.from === "PATIENT" && isOpeningText(entry.text)))) {
+            trace?.add("PRE_LLM", "QUOTE_ASK_SHORTCIRCUIT", "INFO", "Pedido de cotización sin estudios nombrados; responde texto fijo sin llamar al LLM.");
             options.log("agent_pilot", { status: "QUOTE_ASK", utterances: prepared.utterances.length, latencyMs: now() - started, model: options.modelName });
             const reply: PilotReply = { body: QUOTE_ASK_MESSAGE, result: "conversation", processingStatus: "COMPLETED", stale: "NEWER_TURN", signature: "AGENT:QUOTE_ASK", quality: "ANSWER", quotedStudyIds: [] };
             return afterMenu && !quoteAskByNumber ? { ...reply, menuEvent: { event: "CHOSEN", option: "QUOTE", via: "WORDS" } } : reply;
@@ -211,10 +224,13 @@ export function createAgentPilot(options: AgentPilotOptions): AgentPilot {
           const capabilities: Capabilities = { handoff: Boolean(options.handoffEnabled && handoff), quote: options.context.capabilities?.quote ?? true };
           // Pide una persona y aquí NO se puede registrar la derivación (sin cola al CRM): el modelo no responde «no puedo pasarle con alguien» (suena a sistema roto); lo atiende el modo esencial, que da el texto fijo de derivación.
           // Si en el mismo mensaje piden precios, el agente los atiende.
-          if (!capabilities.handoff && asksPersonOnly(prepared.utterances)) return fallback("HUMAN_NO_HANDOFF");
+          if (!capabilities.handoff && asksPersonOnly(prepared.utterances)) {
+            trace?.add("PRE_LLM", "HUMAN_NO_HANDOFF_FALLBACK", "WARN", "Pide una persona y handoff=false; cae al modo esencial sin llamar al LLM.");
+            return fallback("HUMAN_NO_HANDOFF");
+          }
           // 3. Decide (plan → herramientas → texto libre → verificación por procedencia → derivación registrada si hace falta).
           const decision = await runAgentTurn(
-            { model: options.model, tools: prepared.tools, ...(capabilities.handoff && handoff ? { handoff } : {}), cancelled: () => cancelled },
+            { model: options.model, tools: prepared.tools, ...(capabilities.handoff && handoff ? { handoff } : {}), cancelled: () => cancelled, ...(trace ? { trace } : {}) },
             { utterances: prepared.utterances, recent: prepared.recent, capabilities, now: new Date(now()) }
           );
           options.log("agent_pilot", { ...summarizeDecision(decision, { utterances: prepared.utterances.length, mediaSkipped: prepared.mediaSkipped, latencyMs: now() - started, model: options.modelName }), ...(decision.handoffRegistered ? { handoff: "REGISTERED" } : {}) });
@@ -225,9 +241,13 @@ export function createAgentPilot(options: AgentPilotOptions): AgentPilot {
           if (decision.status === "SILENT" && !cancelled) return { body: "", result: "conversation", processingStatus: "COMPLETED", stale: "NEWER_TURN", quality: "ANSWER", quotedStudyIds: [], silent: true };
           // Un texto rechazado con la cotización del sistema ya armada trae una respuesta de respaldo (frase fija + cotización): se envía esa, no el modo esencial (01-dic).
           const usable = decision.status === "VERIFIED" || (decision.status === "REJECTED" && decision.quoted === true);
-          if (!usable || !decision.reply || cancelled) return undefined;
+          if (!usable || !decision.reply || cancelled) {
+            trace?.add("FALLBACK", "PILOT_FALLBACK_TO_ESSENTIAL", "DROP", `Decisión no usable (status=${decision.status}, cancelled=${cancelled}); cae al modo esencial.`);
+            return undefined;
+          }
           // El redactor solo saludó («Hola, buenos días.») o preguntó en general qué necesita, sin ningún dato: sale el menú, que ofrece todos los caminos (revisión del 21-nov).
           if (decision.toolRuns.length === 0 && !decision.quoted && !decision.handoffRequested && isUnhelpfulReply(decision.reply)) {
+            trace?.add("POST_PLAN", "UNHELPFUL_REPLY_REPLACED", "WARN", "Respuesta del redactor detectada como genérica/inútil; reemplazada por menú.", { originalReply: decision.reply });
             options.log("agent_menu", { event: "SHOWN", reason: "UNHELPFUL_REPLY" });
             return { body: greetingMenu(new Date(now())), result: "conversation", processingStatus: "COMPLETED", stale: "NEWER_TURN", signature: "AGENT:MENU", quality: "ANSWER", quotedStudyIds: [], menu: true };
           }
@@ -239,10 +259,16 @@ export function createAgentPilot(options: AgentPilotOptions): AgentPilot {
         })();
         const limit = new Promise<"TIMEOUT">((resolve) => { timer = setTimeout(() => resolve("TIMEOUT"), deadlineMs); timer.unref?.(); });
         const winner = await Promise.race([run, limit]);
-        if (winner === "TIMEOUT") { cancelled = true; noteOutcome(false); return modelDown("DEADLINE", { latencyMs: now() - started }); }
+        if (winner === "TIMEOUT") {
+          cancelled = true;
+          noteOutcome(false);
+          trace?.add("ERROR", "PILOT_DEADLINE_TIMEOUT", "ERROR", `Plazo máximo del piloto vencido (${deadlineMs} ms); silencio.`, { latencyMs: now() - started });
+          return modelDown("DEADLINE", { latencyMs: now() - started });
+        }
         return winner;
       } catch {
         cancelled = true;
+        trace?.add("ERROR", "PILOT_UNHANDLED_ERROR", "ERROR", "Error inesperado en createAgentPilot; silencio.");
         return modelDown("ERROR");
       } finally {
         if (timer) clearTimeout(timer);

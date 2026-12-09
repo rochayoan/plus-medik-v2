@@ -47,7 +47,7 @@ Reglas estrictas:
 - No uses el diagnóstico ni el contexto médico para completar o inferir estudios.
 - No infieras IgG por IgM ni al revés.
 - Veredictos:
-  - confirmed: se ve claramente en la imagen que ese estudio fue solicitado, tal como está descrito en la disputa.
+  - confirmed: se ve claramente en la imagen que ese estudio fue solicitado, tal como está descrito en la disputa (en formularios con casillas, una X o marca junto a la casilla acompañada de subrayado sobre el nombre del estudio confirma claramente esa línea).
   - rejected: se ve claramente que ese estudio NO fue solicitado (por ejemplo, el texto visible es otro).
   - unresolved: si no es claro visualmente, o la imagen no permite demostrarlo.
 - En "reason" explica brevemente qué se ve en la imagen.
