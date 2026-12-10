@@ -8,6 +8,8 @@ import {
   summarizeSession, withNote, compactQuote, type ItemResult, type QuoteBeginResult, type QuoteCloseInput, type QuoteCloseResult, type QuoteReadResult, type QuoteSessionsConfig, type QuoteTexts, type SessionItem, type SessionReply, type TextDoubt
 } from "./quote-session.js";
 import { summarizeAiFailures } from "./provider-error.js";
+import { postQuoteConfirmMessage } from "./business-answers.js";
+import { isStrictYes } from "./quote-confirm.js";
 import { looksAutomated, looksLikeOwnReply } from "./reply-guard.js";
 import { asksForPrice, classifyText } from "./text-handler.js";
 import type { CatalogStudy } from "./types.js";
@@ -389,8 +391,16 @@ export function sessionTextProducer(turn: SessionTurn, deps: QuoteDeps, config: 
   }
 
   // «sí», «no» o el número de una opción: solo significan algo con una solicitud abierta; sin ella es un mensaje cualquiera.
-  async function answer(ctx: TurnContext, reply: SessionReply): Promise<Produced> {
-    if (reply.kind === "YES") return finalize(ctx, "AUTO", () => handOver(ctx));
+  async function answer(ctx: TurnContext, reply: SessionReply, strictYes = false): Promise<Produced> {
+    if (reply.kind === "YES") {
+      return finalize(ctx, "AUTO", async () => {
+        if (strictYes && (await recentQuote?.(ctx)) === true) {
+          deps.log("quote_session", { event: "confirm_after_quote" });
+          return plain(postQuoteConfirmMessage());
+        }
+        return handOver(ctx);
+      });
+    }
     let read: Settled | undefined;
     try {
       read = await readSession(ctx, false);
@@ -435,7 +445,7 @@ export function sessionTextProducer(turn: SessionTurn, deps: QuoteDeps, config: 
       if (category === "MEDICAL" || category === "HUMAN_REQUEST" || category === "INFO_REQUEST" || category === "GREETING") return await handOver(ctx);
       if (config.isInfoQuestion?.(text)) return await handOver(ctx);
       const reply = parseSessionReply(text);
-      if (reply) return await answer(ctx, reply);
+      if (reply) return await answer(ctx, reply, isStrictYes(text));
       // Una pregunta general (qué es, para qué sirve...) no es una lista de estudios: la atiende el manejador de siempre.
       if (isGeneralQuestion(text)) return await handOver(ctx);
       let catalog: CatalogStudy[];

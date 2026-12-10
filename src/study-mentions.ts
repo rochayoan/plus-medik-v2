@@ -28,12 +28,13 @@ const TRAILING_QUALIFIER = new Set([
 ]);
 // Menciones que no nombran ningún estudio («precio de los examen», «los laboratorios», «por favor»): se descartan.
 const GENERIC_WORDS = new Set([
-  "precio", "precios", "costo", "costos", "cotizacion", "cotizar", "valor", "examen", "examenes", "estudio", "estudios", "laboratorio", "laboratorios", "labo", "labos", "analisis", "prueba", "pruebas",
+  "precio", "precios", "costo", "costos", "cotizacion", "cotizar", "cotizame", "cotiza", "cotice", "cotices", "valor", "examen", "examenes", "estudio", "estudios", "laboratorio", "laboratorios", "labo", "labos", "analisis", "prueba", "pruebas",
   "de", "del", "los", "las", "el", "la", "un", "una", "unos", "estos", "esos", "este", "ese", "mis", "mi", "por", "favor", "porfa", "porfavor", "gracias", "quiero", "necesito", "cuanto", "cuesta", "cuestan", "sale", "salen",
   // charla alrededor de los estudios («buenas tardes», «quisiera saber si realizan el», «me pidieron estos»)
   "hola", "buenas", "buenos", "buen", "dia", "dias", "tarde", "tardes", "noche", "noches", "disculpe", "disculpa", "saludos", "doctora", "doctor", "dra", "dr", "lic", "licenciada", "senorita",
   "quisiera", "queria", "saber", "si", "realizan", "realiza", "hacen", "hace", "tienen", "tiene", "hay", "me", "le", "les", "podria", "puede", "pueden", "dar", "decir", "que", "con", "y", "o", "para",
-  "estas", "esas", "aqui", "ayuda", "consulta", "informacion", "info", "pidieron", "piden", "pide", "mandaron", "manda", "orden", "receta", "medico", "detallados", "detallado", "detalle", "ademas", "tambien", "otro", "otra"
+  "estas", "esas", "esta", "esto", "esa", "ese", "igual", "ambas", "ambos", "aqui", "ayuda", "consulta", "informacion", "info", "pidieron", "piden", "pide", "mandaron", "manda", "orden", "receta", "medico", "detallados", "detallado", "detalle", "ademas", "tambien", "otro", "otra",
+  "indicar", "indicaron", "indico", "indica", "indicando", "registro", "paciente", "datos", "sirve", "sirven"
 ]);
 const isGeneric = (text: string): boolean => tokens(text).every((token) => GENERIC_WORDS.has(token));
 

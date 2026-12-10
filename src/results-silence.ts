@@ -21,7 +21,6 @@ const RESULTS_HOURS =/\b(horario\w* (de )?(entrega|retiro|recogida) (de )?result
 
 // Consultas sobre un resultado YA realizado (¿ya está?, ¿puedo recogerlo?, enviarlo, contraseña, acceso): una persona verifica con el nombre del paciente o el comprobante. Se distinguen de preguntar
 // cuánto TARDA un resultado (información para hacerse un estudio), que sigue el flujo normal con los tiempos del catálogo.
-const READY_INTENT = /\b(ya (esta|estan|salio|salieron|llego|llegaron|puedo|pueden)|estan? listos?|cuando (me |nos )?(entregan|entregaran|estan|esta|salen|sale|llegan)|como (va|vas|van)|recoger|recojo|retirar|retiro|buscar|pasar\w* (a|por|el|los)|enviar\w*|mandar\w*|por este medio|link|enlace|contrasena|clave|acceso|entrar|ingresar|sistema|descarg\w*|pdf|a que hora (entregan|puedo|pasar|salen|estan))\b/;
 const TURNAROUND_INFO = /\b(cuanto (tiempo )?(demora|demoran|tarda|tardan|tardara|tardaran)|en cuanto tiempo|en cuantos dias|cuantos dias (demora|tarda|tardan))\b/;
 const MINE = /\b(mis|mi|me|nos|ya esta|ya estan|ya salio|ya salieron|recoger|enlace|link|contrasena|sistema)\b/;
 const INTERPRET = /\b(significa\w*|interpret\w*|positivo|negativo|alto|baja|bajo|normal|enfermedad|diagnos\w*)\b/;
@@ -37,7 +36,7 @@ const PENDING_DELIVERY = /\b(?:me|nos|le|les) (?:tenian|tenia|iban|iba|habian|ha
 const SAMPLE_DONE =/\b(ya )?(me (tomaron|sacaron)|le (tomaron|sacaron)|deje|traje|lleve|envie|mande|entregue) (la |mi |las |mis |una |unas |su |sus )?muestras?\b/g;
 // Problemas para ver el resultado en línea («me pide orden y contraseña», «no logro entrar a su sistema»): son del camino de resultados aunque no digan «resultado».
 const PORTAL = /\b(contrasena|clave)\b.*\b(orden|entrar|ingresar|resultado\w*|sistema|pagina)\b|\b(orden|entrar|ingresar)\b.*\b(contrasena|clave)\b|\b(entrar|ingresar|acceder|abrir)\b.*\b(sistema|pagina|portal|plataforma)\b/;
-const HYPOTHETICAL = /\b(entregarian|entregaria|estaria|estarian|saldria|saldrian|tendria|tendrian|demoraria|demorarian|tardaria|tardarian)\b/;
+const HYPOTHETICAL = /\b(entregarian|entregaria|estaria|estarian|saldria|saldrian|tendria|tendrian|demoraria|demorarian|tardaria|tardarian)\b|\b(?:podria|podrian|pueden)\s+(?:entregar\w*|salir|estar|tener\w*)\b/;
 const HOW_LONG = /\b(en cuanto( tiempo)?|cuantas horas|cuantos dias|en que tiempo|que tiempo)\b/;
 const NEED_BY = /\b(?:necesito|necesitaria|debo tener|tengo que tener|tendria que tener|me hace falta|los necesito|lo necesito|los requiero)\b[^.?!\n]{0,50}\bpara (?:el|la|mi|este|esta|el dia) ?(?:lunes|martes|miercoles|jueves|viernes|sabado|domingo|manana|pasado manana|consulta|cita|control|viaje|trabajo|operacion|cirugia|\d{1,2})\b/;
 const ALREADY = /\b(ya|listos?|salio|salieron|ayer|anoche|esta manana|hace \d+ dias|el (lunes|martes|miercoles|jueves|viernes|sabado|domingo))\b/;
