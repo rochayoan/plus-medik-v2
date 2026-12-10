@@ -8,10 +8,11 @@ import { RESULT_CORRECTION_MESSAGE } from "../result-correction.js";
 import { RESULTS_NAME_ASK } from "../results-silence.js";
 import type { Capabilities, Fact, HandoffReason, ModelUsage, RecentEntry, ToolCall } from "./contracts.js";
 import type { ClassifiedIntent, IntentRouterResult, RouterIntent } from "./intent-router.js";
+import { classifyIntents, mergeUnansweredTexts } from "./intent-router.js";
 import { AGENT_LIMITS, RESPOND_INSTRUCTIONS, type AgentClient } from "./openai.js";
 import { answerFingerprint, withMapLink } from "./pilot.js";
 import { QUOTE_FALLBACK_TEXT, homeVisitMessage } from "./pipeline.js";
-import { QUOTE_ASK_MESSAGE } from "./shadow.js";
+import { buildAgentTools, QUOTE_ASK_MESSAGE, type AgentContextOptions } from "./shadow.js";
 import { runToolCalls, type ToolRegistry } from "./tools.js";
 import type { TraceCollector } from "../trace.js";
 import { verifyReply } from "./verify.js";
@@ -479,5 +480,104 @@ export async function executeRoutedIntents(
     handoffReasons,
     ...(signature ? { signature } : {}),
     usage
+  };
+}
+
+export function createIntentRouterRunner(options: {
+  mode: "shadow" | "on";
+  client: AgentClient;
+  modelName: string;
+  context: AgentContextOptions;
+  settleMs?: number;
+}) {
+  return {
+    mode: options.mode,
+    modelName: options.modelName,
+    ...(options.settleMs !== undefined ? { settleMs: options.settleMs } : {}),
+    async classifyShadow(input: {
+      from: string;
+      messageId: string;
+      contactKey?: string;
+      excludeIds: readonly string[];
+      texts: readonly string[];
+      trace?: TraceCollector;
+    }) {
+      const recent = options.context.recent && input.contactKey
+        ? await options.context.recent({ from: input.from, messageId: input.messageId, contactKey: input.contactKey, excludeIds: input.excludeIds }).catch(() => [])
+        : [];
+      const routing = await classifyIntents({
+        client: options.client,
+        input: { texts: input.texts, recent },
+        ...(input.trace ? { trace: input.trace } : {})
+      }).catch(() => undefined);
+      if (!routing) return undefined;
+      return { intents: routing.intents.map((i) => i.intent), needsClarification: routing.needsClarification };
+    },
+    async runTurn(input: {
+      from: string;
+      messageId: string;
+      contactKey?: string;
+      excludeIds: readonly string[];
+      texts: readonly string[];
+      photoJustAnswered: boolean;
+      handoff?: (reason: HandoffReason) => Promise<boolean>;
+      trace?: TraceCollector;
+    }) {
+      const recent = options.context.recent && input.contactKey
+        ? await options.context.recent({ from: input.from, messageId: input.messageId, contactKey: input.contactKey, excludeIds: input.excludeIds }).catch(() => [])
+        : [];
+      const now = new Date();
+      const mergedInput = mergeUnansweredTexts(input.texts, recent, now);
+      const texts = mergedInput.texts;
+      if (mergedInput.mergedCount > 0) {
+        input.trace?.add("PRE_LLM", "ROUTER_MERGED_UNANSWERED", "INFO", `Se fusionaron ${mergedInput.mergedCount} mensaje(s) previos sin respuesta con el turno actual.`, {
+          mergedCount: mergedInput.mergedCount,
+          texts
+        });
+      }
+      const routing = await classifyIntents({
+        client: options.client,
+        input: { texts, recent },
+        ...(input.trace ? { trace: input.trace } : {})
+      });
+      if (routing.modelDown) {
+        input.trace?.add("ERROR", "ROUTER_MODEL_DOWN_SILENT", "ERROR", `Fallo técnico del router (${routing.error ?? "UNKNOWN"}); se cierra en silencio sin marcar atendido.`);
+        return { kind: "model_down" as const, ...(routing.error ? { error: routing.error } : {}) };
+      }
+      if (
+        input.photoJustAnswered &&
+        routing.intents.every(
+          (i) =>
+            (i.intent === "QUOTE_STUDIES" && i.subAction === "ASK_HOW_TO_QUOTE" && i.studies.length === 0) ||
+            i.intent === "COURTESY_ACK" ||
+            i.intent === "GREETING_MENU"
+        )
+      ) {
+        input.trace?.add("POST_PLAN", "ROUTER_PHOTO_ALREADY_ANSWERED", "DROP", "La foto recién cotizó la receta; el texto que pedía cotizarla se cierra en silencio sin pedir foto de nuevo.", {
+          intents: routing.intents.map((i) => `${i.intent}:${i.subAction}`)
+        });
+        return { kind: "photo_already_answered" as const };
+      }
+      const tools = buildAgentTools(options.context, input.contactKey);
+      const routed = await executeRoutedIntents(routing, {
+        texts,
+        recent,
+        now,
+        tools,
+        capabilities: { handoff: input.handoff !== undefined, quote: options.context.capabilities?.quote ?? true },
+        client: options.client,
+        ...(input.handoff ? { handoff: input.handoff } : {}),
+        ...(input.trace ? { trace: input.trace } : {})
+      });
+      return {
+        kind: "routed" as const,
+        body: routed.body,
+        silent: routed.silent,
+        menu: routed.menu,
+        result: routed.result,
+        quotedStudyIds: routed.quotedStudyIds,
+        ...(routed.signature ? { signature: routed.signature } : {})
+      };
+    }
   };
 }

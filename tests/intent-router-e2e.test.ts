@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { AuditRepository } from "../src/audit.js";
 import { AT_DOOR_MESSAGE } from "../src/at-door.js";
 import type { AgentClient } from "../src/agent/openai.js";
+import { createIntentRouterRunner } from "../src/agent/intent-handlers.js";
 import type { RecentEntry } from "../src/agent/contracts.js";
 import type { TraceEventInput } from "../src/trace.js";
 import { processTurns, type IncomingTurn } from "../src/turns.js";
@@ -105,7 +106,7 @@ function buildE2eDeps(options: {
           }
         : {}),
       ...(options.photoInProgress ? { photoInProgress: options.photoInProgress } : {}),
-      intentRouter: {
+      intentRouter: createIntentRouterRunner({
         mode: "on" as const,
         client: options.client,
         modelName: "gpt-6.1-sol",
@@ -117,7 +118,7 @@ function buildE2eDeps(options: {
           recent: async () => options.recent ?? [],
           capabilities: { handoff: true, quote: true }
         }
-      }
+      })
     } as unknown as NonNullable<QuoteDeps["turns"]>
   } as unknown as QuoteDeps;
 

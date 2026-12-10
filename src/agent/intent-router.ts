@@ -29,14 +29,6 @@ export const ROUTER_INTENTS = [
 ] as const;
 
 export type RouterIntent = (typeof ROUTER_INTENTS)[number];
-export type IntentRouterMode = "off" | "shadow" | "on";
-
-export function resolveIntentRouterMode(env: Record<string, string | undefined>): IntentRouterMode {
-  const raw = env.PLUSMEDIK_INTENT_ROUTER?.trim().toLowerCase();
-  if (raw === "on") return "on";
-  if (raw === "shadow") return "shadow";
-  return "off";
-}
 
 export const ROUTER_SUB_ACTIONS = [
   "DEFAULT",
@@ -227,7 +219,7 @@ export async function classifyIntents(options: {
     const response = await options.client.run({
       instructions: INTENT_ROUTER_INSTRUCTIONS,
       input: formatRouterInput(options.input),
-      schemaName: "plusmedik_intent_router",
+      schemaName: "plusmedik_agent_intent_router",
       schema: ROUTER_JSON_SCHEMA,
       maxOutputTokens: Math.min(AGENT_LIMITS.planMaxOutputTokens, 1200),
       timeoutMs: options.timeoutMs ?? AGENT_LIMITS.timeoutMs

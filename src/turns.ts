@@ -22,9 +22,6 @@ import { joinStudyFragments } from "./text-fragments.js";
 import { deferClosing, mergeContactTurns, mergeProduced, type BatchUnit } from "./turn-batch.js";
 import { imageCaptionOf, imageProducer, maskPhone, TECHNICAL_ISSUE_MESSAGE, type IncomingImage, type QuoteDeps } from "./whatsapp-quote.js";
 import { createTraceCollector, type TraceCollector } from "./trace.js";
-import { classifyIntents, mergeUnansweredTexts } from "./agent/intent-router.js";
-import { executeRoutedIntents } from "./agent/intent-handlers.js";
-import { buildAgentTools } from "./agent/shadow.js";
 
 // Turnos conversacionales (G2.0): cualquier mensaje ENTRANTE de un contacto (imagen, texto u otro) se procesa con la misma máquina de seguridad que ya protegía a las
 // imágenes (guarded-turn.ts: claim con lease, reserva de envío, comprobación de pausa humana, un envío incierto jamás se reenvía) más lo que necesitan varios
@@ -1028,61 +1025,26 @@ async function processContactBatch(
           }
         }
 
-        const recent = routerConfig.context.recent && contactKey
-          ? await routerConfig.context.recent({ from, messageId: leadId, contactKey, excludeIds: contactTurns.map((t) => t.messageId) }).catch(() => [])
-          : [];
-        const now = new Date();
-        const mergedInput = mergeUnansweredTexts(rawTexts, recent, now);
-        const texts = mergedInput.texts;
-        if (mergedInput.mergedCount > 0) {
-          contactTrace?.add("PRE_LLM", "ROUTER_MERGED_UNANSWERED", "INFO", `Se fusionaron ${mergedInput.mergedCount} mensaje(s) previos sin respuesta con el turno actual.`, {
-            mergedCount: mergedInput.mergedCount,
-            texts
-          });
-        }
-        const routing = await classifyIntents({
-          client: routerConfig.client,
-          input: { texts, recent },
-          ...(contactTrace ? { trace: contactTrace } : {})
-        });
-        // Blindaje ante caída/timeout/JSON roto del modelo: cerramos en silencio sin marcar como atendido para que recepción lo vea y nunca mandemos una respuesta rota.
-        if (routing.modelDown) {
-          await Promise.all(drafts.map((draft) => draft.claimed.skip().catch(() => undefined)));
-          included = runnable.map(() => true);
-          contactTrace?.add("ERROR", "ROUTER_MODEL_DOWN_SILENT", "ERROR", `Fallo técnico del router (${routing.error ?? "UNKNOWN"}); se cierra en silencio sin marcar atendido.`);
-          return closeSilent();
-        }
-        // Si la foto recién terminó de responder y el texto que llegó mientras tanto solo pedía cotizar la receta (sin estudios nuevos ni otra pregunta), no pedimos otra vez la foto.
-        if (
-          photoJustAnswered &&
-          routing.intents.every(
-            (i) =>
-              (i.intent === "QUOTE_STUDIES" && i.subAction === "ASK_HOW_TO_QUOTE" && i.studies.length === 0) ||
-              i.intent === "COURTESY_ACK" ||
-              i.intent === "GREETING_MENU"
-          )
-        ) {
-          await Promise.all(drafts.map((draft) => draft.claimed.skip().catch(() => undefined)));
-          included = runnable.map(() => true);
-          contactTrace?.add("POST_PLAN", "ROUTER_PHOTO_ALREADY_ANSWERED", "DROP", "La foto recién cotizó la receta; el texto que pedía cotizarla se cierra en silencio sin pedir foto de nuevo.", {
-            intents: routing.intents.map((i) => `${i.intent}:${i.subAction}`)
-          });
-          deps.turns?.convState?.agentReply({ from, messageId: `silent:${leadId}`, replyTo: leadId, reply: { body: "", result: "silent", quality: "ANSWER" } });
-          return closeSilent();
-        }
-        const tools = buildAgentTools(routerConfig.context, contactKey);
-        const routed = await executeRoutedIntents(routing, {
-          texts,
-          recent,
-          now,
-          tools,
-          capabilities: { handoff: crm !== undefined, quote: routerConfig.context.capabilities?.quote ?? true },
-          client: routerConfig.client,
+        const routedOutcome = await routerConfig.runTurn({
+          from,
+          messageId: leadId,
+          ...(contactKey ? { contactKey } : {}),
+          excludeIds: contactTurns.map((t) => t.messageId),
+          texts: rawTexts,
+          photoJustAnswered,
           ...(crm ? { handoff: async (reason: keyof typeof REASONS) => (await crm.submit(ctx, [{ kapsoMessageId: leadId, contactPhone: from, kind: "CONVERSATION", reasons: [REASONS[reason]], ...(LABELS[reason] ? { label: LABELS[reason] } : {}) }]))[0]?.state === "REGISTERED" } : {}),
           ...(contactTrace ? { trace: contactTrace } : {})
         });
         await Promise.all(drafts.map((draft) => draft.claimed.skip().catch(() => undefined)));
         included = runnable.map(() => true);
+        if (routedOutcome.kind === "model_down") {
+          return closeSilent();
+        }
+        if (routedOutcome.kind === "photo_already_answered") {
+          deps.turns?.convState?.agentReply({ from, messageId: `silent:${leadId}`, replyTo: leadId, reply: { body: "", result: "silent", quality: "ANSWER" } });
+          return closeSilent();
+        }
+        const routed = routedOutcome;
         if (routed.silent) {
           contactTrace?.add("DELIVERY", "ROUTER_SILENT", "INFO", "Turno cerrado en silencio por el router.");
           deps.turns?.convState?.agentReply({ from, messageId: `silent:${leadId}`, replyTo: leadId, reply: { body: "", result: "silent", quality: "ANSWER" } });
@@ -1189,16 +1151,16 @@ async function processContactBatch(
         }
         if (routerConfig?.mode === "shadow") {
           const shadowKey = deps.turns?.contactKeyFor(from);
-          const shadowRecent = routerConfig.context.recent && shadowKey
-            ? await routerConfig.context.recent({ from, messageId: leadId, contactKey: shadowKey, excludeIds: contactTurns.map((t) => t.messageId) }).catch(() => [])
-            : [];
-          const shadowRouting = await classifyIntents({
-            client: routerConfig.client,
-            input: { texts: contactTurns.map((t) => t.text!), recent: shadowRecent },
+          const shadowRouting = await routerConfig.classifyShadow({
+            from,
+            messageId: leadId,
+            ...(shadowKey ? { contactKey: shadowKey } : {}),
+            excludeIds: contactTurns.map((t) => t.messageId),
+            texts: contactTurns.map((t) => t.text!),
             ...(contactTrace ? { trace: contactTrace } : {})
           }).catch(() => undefined);
           if (shadowRouting) {
-            deps.log("intent_router_shadow", { intents: shadowRouting.intents.map((i) => i.intent), needsClarification: shadowRouting.needsClarification });
+            deps.log("intent_router_shadow", { intents: shadowRouting.intents, needsClarification: shadowRouting.needsClarification });
           }
         }
         const piloted = await pilot.produce({

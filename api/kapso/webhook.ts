@@ -15,7 +15,8 @@ import { handleKapsoWebhook } from "../../src/kapso-webhook.js";
 import { createSupabaseKnowledgeStore, KnowledgeService } from "../../src/knowledge/index.js";
 import { ANSWER_TEXTS, answerFromKnowledge, detectTopics, lazyKnowledge, ttlCache } from "../../src/knowledge-answers.js";
 import { createOpenAiAgentClient, resolveAgentSettings } from "../../src/agent/openai.js";
-import { resolveIntentRouterMode } from "../../src/agent/intent-router.js";
+import { createIntentRouterRunner } from "../../src/agent/intent-handlers.js";
+import { resolveIntentRouterMode } from "../../src/intent-router-config.js";
 import { createAgentPilot, createPilotSwitch, createRecentProvider } from "../../src/agent/pilot.js";
 import { createSupabaseTraceSink, resolveDebugTracesEnabled } from "../../src/trace.js";
 import { resolveAgentMode } from "../../src/agent/pipeline.js";
@@ -338,13 +339,13 @@ const routerApiKey = process.env.OPENAI_API_KEY?.trim();
 const rawRouterSettleMs = Number(process.env.PLUSMEDIK_ROUTER_SETTLE_MS ?? "3000");
 const routerSettleMs = Number.isFinite(rawRouterSettleMs) ? Math.max(0, Math.min(15_000, Math.trunc(rawRouterSettleMs))) : 3000;
 const intentRouter = intentRouterMode !== "off" && turnsEnabled && textHandlerEnabled && routerModelName && routerApiKey
-  ? {
+  ? createIntentRouterRunner({
       mode: intentRouterMode,
       client: createOpenAiAgentClient({ apiKey: routerApiKey, model: routerModelName, reasoningEffort: "low" }),
       modelName: routerModelName,
       context: agentContextOptions,
       settleMs: routerSettleMs
-    }
+    })
   : undefined;
 if (intentRouter) logLine("intent_router_scope", { mode: intentRouter.mode, model: intentRouter.modelName, settleMs: intentRouter.settleMs });
 

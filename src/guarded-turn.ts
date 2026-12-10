@@ -4,9 +4,7 @@ import type { AttentionConfig } from "./attention-filter.js";
 import type { AudioPipeline } from "./audio/service.js";
 import type { ConversationMemory } from "./conversation-memory.js";
 import type { AgentPilot } from "./agent/pilot.js";
-import type { AgentClient } from "./agent/openai.js";
-import type { AgentContextOptions } from "./agent/shadow.js";
-import type { TraceSink } from "./trace.js";
+import type { TraceCollector, TraceSink } from "./trace.js";
 import type { ReplyQuality } from "./conversation-state.js";
 import type { ConversationRecorder } from "./conversation-state-store.js";
 import type { CrmHandoff } from "./crm-outbox/types.js";
@@ -104,10 +102,38 @@ export interface TurnsConfig {
   // Router de intenciones LLM-First (Fase 1, apagado si falta): shadow compara en logs; on salta las reglas por palabras clave y despacha por intent-router + intent-handlers.
   intentRouter?: {
     mode: "shadow" | "on";
-    client: AgentClient;
     modelName: string;
-    context: AgentContextOptions;
     settleMs?: number;
+    classifyShadow(input: {
+      from: string;
+      messageId: string;
+      contactKey?: string;
+      excludeIds: readonly string[];
+      texts: readonly string[];
+      trace?: TraceCollector;
+    }): Promise<{ intents: string[]; needsClarification: boolean } | undefined>;
+    runTurn(input: {
+      from: string;
+      messageId: string;
+      contactKey?: string;
+      excludeIds: readonly string[];
+      texts: readonly string[];
+      photoJustAnswered: boolean;
+      handoff?: (reason: "HUMAN_REQUEST" | "MEDICAL" | "OUT_OF_SCOPE" | "ALLIED_LAB" | "HOME_VISIT" | "STUDY_TO_CONFIRM") => Promise<boolean>;
+      trace?: TraceCollector;
+    }): Promise<
+      | { kind: "model_down"; error?: string }
+      | { kind: "photo_already_answered" }
+      | {
+          kind: "routed";
+          body: string;
+          silent: boolean;
+          menu: boolean;
+          result: "conversation" | "quoted";
+          quotedStudyIds: string[];
+          signature?: string;
+        }
+    >;
   };
   // Métodos de pago IGNORADOS (ausente = como siempre): un mensaje que solo trata de cómo pagar no se atiende (ni se reclama), y en los demás se quitan las frases de pago antes de entenderlos. Ver src/payment-talk.ts.
   ignorePayment?: boolean;
