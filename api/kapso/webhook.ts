@@ -14,8 +14,11 @@ import { contactKeyOf, createAttentionRepository, type AttentionRepository } fro
 import { handleKapsoWebhook } from "../../src/kapso-webhook.js";
 import { createSupabaseKnowledgeStore, KnowledgeService } from "../../src/knowledge/index.js";
 import { ANSWER_TEXTS, answerFromKnowledge, detectTopics, lazyKnowledge, ttlCache } from "../../src/knowledge-answers.js";
-import { resolveAgentSettings } from "../../src/agent/openai.js";
+import { createOpenAiAgentClient, resolveAgentSettings } from "../../src/agent/openai.js";
+import { createIntentRouterRunner } from "../../src/agent/intent-handlers.js";
+import { resolveIntentRouterMode } from "../../src/intent-router-config.js";
 import { createAgentPilot, createPilotSwitch, createRecentProvider } from "../../src/agent/pilot.js";
+import { createSupabaseTraceSink, resolveDebugTracesEnabled } from "../../src/trace.js";
 import { resolveAgentMode } from "../../src/agent/pipeline.js";
 import { GREETING_WAIT_MS, isMenuMessage, lastAssistantMessage, menuChoiceDecision } from "../../src/greeting-menu.js";
 import { createPendingInboundCheck } from "../../src/kapso-pending.js";
@@ -319,6 +322,33 @@ const correctionAckedCheck = async ({ from, messageId, excludeIds }: { from: str
 };
 // Medición del menú (migración 26). Sin la migración solo se registra un código; el paciente no nota nada.
 const menuEvents = createMenuEventRecorder({ log: logLine });
+const traceSink = resolveDebugTracesEnabled(process.env) ? createSupabaseTraceSink() : undefined;
+const agentContextOptions = {
+  loadCatalog: ttlCache(() => loadActiveCatalog(), 60_000),
+  // Ubicación y horario general: primero los datos comerciales de Git (BUSINESS_DATA); lo demás, el conocimiento aprobado de siempre.
+  answer: async (question: string) => answerFromBusinessData(question) ?? (knowledgeOptions ? answerFromKnowledge(question, knowledgeOptions) : undefined),
+  ...(convState ? { reader: createConversationReader({ store: createSupabaseConversationStore() }) } : {}),
+  contactKeyFor,
+  recent: createRecentProvider({ withTimes: true }),
+  capabilities: { handoff: false, quote: true },
+  ...(medicalReasoning ? { medicalReasoning } : {})
+};
+const intentRouterMode = resolveIntentRouterMode(process.env);
+const routerModelName = process.env.OPENAI_CONVERSATION_MODEL?.trim();
+const routerApiKey = process.env.OPENAI_API_KEY?.trim();
+const rawRouterSettleMs = Number(process.env.PLUSMEDIK_ROUTER_SETTLE_MS ?? "3000");
+const routerSettleMs = Number.isFinite(rawRouterSettleMs) ? Math.max(0, Math.min(15_000, Math.trunc(rawRouterSettleMs))) : 3000;
+const intentRouter = intentRouterMode !== "off" && turnsEnabled && textHandlerEnabled && routerModelName && routerApiKey
+  ? createIntentRouterRunner({
+      mode: intentRouterMode,
+      client: createOpenAiAgentClient({ apiKey: routerApiKey, model: routerModelName, reasoningEffort: "low" }),
+      modelName: routerModelName,
+      context: agentContextOptions,
+      settleMs: routerSettleMs
+    })
+  : undefined;
+if (intentRouter) logLine("intent_router_scope", { mode: intentRouter.mode, model: intentRouter.modelName, settleMs: intentRouter.settleMs });
+
 const agentPilot = agentSettings && turnsEnabled && textHandlerEnabled
   ? createAgentPilot({
       model: agentSettings.model,
@@ -328,16 +358,7 @@ const agentPilot = agentSettings && turnsEnabled && textHandlerEnabled
       switch: process.env.PLUSMEDIK_AGENT_SWITCH_LOCAL?.trim().toLowerCase() === "on" ? { enabled: async () => true } : createPilotSwitch({ log: logLine }),
       // La derivación a una persona usa la cola al CRM de siempre: solo existe si esa cola está configurada y encendida (PLUSMEDIK_CRM_HANDOFF).
       handoffEnabled: crmOutbox !== undefined,
-      context: {
-        loadCatalog: ttlCache(() => loadActiveCatalog(), 60_000),
-        // Ubicación y horario general: primero los datos comerciales de Git (BUSINESS_DATA); lo demás, el conocimiento aprobado de siempre.
-        answer: async (question: string) => answerFromBusinessData(question) ?? (knowledgeOptions ? answerFromKnowledge(question, knowledgeOptions) : undefined),
-        ...(convState ? { reader: createConversationReader({ store: createSupabaseConversationStore() }) } : {}),
-        contactKeyFor,
-        recent: createRecentProvider({}),
-        capabilities: { handoff: false, quote: true },
-        ...(medicalReasoning ? { medicalReasoning } : {})
-      },
+      context: agentContextOptions,
       log: logLine
     })
   : undefined;
@@ -433,7 +454,7 @@ const realDeps: QuoteDeps = {
       }
     : {}),
   scopedControl: scopedContactControl ? { contactKeyFor, covers: scopedContactControl.covers } : undefined,
-  turns: turnsEnabled ? { contactKeyFor, ...(pauseExpiry ? { pauseExpiry } : {}), resultsStage, homeVisitStage, waitingForPerson: waitingForPersonCheck, correctionAcked: correctionAckedCheck, ...(photoContextWait ? { photoContextWait } : {}), replyGuard: replyGuardConfig, attention: attentionConfig, instantPhotoQuotes: instantPhotoQuotesEnabled, dailyCap: dailyReplyCap, ...(convState ? { convState } : {}), ...(agentPilot ? { agentPilot } : {}), ...(agentPilot ? { menuChoice, afterMenu, menuEvents } : {}), ...(agentPilot && greetingWait ? { greetingWait } : {}), ...(agentPilot ? { replyDefer, photoInProgress } : {}),
+  turns: turnsEnabled ? { contactKeyFor, ...(pauseExpiry ? { pauseExpiry } : {}), resultsStage, homeVisitStage, waitingForPerson: waitingForPersonCheck, correctionAcked: correctionAckedCheck, ...(photoContextWait ? { photoContextWait } : {}), replyGuard: replyGuardConfig, attention: attentionConfig, instantPhotoQuotes: instantPhotoQuotesEnabled, dailyCap: dailyReplyCap, ...(convState ? { convState } : {}), ...(agentPilot ? { agentPilot } : {}), ...(traceSink ? { traceSink } : {}), ...(intentRouter ? { intentRouter } : {}), ...(agentPilot ? { menuChoice, afterMenu, menuEvents } : {}), ...((agentPilot || intentRouter) && greetingWait ? { greetingWait } : {}), ...(agentPilot || intentRouter ? { replyDefer, photoInProgress } : {}),
     crmHandoff: crmOutbox,
     // Métodos de pago ignorados hasta que se implementen (decisión del dueño): ni agente de siempre ni agente nuevo dicen nada de pagos; el resto del mensaje se atiende.
     ignorePayment: true,

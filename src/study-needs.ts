@@ -169,6 +169,7 @@ export const STUDY_NEEDS: readonly StudyNeed[] = [
   {
     name: "gastritis",
     triggers: ["gastritis", "ulcera", "ulceras", "ulcera gastrica", "helicobacter", "helicobacter pylori", "h pylori", "pylori", "bacteria del estomago", "bacteria en el estomago"],
+    unless: ["cultivo", "secrecion", "herida", "pie", "pies", "pierna", "piel", "lesion", "absceso", "biopsia", "frotis", "antibiograma"],
     quote: ["HELICOBACTER PYLORI (prueba rapida en heces)"],
     extra: ["HELICOBACTER PYLORI IgG (Clia)"]
   },

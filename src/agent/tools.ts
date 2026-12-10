@@ -374,8 +374,9 @@ export function quoteStudiesTool(options: { loadCatalog: () => Promise<readonly 
         }
         // Una NECESIDAD sin nombre de estudio («nivel de alcohol», «chequeo general», «para la diabetes»): se cotiza directo el estudio que corresponde (src/study-needs.ts) y los complementarios van
         // debajo como sugerencia. Si el texto ya nombra un estudio del catálogo por su nombre, manda ese.
-        // Un nombre exacto del catálogo («sifilis igg», «malaria igm») manda sobre la tabla de necesidades.
-        let need = isExactCatalogName(text, catalog) ? undefined : needOf(text);
+        // Un nombre exacto del catálogo («sifilis igg», «malaria igm») o un pedido explícito de cultivo/biopsia/secreción manda sobre la tabla de necesidades por síntoma.
+        const explicitSpecimenProcedure = /\b(?:cultivo|antibiograma|biopsia|secrecion|herida|absceso|histopatologic\w*|citologi\w*)\b/.test(normalizeStudyKey(text));
+        let need = isExactCatalogName(text, catalog) || explicitSpecimenProcedure ? undefined : needOf(text);
         // «glucosa por diabetes»: nombró el estudio; se cotiza lo nombrado, sin la explicación de para qué.
         if (need && namesCatalogStudy(text, need)) {
           queue.push(restOfNeed(text, need));

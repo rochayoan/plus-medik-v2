@@ -4,6 +4,7 @@ import type { AttentionConfig } from "./attention-filter.js";
 import type { AudioPipeline } from "./audio/service.js";
 import type { ConversationMemory } from "./conversation-memory.js";
 import type { AgentPilot } from "./agent/pilot.js";
+import type { TraceCollector, TraceSink } from "./trace.js";
 import type { ReplyQuality } from "./conversation-state.js";
 import type { ConversationRecorder } from "./conversation-state-store.js";
 import type { CrmHandoff } from "./crm-outbox/types.js";
@@ -96,6 +97,44 @@ export interface TurnsConfig {
   // AGENTE CONVERSACIONAL ÚNICO (apagado si falta; ver src/agent/pilot.ts): mientras el interruptor de emergencia de la base esté encendido, decide la respuesta de un lote de
   // texto; la ENVÍA esta misma máquina (lease, reserva, pausa humana, un envío por lote, tope). Si no puede o no debe responder, responde la ruta de siempre.
   agentPilot?: AgentPilot;
+  // Trazas detalladas en tiempo real por número para la web de depuración (apagado si falta).
+  traceSink?: TraceSink;
+  // Router de intenciones LLM-First (Fase 1, apagado si falta): shadow compara en logs; on salta las reglas por palabras clave y despacha por intent-router + intent-handlers.
+  intentRouter?: {
+    mode: "shadow" | "on";
+    modelName: string;
+    settleMs?: number;
+    classifyShadow(input: {
+      from: string;
+      messageId: string;
+      contactKey?: string;
+      excludeIds: readonly string[];
+      texts: readonly string[];
+      trace?: TraceCollector;
+    }): Promise<{ intents: string[]; needsClarification: boolean } | undefined>;
+    runTurn(input: {
+      from: string;
+      messageId: string;
+      contactKey?: string;
+      excludeIds: readonly string[];
+      texts: readonly string[];
+      photoJustAnswered: boolean;
+      handoff?: (reason: "HUMAN_REQUEST" | "MEDICAL" | "OUT_OF_SCOPE" | "ALLIED_LAB" | "HOME_VISIT" | "STUDY_TO_CONFIRM") => Promise<boolean>;
+      trace?: TraceCollector;
+    }): Promise<
+      | { kind: "model_down"; error?: string }
+      | { kind: "photo_already_answered" }
+      | {
+          kind: "routed";
+          body: string;
+          silent: boolean;
+          menu: boolean;
+          result: "conversation" | "quoted";
+          quotedStudyIds: string[];
+          signature?: string;
+        }
+    >;
+  };
   // Métodos de pago IGNORADOS (ausente = como siempre): un mensaje que solo trata de cómo pagar no se atiende (ni se reclama), y en los demás se quitan las frases de pago antes de entenderlos. Ver src/payment-talk.ts.
   ignorePayment?: boolean;
   // Quién responde a los mensajes que no son imágenes. Sin manejador, ese tipo de mensaje ni se reclama ni se responde.
