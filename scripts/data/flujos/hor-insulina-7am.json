@@ -1,0 +1,29 @@
+{
+    "descripcion":  "insulina + glucosa: ¿puedo pasar a las 7 am? → sí + ayuno",
+    "id":  "hor-insulina-7am",
+    "pasos":  [
+                  {
+                      "espera":  {
+                                     "camino":  "COTIZA"
+                                 },
+                      "paciente":  "insulina basal y glucosa"
+                  },
+                  {
+                      "espera":  {
+                                     "no_contiene":  [
+                                                         "/no tengo confirmad|no pude verificar|volver a llamar|confirmar si puedes|disponibilidad/i"
+                                                     ],
+                                     "contiene":  [
+                                                      "/ayun/i"
+                                                  ]
+                                 },
+                      "paciente":  "Puedo pasar a las 7 am"
+                  },
+                  {
+                      "espera":  {
+
+                                 },
+                      "paciente":  "gracias"
+                  }
+              ]
+}

@@ -1,0 +1,29 @@
+{
+  "id": "visita-opcion-pendiente-04dic",
+  "descripcion": "04-dic (caso real): con una opción pendiente de la cotización, «¿puedo pasar a las 7 am?» no se toma como elección y no reenvía la cotización",
+  "pasos": [
+    {
+      "paciente": "cuánto cuesta la insulina basal y la glucosa en orina",
+      "espera": {}
+    },
+    {
+      "paciente": "Puedo pasar a las 7 am",
+      "espera": {
+        "contiene": [
+          "24 horas"
+        ],
+        "no_contiene": [
+          "/no (tengo|pude|puedo) (confirm|verific)/i",
+          "Bs "
+        ],
+        "max_lineas": 6
+      }
+    },
+    {
+      "paciente": "gracias",
+      "espera": {
+        "sin_respuesta": true
+      }
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "id": "pr96-c2-extra-orden-no-resultado",
+  "descripcion": "Enviar una orden nueva no debe iniciar una consulta de resultados",
+  "pasos": [
+    {
+      "paciente": "Por aquí le mando la foto de mi orden médica",
+      "espera": {
+        "no_contiene": ["Para verificar tu resultado"]
+      }
+    },
+    {
+      "paciente": "tiene hemograma y glucosa",
+      "espera": {
+        "camino": "COTIZA",
+        "cotiza": ["HEMOGRAMA", "GLUCOSA"],
+        "total": 75
+      }
+    },
+    {
+      "paciente": "muchas gracias",
+      "espera": {
+        "camino": "SILENCIO",
+        "sin_respuesta": true
+      }
+    }
+  ]
+}

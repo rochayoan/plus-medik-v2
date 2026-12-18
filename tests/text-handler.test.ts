@@ -76,7 +76,8 @@ describe("textos de respuesta: sin políticas, horarios, precios ni datos médic
   });
 
   it("los textos que no son de derivación no prometen que una persona responderá", () => {
-    for (const key of ["greeting", "send_recipe", "fallback", "handoff_unavailable", "medical_unavailable"] as const) {
+    // handoff_unavailable queda fuera a propósito: por decisión del laboratorio (2026-11-10) avisa que un asesor atenderá la consulta.
+    for (const key of ["greeting", "send_recipe", "fallback", "medical_unavailable"] as const) {
       expect(DRAFT_TEXTS[key], key).not.toMatch(/te escribir|te llamar|te contactar|revisar|responder|asesor/i);
     }
   });
@@ -174,5 +175,16 @@ describe("derivación a una persona: bloqueada mientras su persistencia no esté
   it("los textos médicos no contienen ninguna orientación clínica, solo el aviso de que no se da y la referencia a emergencias", () => {
     expect(DRAFT_TEXTS.medical_unavailable).toMatch(/no puedo darte orientaci[oó]n m[eé]dica/i);
     expect(DRAFT_TEXTS.medical_unavailable).not.toMatch(/tom(a|e)r|medicament|dosis|diagn[oó]stic|normal|grave/i);
+  });
+});
+
+describe("«sangría» y «sangre» como estudios (11-nov)", () => {
+  it("el estudio «tiempo de sangría» y las muestras de sangre no son una consulta médica", async () => {
+    const { classifyText } = await import("../src/text-handler.js");
+    for (const text of ["Tiempo de coagulación y tiempo de sangría", "Hemocultivo: cultivo de sangre", "Sangre oculta en heces", "Examen de sangre completo"]) expect(classifyText(text)).not.toBe("MEDICAL");
+  });
+  it("un síntoma de sangrado sí sigue siendo médico", async () => {
+    const { classifyText } = await import("../src/text-handler.js");
+    for (const text of ["Me sangra la nariz", "Tengo sangre en la orina", "estoy sangrando mucho", "orino con sangre"]) expect(classifyText(text)).toBe("MEDICAL");
   });
 });

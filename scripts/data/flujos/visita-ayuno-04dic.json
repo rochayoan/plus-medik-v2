@@ -1,0 +1,31 @@
+{
+  "id": "visita-ayuno-04dic",
+  "descripcion": "Tras cotizar un estudio con ayuno, «voy mañana en la mañana» debe confirmar y recordar el ayuno en una línea",
+  "pasos": [
+    {
+      "paciente": "precio de glucosa y perfil lipídico",
+      "espera": {
+        "camino": "COTIZA"
+      }
+    },
+    {
+      "paciente": "ok, voy mañana en la mañana",
+      "espera": {
+        "contiene": [
+          "/ayun/i"
+        ],
+        "no_contiene": [
+          "/no (tengo|pude|puedo) (confirm|verific)/i",
+          "Bs "
+        ],
+        "max_lineas": 6
+      }
+    },
+    {
+      "paciente": "gracias",
+      "espera": {
+        "sin_respuesta": true
+      }
+    }
+  ]
+}

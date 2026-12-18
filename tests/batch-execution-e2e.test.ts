@@ -8,6 +8,7 @@ import { BATCH_TEXTS } from "../src/batch-compose.js";
 import { normalizeStudyKey } from "../src/consensus.js";
 import { beginTurn, runGuardedTurn, type TurnOutcome } from "../src/guarded-turn.js";
 import { contactKeyOf, createAttentionRepository } from "../src/human-control.js";
+import { detectTopics } from "../src/knowledge-answers.js";
 import { QUOTE_TEXTS } from "../src/quote-session.js";
 import { resolveQuoteSessionsConfig, sessionImageProducer } from "../src/quote-session-turns.js";
 import { BLOCKED_HANDOFF, createTextHandler, DRAFT_TEXTS } from "../src/text-handler.js";
@@ -135,7 +136,8 @@ describe.skipIf(!bin)("ejecutores del plan de un lote contra PostgreSQL real", (
   const itemStatuses = async (key: string): Promise<string[]> => JSON.parse(await db.ok(`select coalesce(json_agg(status order by seq), '[]') from public.plusmedik_quote_items where contact_key = '${key}'`));
   const resultOf = async (sessionId: string): Promise<Record<string, any>> => JSON.parse(await db.ok(`select to_json(r) from public.plusmedik_quote_results r where session_id = '${sessionId}'`));
   const runOf = async (message: string): Promise<Record<string, any>> => JSON.parse(await db.ok(`select to_json(r) from public.plusmedik_audit_runs r where kapso_message_id = '${message}'`));
-  const hasPrice = (body: string) => /Bs\s?\d/.test(body);
+  // Un precio de COTIZACIÓN: el que muestran las opciones numeradas («1. TSH — Bs 90») sirve para elegir y no es una cotización.
+  const hasPrice = (body: string) => /Bs\s?\d/.test(body.replace(/^\d+\. .+ — Bs \d+(?:,\d+)?$/gm, ""));
 
   // ───────────────────────────── cotización directa ─────────────────────────────
 
@@ -179,15 +181,24 @@ describe.skipIf(!bin)("ejecutores del plan de un lote contra PostgreSQL real", (
     expect((await resultOf((await sessionsOf(p.key))[0]!.id)).total_bs).toBe(50);
   });
 
-  it("estudios SIN intención de cotizar solo se anotan y se pregunta si falta algo; «sí» en el siguiente lote cotiza", async () => {
+  it("una LISTA de estudios sin pedir cotizar se cotiza directo (sin «¿eso es todo?»)", async () => {
     const p = patient();
     const w = setup();
     await batch(w, p.phone, ["hemograma", "completo", "y glucosa"]);
-    expect(lastBody(w)).toBe([QUOTE_TEXTS.added_text, `${QUOTE_TEXTS.identified_so_far} HEMOGRAMA COMPLETO, GLUCOSA EN AYUNAS.`, QUOTE_TEXTS.confirm_done].join("\n"));
+    expect(lastBody(w)).toContain("Total de los estudios cotizados: Bs 75,50");
+    expect(lastBody(w)).not.toContain(QUOTE_TEXTS.confirm_done);
+    expect((await sessionsOf(p.key))[0]).toMatchObject({ status: "QUOTED" });
+  });
+
+  it("un estudio SUELTO solo se anota y se pregunta si falta algo; «sí» en el siguiente lote cotiza", async () => {
+    const p = patient();
+    const w = setup();
+    await batch(w, p.phone, ["hemograma"]);
+    expect(lastBody(w)).toBe([QUOTE_TEXTS.added_text, `${QUOTE_TEXTS.identified_so_far} HEMOGRAMA COMPLETO.`, QUOTE_TEXTS.confirm_done].join("\n"));
     expect(hasPrice(lastBody(w))).toBe(false);
     expect((await sessionsOf(p.key))[0]).toMatchObject({ status: "OPEN" });
     await batch(w, p.phone, ["sí"]);
-    expect(lastBody(w)).toContain("Total de los estudios cotizados: Bs 75,50");
+    expect(lastBody(w)).toContain("Total de los estudios cotizados: Bs 45");
     expect((await sessionsOf(p.key))[0]).toMatchObject({ status: "QUOTED" });
   });
 
@@ -209,7 +220,7 @@ describe.skipIf(!bin)("ejecutores del plan de un lote contra PostgreSQL real", (
     const w = setup();
     await batch(w, p.phone, ["quiero cotizar", "glucosa", "creatinina"]);
     const asked = lastBody(w);
-    expect(asked).toContain(QUOTE_TEXTS.ask_option_intro);
+    expect(asked).toContain(QUOTE_TEXTS.option_intro_others);
     expect(asked).toMatch(/1\. CREATININA/);
     expect(asked).not.toContain(QUOTE_TEXTS.ask_unresolved);
     expect(hasPrice(asked)).toBe(false);
@@ -229,20 +240,20 @@ describe.skipIf(!bin)("ejecutores del plan de un lote contra PostgreSQL real", (
     expect(lastBody(w)).not.toContain(QUOTE_TEXTS.ask_option_intro);
   });
 
-  it("un estudio que no se identifica NO se descarta: se pide su nombre y no se cotiza sin él", async () => {
+  it("un estudio que el catálogo no tiene NO se descarta: se cotiza lo identificado y se dice cuál falta", async () => {
     const p = patient();
     const w = setup();
     await batch(w, p.phone, ["quiero cotizar", "hemograma", "xhq"]);
-    expect(lastBody(w)).toContain(QUOTE_TEXTS.ask_unresolved);
-    expect(hasPrice(lastBody(w))).toBe(false);
-    expect(await itemStatuses(p.key)).toEqual(["UNRESOLVED"]);
-    expect((await sessionsOf(p.key))[0]).toMatchObject({ status: "OPEN" });
+    expect(lastBody(w)).toContain("Estos estudios te los confirma la doctora por este chat: «xhq»");
+    expect(hasPrice(lastBody(w))).toBe(true);
+    expect(await itemStatuses(p.key)).toEqual(["RESOLVED"]);
+    expect((await sessionsOf(p.key))[0]).toMatchObject({ status: "QUOTED" });
   });
 
   it("«listo» con dudas sin aclarar cierra a REVISIÓN (nunca cotiza a medias)", async () => {
     const p = patient();
     const w = setup();
-    await batch(w, p.phone, ["hemograma", "xhq"]);
+    await batch(w, p.phone, ["hemograma", "creatinina"]);
     await batch(w, p.phone, ["listo"]);
     expect(lastBody(w)).toBe(QUOTE_TEXTS.review);
     expect(hasPrice(lastBody(w))).toBe(false);
@@ -354,12 +365,12 @@ describe.skipIf(!bin)("ejecutores del plan de un lote contra PostgreSQL real", (
     expect(logsOf(w, "batch_delegate_failed").length).toBeGreaterThanOrEqual(2);
   });
 
-  it("si FALLA el cierre de la sesión, el aviso médico se conserva, se agrega el aviso técnico, se audita el fallo y NO se cotiza", async () => {
+  it("si FALLA el cierre de la sesión, el aviso médico se conserva, el aviso técnico NO sale (dueño, 08-dic), se audita el fallo y NO se cotiza", async () => {
     const p = patient();
     const w = setup({ failQuoteClose: true });
     const ran = await batch(w, p.phone, ["quiero cotizar hemograma", "me duele mucho el pecho"]);
     expect(lastBody(w)).toContain(DRAFT_TEXTS.medical_unavailable);
-    expect(lastBody(w)).toContain(TECHNICAL_ISSUE_MESSAGE);
+    expect(lastBody(w)).not.toContain(TECHNICAL_ISSUE_MESSAGE);
     expect(hasPrice(lastBody(w))).toBe(false);
     // el fallo queda auditado (FAILED con su código) y la respuesta —con el aviso médico— sí se envió
     expect(await runOf(ran.messageId)).toMatchObject({ processing_status: "FAILED", error_code: "UNEXPECTED_PROCESSING_FAILED", send_state: "ACCEPTED" });
@@ -479,5 +490,18 @@ describe.skipIf(!bin)("ejecutores del plan de un lote contra PostgreSQL real", (
     const serialized = JSON.stringify(w.logs);
     for (const forbidden of ["hemograma", "me duele", p.phone, "0000-4000", "Bs 45"]) expect(serialized, forbidden).not.toContain(forbidden);
     expect(logsOf(w, "batch_plan")[0]).toMatchObject({ core: "QUOTE", safety: ["MEDICAL"] });
+  });
+
+  it("PREGUNTA PARTIDA (caso real 04-dic): «¿qué tipo de muestra se necesita?» + «para hemograma completo» se delega CON el mensaje que nombra el estudio, en su orden; un pedido de precio no se suma", async () => {
+    const asked: string[][] = [];
+    const spy = (w: World, messages: readonly string[]): BatchTurnInput["delegate"] => async (request) => { if (request.kind === "QUESTION") asked.push([...request.fragmentIds]); return delegateFor(w, messages)(request); };
+    const w = setup();
+    const split = ["Que tipo de muestra se necesita", "Tipo de muestra", "Para hemograma completo"];
+    const config = { ...w.config, isInfoQuestion: (text: string) => detectTopics(text, true).length > 0 };
+    await batch(w, patient().phone, split, { delegate: spy(w, split), config });
+    expect(asked.at(-1)).toEqual(["f0", "f1", "f2"]);
+    const priced = ["cotízame el hemograma completo", "¿cuánto demora?"];
+    await batch(w, patient().phone, priced, { delegate: spy(w, priced), config });
+    for (const ids of asked.slice(1)) expect(ids).not.toContain("f0");
   });
 });

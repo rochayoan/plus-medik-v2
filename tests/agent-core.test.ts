@@ -20,7 +20,7 @@ const HOURS = fact("lab_info:1", "Horario de la sucursal Central: lunes a vierne
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const study = (n: number, name: string, aliases: string[], priceBs: number, active = true): CatalogStudy =>
   ({ id: uuid(n), code: null, name, normalizedName: normalizeStudyKey(name), normalizedAliases: aliases.map(normalizeStudyKey), priceBs, active, category: null, sampleType: null }) as unknown as CatalogStudy;
-const CATALOG = [study(1, "HEMOGRAMA COMPLETO", ["hemograma"], 45), study(2, "GLUCOSA EN AYUNAS", ["glucosa"], 30.5), study(3, "CREATININA SERICA", ["creatinina", "creatinina sanguinea"], 40), study(4, "CREATININA EN ORINA", ["creatinina", "creatinina urinaria"], 42), study(5, "TSH", ["tsh"], 80)];
+const CATALOG = [study(1, "HEMOGRAMA COMPLETO", ["hemograma"], 45), study(2, "GLUCOSA EN AYUNAS", ["glucosa"], 30.5), study(3, "CREATININA SERICA", ["creatinina", "creatinina sanguinea"], 40), study(4, "CREATININA EN ORINA", ["creatinina", "creatinina urinaria"], 42), study(5, "TSH", ["tsh"], 80), study(6, "PSA TOTAL", ["psa"], 70), study(7, "PSA LIBRE", ["psa"], 75)];
 const ctx = { now: NOW };
 
 // ───────────────────────────── verificador: el texto ─────────────────────────────
@@ -131,11 +131,14 @@ describe("herramientas: solo lectura, acotadas, que nunca lanzan, y «sin datos�
     });
   });
 
-  it("find_studies: coincidencias del catálogo SIN precios; sin coincidencias, «sin datos»", async () => {
+  it("find_studies: los hechos van SIN precios y el sistema agrega un bloque de opciones con precio; sin coincidencias, «sin datos»", async () => {
     const find = findStudiesTool({ loadCatalog: async () => CATALOG });
     const found = await find.run({ query: "hemograma" }, ctx);
     expect(found).toMatchObject({ facts: [{ source: "CATALOG", text: "Estudio del catálogo: HEMOGRAMA COMPLETO", refs: [`study:${uuid(1)}`] }] });
-    expect(JSON.stringify(found)).not.toMatch(/priceBs|\b45\b/);
+    expect(JSON.stringify((found as { facts: unknown }).facts)).not.toMatch(/priceBs|Bs|\b45\b/);
+    const block = (found as { blocks?: string[] }).blocks?.[0] ?? "";
+    expect(block).toContain("HEMOGRAMA COMPLETO");
+    expect(block).toMatch(/Bs 45/);
     expect(await find.run({ query: "zzzz yyyy" }, ctx)).toEqual({ noData: "NO_MATCH" });
   });
 
@@ -153,43 +156,86 @@ describe("herramientas: solo lectura, acotadas, que nunca lanzan, y «sin datos�
       expect(result.facts.some((f) => /PARCIAL/.test(f.text))).toBe(false);
     });
 
-    it("ambiguo (creatinina sérica o en orina): sin bloque; el hecho nombra las opciones, sin precios", async () => {
-      const result = (await quote.run({ studies: ["creatinina"] }, ctx)) as { facts: Array<{ text: string }>; blocks?: string[] };
-      expect(result.blocks ?? []).toEqual([]);
-      expect(result.facts.map((f) => f.text).join(" ")).toMatch(/CREATININA SERICA.*CREATININA EN ORINA|CREATININA EN ORINA.*CREATININA SERICA/);
+    it("«psa» a secas: el TOTAL directo, sin ofrecer el libre (laboratorio, 24-nov); «psa libre» cotiza el libre", async () => {
+      const result = (await quote.run({ studies: ["psa"] }, ctx)) as { facts: Array<{ text: string }>; blocks?: string[] };
+      expect(result.blocks).toHaveLength(1);
+      expect(result.blocks![0]).toMatch(/PSA TOTAL — Bs 70[\s\S]*Total de los estudios cotizados: Bs 70/);
+      expect(result.blocks![0]).not.toContain("PSA LIBRE");
+      expect(((await quote.run({ studies: ["psa libre"] }, ctx)) as { blocks: string[] }).blocks[0]).toMatch(/PSA LIBRE — Bs 75/);
       noPrices(result);
     });
 
-    it("un estudio seguro junto a uno desconocido o ambiguo se cotiza como PARCIAL (el bloque solo trae el seguro)", async () => {
-      for (const other of ["perfil tiroideo completo", "creatinina"]) {
-        const result = (await quote.run({ studies: ["hemograma", other] }, ctx)) as { facts: Array<{ text: string }>; blocks: string[] };
-        expect(result.blocks).toHaveLength(1);
-        expect(result.blocks[0]).toContain("HEMOGRAMA COMPLETO");
-        expect(result.blocks[0]).not.toMatch(/CREATININA|PERFIL/);
-        expect(result.facts.some((f) => /PARCIAL/.test(f.text))).toBe(true);
-        noPrices(result);
+    it("muestra por defecto EN SANGRE (decisión del dueño, 19-nov): «creatinina» a secas se cotiza sérica; «creatinina en orina», la de orina", async () => {
+      expect(((await quote.run({ studies: ["creatinina"] }, ctx)) as { blocks: string[] }).blocks[0]).toMatch(/CREATININA SERICA — Bs 40[\s\S]*Total de los estudios cotizados: Bs 40/);
+      expect(((await quote.run({ studies: ["creatinina en orina"] }, ctx)) as { blocks: string[] }).blocks[0]).toMatch(/CREATININA EN ORINA — Bs 42[\s\S]*Total de los estudios cotizados: Bs 42/);
+    });
+
+    it("un estudio seguro junto a uno dudoso: se cotiza el seguro (PARCIAL) y el dudoso va DEBAJO como posible, con precio y fuera del total", async () => {
+      // «hepatitis» a secas: el laboratorio pide preguntar (24-nov).
+      const withHepatitis = quoteStudiesTool({ loadCatalog: async () => [...CATALOG, study(8, "HEPATITIS B ANTIGENO DE SUPERFICIE", [], 60), study(9, "HEPATITIS C TOTAL", [], 75)] });
+      const result = (await withHepatitis.run({ studies: ["hemograma", "hepatitis"] }, ctx)) as { facts: Array<{ text: string }>; blocks: string[] };
+      expect(result.blocks).toHaveLength(2);
+      expect(result.blocks[0]).toContain("HEMOGRAMA COMPLETO");
+      expect(result.blocks[0]).not.toMatch(/HEPATITIS/);
+      expect(result.blocks[0]).toMatch(/Total de los estudios cotizados: Bs 45/);
+      expect(result.blocks[1]).toMatch(/Posiblemente también/);
+      expect(result.blocks[1]).toMatch(/no están sumados en el total/);
+      expect(result.blocks[1]).toMatch(/HEPATITIS B ANTIGENO DE SUPERFICIE — Bs 60/);
+      expect(result.blocks[1]).toMatch(/HEPATITIS C TOTAL — Bs 75/);
+      expect(result.facts.some((f) => /PARCIAL/.test(f.text))).toBe(true);
+      noPrices(result);
+    });
+
+    it("un estudio seguro junto a uno que el catálogo no tiene: se cotiza el seguro (PARCIAL) y del otro se dice que lo confirma la doctora (indicación del laboratorio, 20-nov)", async () => {
+      const result = (await quote.run({ studies: ["hemograma", "ecografia abdominal"] }, ctx)) as { facts: Array<{ text: string }>; blocks: string[] };
+      expect(result.blocks).toHaveLength(2);
+      expect(result.blocks[0]).toMatch(/HEMOGRAMA COMPLETO — Bs 45/);
+      expect(result.blocks[1]).toMatch(/Este estudio te lo confirma la doctora:\*\n\n▫️ Ecografia abdominal/);
+      // Nunca «no lo tenemos», «no lo realizamos» ni otros laboratorios.
+      expect(result.blocks.join("\n")).not.toMatch(/no (lo )?tenemos|no (lo )?realizamos|otro laboratorio|no encontr/i);
+      expect(result.facts.some((f) => /PARCIAL/.test(f.text))).toBe(true);
+      expect(result.facts.some((f) => /confirma la doctora.*ecografia abdominal/.test(f.text))).toBe(true);
+      noPrices(result);
+    });
+
+    it("una errata clara se COTIZA (la búsqueda por parecido acepta lo que lidera con claridad): «hemogrma» → hemograma completo", async () => {
+      const result = (await quote.run({ studies: ["hemogrma"] }, ctx)) as { blocks: string[] };
+      expect(result.blocks[0]).toMatch(/HEMOGRAMA COMPLETO — Bs 45/);
+      expect(result.blocks[0]).toMatch(/Total de los estudios cotizados: Bs 45/);
+    });
+
+    it("estudios que no están en el catálogo: no es «sin datos» ni una cotización; los confirma la doctora (o se ofrecen opciones parecidas)", async () => {
+      for (const studies of [["ecografia abdominal"], ["ecografia abdominal", "resonancia"]]) {
+        const result = (await quote.run({ studies }, ctx)) as { facts: Array<{ text: string }>; blocks?: string[] };
+        // Nunca una cotización con total: a lo sumo, opciones parecidas para que el paciente elija y el aviso de la doctora.
+        expect((result.blocks ?? []).join(" "), studies.join(",")).not.toMatch(/Cotización|Total/);
+        expect(result.facts.some((f) => /confirma la doctora|POSIBLES/.test(f.text))).toBe(true);
       }
     });
 
-    it("estudios que no están en el catálogo (o con errata) dan el hecho «no se pudo identificar», no «sin datos»: el agente puede preguntar", async () => {
-      for (const studies of [["perfil tiroideo completo"], ["hemogrma"], ["ecografia abdominal", "resonancia"]]) {
-        const result = (await quote.run({ studies }, ctx)) as { facts: Array<{ text: string }>; blocks?: string[] };
-        expect(result.blocks ?? [], studies.join(",")).toEqual([]);
-        expect(result.facts.some((f) => /No se pudo identificar con certeza \d+ estudio/.test(f.text))).toBe(true);
-      }
+    it("nombre con errata o genérico: se sugiere lo más parecido del catálogo con precio, sin cotizar ni inventar; inactivos o sin precio válido no se sugieren", async () => {
+      const typo = (await quote.run({ studies: ["hemogrma"] }, ctx)) as { blocks?: string[] };
+      expect(typo.blocks?.[0]).toContain("HEMOGRAMA COMPLETO");
+      expect(typo.blocks?.[0]).toMatch(/Bs 45/);
+      const hidden = quoteStudiesTool({ loadCatalog: async () => CATALOG.map((s) => (s.id === uuid(1) ? ({ ...s, priceBs: 0, active: false } as CatalogStudy) : s)) });
+      expect(((await hidden.run({ studies: ["hemogrma"] }, ctx)) as { blocks?: string[] }).blocks?.join(" ") ?? "").not.toContain("HEMOGRAMA COMPLETO");
     });
 
     it("un estudio inactivo o con precio inválido no se cotiza (el catálogo manda)", async () => {
+      // Sin precio ni cotización: a lo sumo el aviso de que lo confirma la doctora.
       const inactive = quoteStudiesTool({ loadCatalog: async () => CATALOG.map((s) => (s.id === uuid(1) ? ({ ...s, active: false } as CatalogStudy) : s)) });
-      expect(((await inactive.run({ studies: ["hemograma"] }, ctx)) as { blocks?: string[] }).blocks ?? []).toEqual([]);
+      expect((((await inactive.run({ studies: ["hemograma"] }, ctx)) as { blocks?: string[] }).blocks ?? []).join("\n")).not.toMatch(/Bs \d|Total|HEMOGRAMA COMPLETO/);
       const broken = quoteStudiesTool({ loadCatalog: async () => CATALOG.map((s) => (s.id === uuid(1) ? ({ ...s, priceBs: 0 } as CatalogStudy) : s)) });
-      expect(((await broken.run({ studies: ["hemograma"] }, ctx)) as { blocks?: string[] }).blocks ?? []).toEqual([]);
+      expect((((await broken.run({ studies: ["hemograma"] }, ctx)) as { blocks?: string[] }).blocks ?? []).join("\n")).not.toMatch(/Bs \d|Total|HEMOGRAMA COMPLETO/);
     });
 
-    it("la entrada se valida (1 a 20 nombres, sin campos de más)", () => {
+    it("la entrada se valida (1 a 30 textos de hasta 600 caracteres, sin campos de más)", () => {
       expect(quote.input.safeParse({ studies: [] }).success).toBe(false);
-      expect(quote.input.safeParse({ studies: Array(21).fill("hemograma") }).success).toBe(false);
+      expect(quote.input.safeParse({ studies: Array(31).fill("hemograma") }).success).toBe(false);
+      expect(quote.input.safeParse({ studies: ["x".repeat(601)] }).success).toBe(false);
       expect(quote.input.safeParse({ studies: ["hemograma"], precio: 1 }).success).toBe(false);
+      // una variante suelta que el modelo separó («hepatitis b», «c») ya no invalida la cotización entera
+      expect(quote.input.safeParse({ studies: ["hepatitis b", "c"] }).success).toBe(true);
     });
   });
 
@@ -324,6 +370,49 @@ describe("runAgentTurn: tubería corta con un modelo simulado", () => {
       expect(seen.respond[0]!.handoff).toBe(false);
       const promise = await runAgentTurn({ model: model({ handoff: "HUMAN_REQUEST" }, ["Una persona del laboratorio te contactará."]), tools, handoff }, { utterances: [u("persona", "HUMAN_REQUEST")], capabilities: CAPS });
       expect(promise.status).toBe("REJECTED");
+    });
+
+    it("convenio o laboratorio aliado: registra el caso y CALLA (el redactor ni se llama); sin derivación disponible también calla", async () => {
+      const handoff = vi.fn(async () => true);
+      const seen: Seen = { respond: [] };
+      const silent = await runAgentTurn({ model: model({ handoff: "ALLIED_LAB" }, ["no debería usarse"], seen), tools, handoff }, { utterances: [u("somos de la clínica X, queremos un convenio")], capabilities: withCrm });
+      expect(silent).toMatchObject({ status: "SILENT", handoffRequested: true, handoffRegistered: true });
+      expect(silent.reply).toBeUndefined();
+      expect(handoff).toHaveBeenCalledWith("ALLIED_LAB");
+      expect(seen.respond).toHaveLength(0);
+      const off = vi.fn(async () => true);
+      const without = await runAgentTurn({ model: model({ handoff: "ALLIED_LAB" }, ["no debería usarse"]), tools, handoff: off }, { utterances: [u("convenio")], capabilities: CAPS });
+      expect(without).toMatchObject({ status: "SILENT", handoffRequested: true });
+      expect(without.handoffRegistered).toBeUndefined();
+      expect(off).not.toHaveBeenCalled();
+      const failing = await runAgentTurn({ model: model({ handoff: "ALLIED_LAB" }, ["x"]), tools, handoff: async () => { throw new Error("crm"); } }, { utterances: [u("convenio")], capabilities: withCrm });
+      expect(failing.status).toBe("SILENT");
+    });
+
+    it("domicilio: sale el texto fijo y el aviso al CRM NO sale aquí (sale al agradecer los datos, dueño 21-nov)", async () => {
+      const handoff = vi.fn(async () => true);
+      const decision = await runAgentTurn({ model: model({ handoff: "HOME_VISIT" }, ["no debería usarse"]), tools, handoff }, { utterances: [u("hacen estudios a domicilio?")], capabilities: withCrm });
+      expect(decision).toMatchObject({ status: "VERIFIED", handoffRequested: true });
+      expect(decision.handoffRegistered).toBeUndefined();
+      expect(decision.reply).toContain("¡Sí ofrecemos ese servicio! 🏠");
+      expect(handoff).not.toHaveBeenCalled();
+    });
+
+    it("«lo confirma la doctora»: si la cotización trae ese aviso, va STUDY_TO_CONFIRM al CRM (sin cambiar la respuesta); sin el aviso o sin CRM, nada", async () => {
+      const doctor = ["👩‍⚕️ *Este estudio te lo confirma la doctora:*", "", "▫️ Ecografia de abdomen", "", "Te escribirá por este chat con el precio y el tiempo de entrega. 😊"].join("\n");
+      const fakeQuote = (blocks: string[]) => createToolRegistry([{ name: "quote_studies", description: "x", readOnly: true, input: z.object({}).passthrough(), run: async () => ({ facts: [{ source: "QUOTE_ENGINE", text: "Estudios que confirma la doctora: ecografia de abdomen", refs: [] }], blocks }) }]);
+      const call = { tool: "quote_studies", input: {} };
+      const handoff = vi.fn(async () => true);
+      const decision = await runAgentTurn({ model: model({ toolCalls: [call] }, ["Ese estudio te lo confirma la doctora."]), tools: fakeQuote([doctor]), handoff }, { utterances: [u("cotiza ecografia de abdomen")], capabilities: withCrm });
+      expect(decision.status).toBe("VERIFIED");
+      expect(decision.reply).toContain(doctor);
+      expect(handoff).toHaveBeenCalledWith("STUDY_TO_CONFIRM");
+      const none = vi.fn(async () => true);
+      await runAgentTurn({ model: model({ toolCalls: [call] }, ["Listo."]), tools: fakeQuote(["🩺 *PlusMedik* · Tu cotización"]), handoff: none }, { utterances: [u("cotiza hemograma")], capabilities: withCrm });
+      expect(none).not.toHaveBeenCalled();
+      const off = vi.fn(async () => true);
+      await runAgentTurn({ model: model({ toolCalls: [call] }, ["Ese estudio te lo confirma la doctora."]), tools: fakeQuote([doctor]), handoff: off }, { utterances: [u("cotiza ecografia de abdomen")] });
+      expect(off).not.toHaveBeenCalled();
     });
   });
 

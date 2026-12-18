@@ -1,0 +1,32 @@
+{
+    "descripcion":  "Caso real 2: ¿a qué hora mañana? ¿o el lunes?",
+    "id":  "hor-lunes-o-manana",
+    "pasos":  [
+                  {
+                      "espera":  {
+                                     "camino":  "COTIZA"
+                                 },
+                      "paciente":  "hemograma, glucosa e insulina basal"
+                  },
+                  {
+                      "espera":  {
+                                     "no_contiene":  [
+                                                         "/no tengo confirmad|no pude verificar|volver a llamar|confirmar si puedes|disponibilidad/i"
+                                                     ],
+                                     "contiene":  [
+                                                      "/24 horas|cualquier hora/i"
+                                                  ]
+                                 },
+                      "lote":  [
+                                   "A qué hora podría pasar mañana",
+                                   "O podría ser el lunes?"
+                               ]
+                  },
+                  {
+                      "espera":  {
+
+                                 },
+                      "paciente":  "gracias"
+                  }
+              ]
+}

@@ -1,0 +1,25 @@
+{
+  "id": "pr96-c3-aliados-callan",
+  "descripcion": "C3: ficha de derivación y «precio Madrid» → silencio; después un cliente normal sí recibe cotización",
+  "pasos": [
+    {
+      "paciente": "Le voy a enviar una muestra\nFECHA DE RECEPCIÓN: 02/12\nCÓDIGO: 123\nPROCEDENCIA: Lab Ejemplo\nANÁLISIS: TSH",
+      "espera": {
+        "sin_respuesta": true
+      }
+    },
+    {
+      "paciente": "Precio Madrid porfa",
+      "espera": {
+        "sin_respuesta": true
+      }
+    },
+    {
+      "paciente": "hola buenas, cuánto cuesta una glucosa",
+      "espera": {
+        "camino": "COTIZA",
+        "total": 30
+      }
+    }
+  ]
+}

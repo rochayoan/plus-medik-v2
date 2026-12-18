@@ -1,0 +1,30 @@
+{
+  "id": "pr96-c14-no-callar-pendiente",
+  "descripcion": "C14 (falso positivo): con una opción pendiente, un mensaje raro NO se calla y se puede seguir",
+  "pasos": [
+    {
+      "paciente": "prueba de embarazo",
+      "espera": {
+        "camino": "COTIZA",
+        "cotiza": [
+          "HCG SUB UNIDAD BETA-CUALITATIVA"
+        ],
+        "total": 40
+      }
+    },
+    {
+      "paciente": "jajaja no sé",
+      "espera": {
+        "contiene": [
+          "/\\S/"
+        ]
+      }
+    },
+    {
+      "paciente": "la cuantitativa porfa",
+      "espera": {
+        "total": 170
+      }
+    }
+  ]
+}

@@ -130,30 +130,51 @@ describe("foto en modo sesión", () => {
     expect(w.audit.quoteFinish).toHaveBeenCalledWith("run-1", LEASE, expect.objectContaining({ status: "RESOLVED", studyIds: [uuid(1)] }));
     expect(w.sends).toHaveLength(1);
     expect(w.sends[0]).toContain("HEMOGRAMA COMPLETO");
-    expect(w.sends[0]).not.toMatch(/Bs\s?\d/);
+    // sin cotización (las opciones muestran el precio de cada una para elegir, pero no hay total)
+    expect(w.sends[0]).not.toContain("Total de los estudios cotizados");
     expect(w.audit.reserveSend).toHaveBeenCalledWith("run-1", "conversation", LEASE, { stale: "NEWER_TURN" });
   });
 
-  it("si el análisis falla: aviso técnico, la foto queda pendiente y NO se la marca ilegible", async () => {
+  it("si el análisis falla: silencio, la foto queda pendiente y NO se la marca ilegible", async () => {
     const w = setup();
     w.analyze.mockRejectedValueOnce(new Error("modelo caído"));
     await processTurns([image()], w.deps);
-    expect(w.sends).toEqual([TECHNICAL_ISSUE_MESSAGE]);
+    expect(w.sends).toEqual([]); // fallo técnico: silencio (dueño, 08-dic)
     expect(w.audit.quoteFinish).toHaveBeenCalledWith("run-1", LEASE, expect.objectContaining({ status: "UNCERTAIN", reasons: ["ENGINE_PARTIAL"] }));
     expect(w.audit.recordFailure).toHaveBeenCalled();
   });
 
-  it("FALLA CERRADO: un repositorio sin las operaciones de sesión (migración 11 ausente) no anota ni cotiza nada: aviso técnico", async () => {
+  it("si el análisis de la foto falla, se avisa al CRM para que una persona la vea (el paciente no queda sin atención)", async () => {
+    const w = setup();
+    const submit = vi.fn(async (_ctx: unknown, _cases: unknown) => [{ state: "REGISTERED" }]);
+    (w.deps.turns as unknown as { crmHandoff: unknown }).crmHandoff = { submit };
+    w.analyze.mockRejectedValueOnce(new Error("429"));
+    await processTurns([image("m-fail")], w.deps);
+    expect(w.sends).toEqual([]); // fallo técnico: silencio (dueño, 08-dic)
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect(submit.mock.calls[0]![1]).toEqual([{ kapsoMessageId: "m-fail", mediaId: "media", contactPhone: "59170000000", kind: "REVIEW_CASE", reasons: ["UNREADABLE_IMAGE"] }]);
+  });
+
+  it("si el aviso al CRM falla, igual no sale ningún mensaje técnico", async () => {
+    const w = setup();
+    (w.deps.turns as unknown as { crmHandoff: unknown }).crmHandoff = { submit: vi.fn(async () => { throw new Error("CRM caído"); }) };
+    w.analyze.mockRejectedValueOnce(new Error("429"));
+    await processTurns([image("m-fail2")], w.deps);
+    expect(w.sends).toEqual([]); // fallo técnico: silencio (dueño, 08-dic)
+    expect(w.audit.recordFailure).toHaveBeenCalled();
+  });
+
+  it("FALLA CERRADO: un repositorio sin las operaciones de sesión (migración 11 ausente) no anota ni cotiza nada: silencio", async () => {
     const w = setup({ audit: fakeAudit({ noQuoteMethods: true }) });
     await processTurns([image()], w.deps);
-    expect(w.sends).toEqual([TECHNICAL_ISSUE_MESSAGE]);
+    expect(w.sends).toEqual([]); // fallo técnico: silencio (dueño, 08-dic)
     expect(w.analyze).not.toHaveBeenCalled();
   });
 
   it("FALLA CERRADO: si la base rechaza anotar la foto, no se analiza ni se confirma como anotada", async () => {
     const w = setup({ audit: fakeAudit({ begin: async () => { throw new Error("caída"); } }) });
     await processTurns([image()], w.deps);
-    expect(w.sends).toEqual([TECHNICAL_ISSUE_MESSAGE]);
+    expect(w.sends).toEqual([]); // fallo técnico: silencio (dueño, 08-dic)
     expect(w.analyze).not.toHaveBeenCalled();
   });
 });
@@ -184,11 +205,21 @@ describe("texto en modo sesión", () => {
 
   it("un repetido de cierre (replay) vuelve a dar EXACTAMENTE la misma cotización guardada, sin recalcular precios", async () => {
     const lines = [{ studyId: uuid(1), name: "HEMOGRAMA COMPLETO", priceBs: 45 }];
-    const w = setup({ audit: fakeAudit({ read: async () => ({ state: "replay", sessionId: "s1", outcome: "QUOTED", reasons: [], lines, totalBs: 45 }) }) });
+    // El catálogo cambió de precio después de cotizar: el replay NO lo usa para el precio (sale el guardado), solo para el tiempo de entrega, igual que el primer envío.
+    const catalog = [{ ...CATALOG[0]!, priceBs: 99, turnaroundText: "2 horas" }, CATALOG[1]!];
+    const w = setup({ catalog, audit: fakeAudit({ read: async () => ({ state: "replay", sessionId: "s1", outcome: "QUOTED", reasons: [], lines, totalBs: 45 }) }) });
+    await processTurns([text("listo")], w.deps);
+    expect(w.sends[0]).toContain("HEMOGRAMA COMPLETO — Bs 45 (entrega: 2 horas)");
+    expect(w.sends[0]).not.toContain("Bs 99");
+    expect(w.audit.reserveSend).toHaveBeenCalledWith("run-1", "quoted", LEASE, { stale: "NONE" });
+  });
+
+  it("un replay con el catálogo caído sale igual, con el precio guardado y sin el tiempo de entrega", async () => {
+    const lines = [{ studyId: uuid(1), name: "HEMOGRAMA COMPLETO", priceBs: 45 }];
+    const w = setup({ catalogFails: true, audit: fakeAudit({ read: async () => ({ state: "replay", sessionId: "s1", outcome: "QUOTED", reasons: [], lines, totalBs: 45 }) }) });
     await processTurns([text("listo")], w.deps);
     expect(w.sends[0]).toContain("HEMOGRAMA COMPLETO — Bs 45");
-    expect(w.deps.loadCatalog).not.toHaveBeenCalled();
-    expect(w.audit.reserveSend).toHaveBeenCalledWith("run-1", "quoted", LEASE, { stale: "NONE" });
+    expect(w.sends[0]).not.toContain("entrega:");
   });
 
   it("sin catálogo para identificar estudios escritos, el mensaje se trata como cualquier otro texto (no se pierde ni se inventa)", async () => {
@@ -337,10 +368,11 @@ describe("G5.9 · texto en modo sesión: cotizar sin «listo», acumular y pregu
     const w = start(audit);
     await processTurns([text("cotiza hemograma y creatinina")], w.deps);
     expect(audit.quoteClose).not.toHaveBeenCalled();
-    expect(w.sends[0]).toContain("Estudios anotados: HEMOGRAMA COMPLETO.");
-    expect(w.sends[0]).toContain("1. CREATININA SERICA\n2. CREATININA EN ORINA");
+    expect(w.sends[0]).not.toContain("Estudios anotados");
+    expect(w.sends[0]).toMatch(/1\. CREATININA SERICA( — Bs [\d,]+)?\n2\. CREATININA EN ORINA/);
     expect(w.sends[0]).toContain(QUOTE_TEXTS.ask_option_outro);
-    expect(w.sends[0]).not.toMatch(/Bs\s?\d/);
+    // sin cotización (las opciones muestran el precio de cada una para elegir, pero no hay total)
+    expect(w.sends[0]).not.toContain("Total de los estudios cotizados");
   });
 
   it("lo que no se pudo identificar se pregunta (nombre exacto o foto), no se cotiza a medias y no se promete a nadie", async () => {
@@ -379,7 +411,7 @@ describe("G5.9 · texto en modo sesión: cotizar sin «listo», acumular y pregu
     const w = start(audit);
     await processTurns([text("sí")], w.deps);
     expect(audit.quoteClose).not.toHaveBeenCalled();
-    expect(w.sends[0]).toContain("1. CREATININA SERICA\n2. CREATININA EN ORINA");
+    expect(w.sends[0]).toMatch(/1\. CREATININA SERICA( — Bs [\d,]+)?\n2\. CREATININA EN ORINA/);
     expect(audit.reserveSend).toHaveBeenCalledWith("run-1", "conversation", LEASE, { stale: "NEWER_TURN" });
   });
 
@@ -461,11 +493,11 @@ describe("G5.9 · texto en modo sesión: cotizar sin «listo», acumular y pregu
   it("FALLA CERRADO: si la base rechaza anotar o cerrar, no se confirma ni se cotiza nada", async () => {
     const begin = start(fakeAudit({ begin: async () => { throw new Error("caída"); } }));
     await processTurns([text("cotiza hemograma")], begin.deps);
-    expect(begin.sends).toEqual([TECHNICAL_ISSUE_MESSAGE]);
+    expect(begin.sends).toEqual([]); // fallo técnico: silencio (dueño, 08-dic)
     const close = start(fakeAudit({ begin: here(1), read: ready(itemOf(1, { studyIds: [uuid(1)] })) }));
     close.audit.quoteClose.mockRejectedValueOnce(new Error("caída"));
     await processTurns([text("cotiza hemograma")], close.deps);
-    expect(close.sends).toEqual([TECHNICAL_ISSUE_MESSAGE]);
+    expect(close.sends).toEqual([]); // fallo técnico: silencio (dueño, 08-dic)
   });
 
   it("un reintento del mismo mensaje (el cierre ya ocurrió) repite la MISMA cotización guardada sin recalcular", async () => {

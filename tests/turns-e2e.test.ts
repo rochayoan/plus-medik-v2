@@ -343,15 +343,14 @@ describe.skipIf(!bin)("turnos consecutivos de un contacto (extremo a extremo con
       expect(await phase(message)).toBe("CLOSED_NO_SEND");
     });
 
-    it("un manejador que falla: el paciente recibe el aviso técnico (sin el error), la corrida queda FAILED y el texto del error no se registra", async () => {
+    it("un manejador que falla: el paciente NO recibe nada (silencio, dueño 08-dic), el fallo queda registrado y el texto del error no se registra", async () => {
       const p = patient();
       const w = setup({ handlers: { text: async () => { throw new Error(`falla ${SENTINEL}`); } } });
       const message = id("txt");
       await w.hook(signedPost(textEvent(message, p.phone), RECEIVED));
       await w.settle();
-      expect(w.sends).toHaveLength(1);
-      expect(w.sends[0]!.body).not.toContain(SENTINEL);
-      expect(await run(message)).toMatchObject({ processing_status: "FAILED", error_code: "UNEXPECTED_PROCESSING_FAILED", send_kind: "technical_issue", send_state: "ACCEPTED" });
+      expect(w.sends).toHaveLength(0);
+      expect(await run(message)).toMatchObject({ processing_status: "FAILED", error_code: "UNEXPECTED_PROCESSING_FAILED", send_state: "NOT_RESERVED", reply_state: "NOT_ATTEMPTED" });
       expect(JSON.stringify(w.logs)).not.toContain(SENTINEL);
     });
   });

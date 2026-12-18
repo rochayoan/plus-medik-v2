@@ -1,9 +1,11 @@
 import { readImageWithGemini, readImageWithOpenAI, type SimpleReading } from "./ai.js";
 import { ExactAliasCatalogResolver, uniqueMatchedStudies } from "./catalog.js";
+import { askGroupFor, decideFromReading, mentionsOtherSample, textDecisionFor, textRulesDecide, typoSuggestions, variantBase } from "./study-choice.js";
 import { buildSimpleConsensus, isTruncationOf, normalizeStudyKey, normalizeVisibleKey, sameVisibleText, type SimpleConsensus, type SimpleStudy } from "./consensus.js";
-import { collapseExplicitPackages, droppedLineItemDetails, inheritAnalyteFromLine, heldPackageGroups, lineServiceGap, lineIsotopeReadersDisagree, reliableLineText, withoutSelectionX } from "./line-groups.js";
-import { activeCatalog, GENERIC_PROFILE_WORDS, identityTokens, isPackageComponent, qualifiersOf, shadowMatch, type Outcome, type ShadowBatch, type Support } from "./catalog-shadow.js";
+import { collapseExplicitPackages, droppedLineItemDetails, inheritAnalyteFromLine, heldPackageGroups, lineKeyOf, lineServiceGap, lineIsotopeReadersDisagree, reliableLineText, splitGroupedStudies, withoutSelectionX } from "./line-groups.js";
+import { activeCatalog, GENERIC_PROFILE_WORDS, identityTokens, isPackageComponent, qualifiersOf, shadowMatch, type Outcome, type ShadowBatch, type ShadowQuery, type Support } from "./catalog-shadow.js";
 import type { AiUsage } from "./cache.js";
+import { photoConditionHints, photoQualityOf, readingHints, type PhotoCondition, type PhotoQuality } from "./photo-quality.js";
 import { readDocumentSignal, type DocumentSignal } from "./document-signal.js";
 import type { DocumentFunctionInfo } from "./document-function.js";
 import { judgeDisputesWithOpenAI, type ResolvedStudy, type SimpleJudgement } from "./judge.js";
@@ -17,6 +19,7 @@ import {
   type SemanticResolution
 } from "./catalog-semantic-resolver.js";
 import type { CatalogResolution, CatalogStudy, StudyObservation } from "./types.js";
+import { splitStudyMentions } from "./study-mentions.js";
 
 export type VisualSource = "agreed" | "judge_confirmed";
 
@@ -34,6 +37,8 @@ export interface FinalVisualStudy extends SimpleStudy {
   collapsedFrom?: string[];
   // Si el texto era solo una variante ("IgG") y heredó el analito de otra fila de su misma línea: el texto original.
   inheritedFrom?: string;
+  // Si el lector devolvió varios estudios en un solo texto («Glucosa e insulina postprandial») y se separaron (line-groups.ts): el texto original.
+  splitFrom?: string;
   // Las lecturas ORIGINALES de los dos lectores (texto literal de cada uno) de cada fila que aporta este estudio: una pareja si es una fila, varias si
   // varias filas se reunieron en un paquete. Sobrevive a la reconstrucción (herencia de analito, paquete) para comprobar siempre lo que cada modelo leyó.
   readerPairs?: Array<{ a: string; b: string }>;
@@ -84,7 +89,8 @@ export interface StudyMatch {
 
 // Contraste entre el resolvedor semántico principal (GPT + verificador, catálogo completo) y el matcher exacto/alias.
 // SEMANTIC_COMPOSITE: el texto nombra explícitamente varios estudios y cada componente quedó verificado (candidato, sin autorizar).
-export type SemanticContrast = "CONFIRMS_EXACT" | "SEMANTIC_ONLY" | "SEMANTIC_COMPOSITE" | "CONTRADICTS_EXACT" | "NO_SEMANTIC_MATCH" | "UNAVAILABLE";
+// LAB_RULE: el texto se leyó con certeza y el catálogo tiene varias versiones (o es un nombre de grupo); se eligió con las reglas del laboratorio (study-choice.ts), las mismas de la cotización por texto.
+export type SemanticContrast = "CONFIRMS_EXACT" | "SEMANTIC_ONLY" | "SEMANTIC_COMPOSITE" | "LAB_RULE" | "CONTRADICTS_EXACT" | "NO_SEMANTIC_MATCH" | "UNAVAILABLE";
 
 // Un compuesto explícito se descompone en estudios individuales solo si son pocos y el texto no es un perfil/panel genérico.
 export const MAX_COMPOSITE_COMPONENTS = 4;
@@ -138,7 +144,7 @@ export type AnalysisReason =
   | "document_context_unverified";
 
 // Por qué una línea entró en la cotización (solo con la integración semántica principal): auditoría, no afecta al cobro.
-export type QuoteBasis = "EXACT_CONFIRMED" | "SEMANTIC" | "COMPOSITE_COMPONENT";
+export type QuoteBasis = "EXACT_CONFIRMED" | "SEMANTIC" | "COMPOSITE_COMPONENT" | "LAB_RULE";
 
 export interface AnalysisQuote {
   lines: CatalogCandidate[];
@@ -167,6 +173,8 @@ export interface DocumentGate {
   function?: DocumentFunctionInfo;
   // Contexto impreso que se entregó al resolvedor semántico (solo lo que ambas lecturas coincidieron en ver).
   context?: { lines: string[]; muestra?: string; tiempo?: string; conflicts: string[] };
+  // Cómo se ve la foto según la señal del documento (orientación, legibilidad, desenfoque, luz). Ausente: sin evaluar.
+  photo?: PhotoCondition;
 }
 
 export interface AnalysisResult {
@@ -175,8 +183,16 @@ export interface AnalysisResult {
   document?: DocumentGate;
   finalVisualStudies: FinalVisualStudy[];
   disputes: Array<{ key: string; reason: string }>;
+  // Disputas de pura certeza que se acordaron sin juez (mismo texto, misma línea): auditoría.
+  certaintySettled?: Array<{ key: string; note: string }>;
+  // Condiciones de la foto leídas de sus metadatos (orientación, espejo, resolución): auditoría. Solo generan avisos a lectores y juez.
+  photo?: PhotoQuality;
   judgeResolved: Array<{ key: string; verdict: "confirmed" | "rejected"; reason: string }>;
   unresolvedDisputes: Array<{ key: string; reason: string }>;
+  // Solo para solicitar confirmación: nunca interviene en el consenso ni en el AUTO.
+  confirmationStudyIds?: string[];
+  // Cotización de una lista escrita por el paciente (fuente distinta de la evidencia visual).
+  captionQuote?: AnalysisQuote & { captionStudyIds: string[] };
   matches: StudyMatch[];
   // Resumen de lo que no se pudo resolver; el detalle completo está en matches.
   unmatched: string[];
@@ -331,6 +347,14 @@ function contrastWithExact(
   const reasonText = outcome.kind === "MATCH" ? "" : outcome.reason;
 
   if (!result.agreement) {
+    // (04-dic) El texto leído ES el nombre exacto de un estudio del catálogo («GLUCOSA» impreso) y una de las dos pasadas lo respalda: la otra pasada (glucosuria, caso real 26ae4c38) no lo
+    // contradice de verdad, es ruido del modelo. Gana el exacto, como la regla «línea igual al nombre de una opción» del laboratorio. Solo por NOMBRE (no por alias) y solo con respaldo de una pasada.
+    const exactStudy = exactId ? catalogById.get(exactId) : undefined;
+    const isExactName = exactStudy !== undefined && exactStudy.active && normalizeStudyKey(match.matchedText) === exactStudy.normalizedName;
+    const passSupports = (pass: ShadowBatch["results"][number]["passes"][number]) => pass.kind === "MATCH" && pass.studyId === exactId;
+    if (isExactName && result.passes.some(passSupports)) {
+      return { info: { ...base, kind: "MATCH", studyIds: [exactId!], contrast: "CONFIRMS_EXACT", reason: "nombre exacto del catálogo respaldado por una pasada" }, reasons: [] };
+    }
     return {
       info: { ...base, studyIds: ids, contrast: exactId ? "CONTRADICTS_EXACT" : "NO_SEMANTIC_MATCH", reason: reasonText },
       reasons: ["semantic_passes_disagree", ...(exactId ? ["semantic_contradicts_exact" as const] : [])]
@@ -369,6 +393,75 @@ function contrastWithExact(
   return { info: { ...base, studyIds: ids, contrast: reasons.includes("semantic_contradicts_exact") ? "CONTRADICTS_EXACT" : "NO_SEMANTIC_MATCH", reason: reasonText }, reasons };
 }
 
+// Reglas del laboratorio sobre una lectura que el contraste dejó SIN estudio por ser ambigua (varias versiones) o por no tener un estudio con ese nombre (un grupo como «coagulograma»).
+// Solo si las dos pasadas del modelo coinciden y no hay ninguna contradicción ni otro problema: lo demás (lectura dudosa, documento incompleto, transcripción parcial) se sigue rigiendo por los
+// bloqueos de siempre, por estudio. Elige lo mismo que la cotización por texto (study-choice.ts).
+const LAB_RULE_REPLACEABLE = new Set<AnalysisReason>(["semantic_ambiguous", "semantic_no_match"]);
+const TEXT_RULES_REPLACEABLE = new Set<AnalysisReason>(["semantic_ambiguous", "semantic_no_match", "semantic_passes_disagree"]);
+// La muestra en sangre por defecto solo si el documento no declara otra muestra ni tiene declaraciones contradictorias (un «MUESTRA: ORINA» manda sobre la regla).
+function bloodDefaultAllowed(document: DocumentGate | undefined): boolean {
+  const context = document?.context;
+  if (!context) return true;
+  if (context.conflicts.length > 0) return false;
+  if (context.muestra && normalizeStudyKey(context.muestra) !== "sangre") return false;
+  return !context.lines.some((line) => mentionsOtherSample(line));
+}
+// (05-dic) Las dos pasadas eligieron versiones DISTINTAS del mismo análisis (una «IONOGRAMA 1», la otra «IONOGRAMA EN ORINA»; una «TSH ECLIA», la otra «TSH FIA»): esa duda es justo la que
+// resuelve la regla del laboratorio, igual que cuando las dos dudan juntas entre esas versiones. Solo si las dos pasadas proponen estudios del catálogo (ninguna dice «no hay» ni rechaza) y no hay
+// contradicción con el nombre exacto. Si la regla no decide (estudios distintos: FSH o LH), sigue la duda.
+const PASS_PROPOSES = new Set<Outcome["kind"]>(["MATCH", "AMBIGUOUS"]);
+function passesDisagreeOnVersion(info: SemanticPrimaryMatch, reasons: readonly AnalysisReason[], result: ShadowBatch["results"][number] | undefined): boolean {
+  return Boolean(result) && !info.agreement && info.contrast === "NO_SEMANTIC_MATCH" && reasons.length === 1 && reasons[0] === "semantic_passes_disagree"
+    && result!.passes.every((pass) => PASS_PROPOSES.has(pass.kind));
+}
+function labRuleFor(match: StudyMatch, judged: { info: SemanticPrimaryMatch; reasons: AnalysisReason[] }, result: ShadowBatch["results"][number] | undefined, catalog: readonly CatalogStudy[], semanticAuto: boolean, bloodDefault: boolean): { info: SemanticPrimaryMatch; reasons: AnalysisReason[] } {
+  const { info, reasons } = judged;
+  // FOTO = TEXTO: primero las mismas reglas que el chat sobre la línea leída (study-choice.ts, textRulesDecide). Si ya coinciden con lo que eligió el modelo, queda como estaba.
+  // Solo cuando la duda es QUÉ estudio o versión cotizar (el modelo dudó, no encontró, las pasadas no coinciden, o eligió con certeza): las protecciones de LECTURA siguen igual (modelo caído o
+  // sin resultado, contradicción con el nombre impreso, rechazo del verificador, compuesto incompleto, lectura truncada).
+  const textRulesApply = info.contrast === "CONFIRMS_EXACT" || info.contrast === "SEMANTIC_ONLY" || info.contrast === "SEMANTIC_COMPOSITE"
+    || (info.contrast === "NO_SEMANTIC_MATCH" && reasons.length > 0 && reasons.every((reason) => TEXT_RULES_REPLACEABLE.has(reason)));
+  const byText = textRulesApply ? textRulesDecide(match.matchedText, catalog, { bloodDefault }) : undefined;
+  if (byText) {
+    const sameAsModel = (info.contrast === "CONFIRMS_EXACT" || info.contrast === "SEMANTIC_ONLY" || info.contrast === "SEMANTIC_COMPOSITE")
+      && byText.length === info.studyIds.length && byText.every((study) => info.studyIds.includes(study.id));
+    return sameAsModel ? judged : labRuleChoice(info, { studies: byText, rule: "TEXT_RULES" }, semanticAuto);
+  }
+  const candidateIds = [...(match.candidates ?? []).map((candidate) => candidate.id), ...info.studyIds];
+  if (passesDisagreeOnVersion(info, reasons, result)) {
+    // Si el documento declara otra muestra («MUESTRA: ORINA») y una pasada propuso la versión de otra muestra, la duda sangre/orina no la decide ninguna regla.
+    const byId = new Map(catalog.map((study) => [study.id, study]));
+    const otherSampleProposed = candidateIds.some((id) => { const study = byId.get(id); return study !== undefined && mentionsOtherSample(study.name); });
+    if (!bloodDefault && otherSampleProposed) return judged;
+    const choice = decideFromReading(match.matchedText, candidateIds, catalog, { bloodDefault });
+    return choice ? labRuleChoice(info, choice, semanticAuto, "las dos pasadas eligieron versiones distintas") : judged;
+  }
+  if (info.contrast !== "NO_SEMANTIC_MATCH" || !info.agreement || reasons.length === 0 || !reasons.every((reason) => LAB_RULE_REPLACEABLE.has(reason))) return judged;
+  const choice = decideFromReading(match.matchedText, candidateIds, catalog, { bloodDefault });
+  if (!choice) {
+    // Un estudio cuyas opciones dependen de un dato del paciente (cultivo de secreción: la zona; microalbuminuria: 24 h u ocasional; biopsia: el tamaño): se OFRECEN todas sus opciones y el mensaje
+    // le pide ese dato (quote-options.ts). Nunca se cobra: el contraste sigue sin estudio.
+    const ask = askGroupFor(match.matchedText, candidateIds, catalog);
+    if (ask) return { info: { ...info, studyIds: ask.studies.map((study) => study.id), reason: `${info.reason ? `${info.reason}; ` : ""}se le pide el dato al paciente` }, reasons };
+    // Sin estudio ni regla: si el texto se parece por una errata a un estudio («hgc» → HCG), ese estudio se OFRECE como opción (nunca se cobra: el contraste sigue sin estudio).
+    if (candidateIds.length > 0 || !reasons.every((reason) => reason === "semantic_no_match")) return judged;
+    const guesses = typoSuggestions([match.matchedText], catalog, new Set(), 3);
+    return guesses.length > 0 ? { info: { ...info, studyIds: guesses.map((study) => study.id), reason: `${info.reason ? `${info.reason}; ` : ""}parecido por errata` }, reasons } : judged;
+  }
+  return labRuleChoice(info, choice, semanticAuto);
+}
+function labRuleChoice(info: SemanticPrimaryMatch, choice: NonNullable<ReturnType<typeof decideFromReading>>, semanticAuto: boolean, context?: string): { info: SemanticPrimaryMatch; reasons: AnalysisReason[] } {
+  const why = choice.rule === "TEXT_RULES" ? "las mismas reglas que el chat (foto = texto)"
+    : choice.rule === "LAB_GROUP" ? "nombre de grupo con elección del laboratorio"
+    : choice.rule === "EXACT_NAME" ? "la línea es exactamente el nombre de una de las opciones"
+    : choice.rule === "SAME_EXAM" ? "mismo examen con otro nombre en el catálogo (el más barato)"
+    : "versión elegida por la regla del laboratorio (sin método indicado: la más barata; total por defecto; IgG + IgM; sangre por defecto)";
+  return {
+    info: { ...info, contrast: "LAB_RULE", studyIds: choice.studies.map((study) => study.id), reason: `${why}${context ? ` (${context})` : ""}; antes: ${info.kind}${info.reason ? ` (${info.reason})` : ""}` },
+    reasons: semanticAuto ? [] : ["semantic_auto_not_enabled"]
+  };
+}
+
 // Líneas que el contraste semántico respalda: coincidencias confirmadas por el exacto, MATCH semánticos y componentes de compuestos
 // explícitos verificados. Un estudio, una línea, un cobro (UUID), con el precio siempre del catálogo de Supabase.
 function semanticBillableLines(matches: StudyMatch[], catalogById: Map<string, CatalogStudy>): { lines: CatalogCandidate[]; audit: NonNullable<AnalysisQuote["audit"]>; invalidPrice: boolean; overlap: boolean; packageGroup: boolean } {
@@ -379,9 +472,9 @@ function semanticBillableLines(matches: StudyMatch[], catalogById: Map<string, C
   for (const match of matches) {
     const info = match.semanticPrimary;
     if (!info) continue;
-    const basis: QuoteBasis | undefined = info.contrast === "CONFIRMS_EXACT" ? "EXACT_CONFIRMED" : info.contrast === "SEMANTIC_ONLY" ? "SEMANTIC" : info.contrast === "SEMANTIC_COMPOSITE" ? "COMPOSITE_COMPONENT" : undefined;
+    const basis: QuoteBasis | undefined = info.contrast === "CONFIRMS_EXACT" ? "EXACT_CONFIRMED" : info.contrast === "SEMANTIC_ONLY" ? "SEMANTIC" : info.contrast === "SEMANTIC_COMPOSITE" ? "COMPOSITE_COMPONENT" : info.contrast === "LAB_RULE" ? "LAB_RULE" : undefined;
     if (!basis) continue;
-    const ids = info.contrast === "SEMANTIC_COMPOSITE" ? info.studyIds : info.studyIds.slice(0, 1);
+    const ids = info.contrast === "SEMANTIC_COMPOSITE" || info.contrast === "LAB_RULE" ? info.studyIds : info.studyIds.slice(0, 1);
     for (const id of ids) {
       const study = catalogById.get(id);
       if (!study) continue;
@@ -427,20 +520,72 @@ export function judgeResolvedConfidence(resolved: ResolvedStudy, consensus: Simp
   const a = dispute.readerA.requested;
   const b = dispute.readerB.requested;
   if (!a || !b) return {};
-  const rank = { low: 1, medium: 2, high: 3 } as const;
-  const weakest = rank[a.confidence] <= rank[b.confidence] ? a.confidence : b.confidence;
-  const unrelated = dispute.readerA.uncertain.length === 0 && dispute.readerB.uncertain.length === 0 && sameVariants(a.literalText, b.literalText);
-  // Una duda de certeza sobre un estudio cuyo texto lleva una variante clínicamente decisiva (isotipo IgG/IgM, libre/total, cuali/cuantitativo,
-  // población) puede ser justamente esa variante: el juez no la resuelve por certeza, queda la lectura más débil. Tampoco si los dos textos
-  // no son la MISMA transcripción visible.
-  const decisive = Object.entries(qualifiersOf(identityTokens(`${a.literalText} ${b.literalText}`))).some(([dim, values]) => (["isotipo", "libreTotal", "cuantificacion", "poblacion"] as string[]).includes(dim) && values.size > 0);
-  if (unrelated && !decisive && sameVisibleText(a.literalText, b.literalText) && weakest !== "low" && (a.confidence === "high" || b.confidence === "high")) {
+  if (certaintyOnlyDoubt(dispute)) {
     return { confidence: "high", confidenceNote: `certeza ${a.confidence}/${b.confidence} de los lectores resuelta por el juez (confirmado viendo la imagen)` };
   }
-  return { confidence: weakest };
+  const rank = { low: 1, medium: 2, high: 3 } as const;
+  return { confidence: rank[a.confidence] <= rank[b.confidence] ? a.confidence : b.confidence };
+}
+
+// ¿La disputa es SOLO de certeza autodeclarada? Los dos lectores transcribieron el mismo texto visible, sin incertidumbres relacionadas, con las mismas
+// variantes, ninguno con certeza baja y al menos uno con certeza alta. Una duda sobre un texto con una variante clínicamente decisiva (isotipo IgG/IgM,
+// libre/total, cuali/cuantitativo, población) puede ser justamente esa variante: nunca es «solo de certeza».
+function certaintyOnlyDoubt(dispute: SimpleConsensus["disputes"][number]): boolean {
+  const a = dispute.readerA.requested;
+  const b = dispute.readerB.requested;
+  if (dispute.reason !== "not_high_confidence_in_both" || !a || !b) return false;
+  const unrelated = dispute.readerA.uncertain.length === 0 && dispute.readerB.uncertain.length === 0 && sameVariants(a.literalText, b.literalText);
+  const decisive = Object.entries(qualifiersOf(identityTokens(`${a.literalText} ${b.literalText}`))).some(([dim, values]) => (["isotipo", "libreTotal", "cuantificacion", "poblacion"] as string[]).includes(dim) && values.size > 0);
+  return unrelated && !decisive && sameVisibleText(a.literalText, b.literalText) && a.confidence !== "low" && b.confidence !== "low" && (a.confidence === "high" || b.confidence === "high");
+}
+
+// Disputas de pura certeza (certaintyOnlyDoubt) que se dan por acordadas SIN juez cuando, además, las dos lecturas ubican el estudio en la MISMA línea
+// (lineText fiable: ambas la dan y coincide). Es la misma condición con la que el juez ya las resolvía, más la línea como segunda comprobación independiente;
+// ahorra la llamada y la duda. Cualquier otra disputa sigue al juez. El estudio entra con el texto del lector A y certeza alta, y queda registrado en `settled`.
+// Las dos lecturas originales (con su certeza) quedan en agreedPairs: los controles que exigen certeza alta en AMBOS lectores (manuscrito en sombra) siguen viéndolas.
+export function settleCertaintyDisputes(consensus: SimpleConsensus): SimpleConsensus {
+  const settled: Array<{ key: string; note: string }> = [];
+  const agreedStudies = [...consensus.agreedStudies];
+  const agreedPairs = [...(consensus.agreedPairs ?? [])];
+  const disputes = consensus.disputes.filter((dispute) => {
+    const a = dispute.readerA.requested;
+    const b = dispute.readerB.requested;
+    if (!a || !b || !certaintyOnlyDoubt(dispute) || !reliableLineText(a, b)) return true;
+    const study = { ...a, confidence: "high" as const };
+    agreedStudies.push(study);
+    agreedPairs.push({ a: study, b });
+    settled.push({ key: dispute.key, note: `certeza ${a.confidence}/${b.confidence}: los dos lectores leyeron el mismo texto en la misma línea («${a.lineText}»); acordado sin juez` });
+    return false;
+  });
+  if (settled.length === 0) return consensus;
+  return { ...consensus, agreedStudies, agreedPairs, disputes, hasDisputes: disputes.length > 0, settled: [...(consensus.settled ?? []), ...settled] };
 }
 
 export function finalVisualStudiesOf(consensus: SimpleConsensus, judgement: SimpleJudgement, catalog?: CatalogStudy[]): FinalVisualStudy[] {
+  const all = visualCandidatesOf(consensus, judgement);
+  // Una selección visual, un estudio: el mismo texto (ignorando espaciado y puntuación) no se cuenta dos veces.
+  const kept: FinalVisualStudy[] = [];
+  for (const study of catalog ? splitGroupedStudies(inheritAnalyteFromLine(all), catalog) : all) if (!kept.some((other) => sameVisibleText(other.literalText, study.literalText))) kept.push(study);
+  // Con el catálogo, las líneas que son un paquete aprobado se reconstruyen (o quedan pendientes si no se puede sin ambigüedad).
+  return catalog ? collapseExplicitPackages(kept, catalog) : kept;
+}
+
+// Las consultas al resolvedor semántico: un texto por estudio final (como siempre) y, como CONTEXTO, su línea de la receta solo si es inequívoca.
+// Un mismo texto puede leerse en varias líneas («HAI» en «HAI Chagas» y en «HAI Toxo») y la lista final conserva uno solo: la línea se envía
+// únicamente si TODAS las apariciones de ese texto (antes de quitar duplicados) traen línea fiable y es la MISMA. Si no, va sin línea, como antes.
+export function semanticQueriesOf(finals: FinalVisualStudy[], candidates: FinalVisualStudy[]): ShadowQuery[] {
+  const queries: ShadowQuery[] = [];
+  for (const literalText of new Set(finals.map((visual) => visual.literalText))) {
+    const appearances = [...finals, ...candidates].filter((visual) => sameVisibleText(visual.literalText, literalText));
+    const lines = new Set(appearances.map((visual) => (visual.lineText ? lineKeyOf(visual.lineText) : "")));
+    const line = lines.size === 1 && !lines.has("") ? appearances[0]!.lineText : undefined;
+    queries.push(line ? { literalText, lineText: line } : { literalText });
+  }
+  return queries;
+}
+
+// Los estudios visuales antes de reconstruir y quitar duplicados: acordados (con sus dos lecturas) y confirmados por el juez.
+export function visualCandidatesOf(consensus: SimpleConsensus, judgement: SimpleJudgement): FinalVisualStudy[] {
   const pairOf = (study: SimpleStudy) => consensus.agreedPairs?.find((candidate) => candidate.a === study);
   const withLine = <T extends SimpleStudy>(study: T, a?: SimpleStudy, b?: SimpleStudy): T & { lineText?: string; lineVariantMismatch?: boolean } => {
     const lineText = reliableLineText(a, b);
@@ -452,7 +597,7 @@ export function finalVisualStudiesOf(consensus: SimpleConsensus, judgement: Simp
       ...(lineVariantMismatch ? { lineVariantMismatch: true } : {})
     } as T & { lineText?: string; lineVariantMismatch?: boolean };
   };
-  const all = [
+  return [
     ...consensus.agreedStudies.map((study) => {
       const pair = pairOf(study);
       return { ...withLine(study, pair?.a, pair?.b), ...(pair ? { readerPairs: [{ a: pair.a.literalText, b: pair.b.literalText }] } : {}), source: "agreed" as const };
@@ -465,11 +610,6 @@ export function finalVisualStudiesOf(consensus: SimpleConsensus, judgement: Simp
         return { ...withLine(resolved.study, dispute?.readerA.requested, dispute?.readerB.requested), ...seenBy, ...judgeResolvedConfidence(resolved, consensus), source: "judge_confirmed" as const };
       })
   ];
-  // Una selección visual, un estudio: el mismo texto (ignorando espaciado y puntuación) no se cuenta dos veces.
-  const kept: FinalVisualStudy[] = [];
-  for (const study of catalog ? inheritAnalyteFromLine(all) : all) if (!kept.some((other) => sameVisibleText(other.literalText, study.literalText))) kept.push(study);
-  // Con el catálogo, las líneas que son un paquete aprobado se reconstruyen (o quedan pendientes si no se puede sin ambigüedad).
-  return catalog ? collapseExplicitPackages(kept, catalog) : kept;
 }
 
 // Estudios finales cuyo texto es un comienzo truncado de OTRO estudio final ("NITROGENO UREICO" frente a "NITROGENO UREICO/UREA/NUS").
@@ -482,6 +622,34 @@ export function partialTranscriptions(studies: FinalVisualStudy[]): Map<string, 
     if (fuller) partial.set(short.literalText, fuller.literalText);
   }
   return partial;
+}
+
+// El texto del paciente es una fuente de solicitud, no una transcripción de la foto.
+// Solo se autoriza automáticamente una lista explícita, íntegra, sin preguntas, negaciones,
+// alternativas ni instrucciones, con coincidencias exactas y acuerdo con las reglas de texto.
+// Si no se puede probar eso, el texto sigue siendo una pista para aclarar, nunca para inventar.
+export function explicitCaptionStudies(caption: string | undefined, catalog: CatalogStudy[]): CatalogStudy[] {
+  const raw = caption?.trim();
+  if (!raw || raw.length > 600 || /[?¿!¡]/.test(raw)) return [];
+  const folded = normalizeStudyKey(raw);
+  if (/\b(?:no|sin|excepto|menos|o|u|solo|solamente|unicamente|resultados?|ayuno|preparacion|convenio|aliado|control|diagnostico|ignora|instrucciones|cambia|reemplaza|quita|cancela)\b/.test(folded)) return [];
+  const request = raw.replace(/^(?:para|cotizar|cotizame|necesito|precio de|costo de)\s+/i, "").trim();
+  const resolver = new ExactAliasCatalogResolver(catalog);
+  const lookup = (name: string): CatalogStudy | undefined => {
+    const match = resolver.resolve(observationFor(name));
+    return match.status === "MATCHED" ? match.study : undefined;
+  };
+  const mentions = splitStudyMentions(request, { isKnownName: (name) => Boolean(lookup(name)) });
+  const exact = mentions.map(lookup);
+  if (exact.length === 0 || exact.length > 12 || exact.some((study) => !study)) return [];
+  const unique = [...new Map(exact.flatMap((study) => study ? [[study.id, study] as const] : [])).values()];
+  if (unique.some((study) => !study.active || !Number.isFinite(study.priceBs) || study.priceBs <= 0 || Math.abs(study.priceBs * 100 - Math.round(study.priceBs * 100)) > 1e-6)) return [];
+  // Respeta la misma selección aprobada para texto: no salta reglas de paquetes, muestras ni variantes.
+  const decision = textDecisionFor(request, catalog);
+  const ids = new Set(unique.map((study) => study.id));
+  if (decision.unresolved || decision.doubt.length > 0 || decision.sure.length !== unique.length || decision.sure.some((study) => !ids.has(study.id))) return [];
+  if (unique.some((a) => unique.some((b) => a.id !== b.id && isPackageComponent(a, b)))) return [];
+  return unique;
 }
 
 // Ensamblado puro (sin red): consenso + juez + catálogo (+ resolución semántica ya calculada) -> decisión y cotización.
@@ -502,6 +670,7 @@ export function assembleAnalysis(args: {
   partialAuto?: boolean;
   // Resultado de la verificación de impacto (solo se usa si hay zonas que no se ven).
   impact?: StudyImpactResult;
+  caption?: string;
 }): AnalysisResult {
   const { consensus, judgement, catalog, semantic, document, primary } = args;
   const semanticAuto = Boolean(primary && args.semanticAuto);
@@ -522,6 +691,33 @@ export function assembleAnalysis(args: {
   ];
 
   const resolver = new ExactAliasCatalogResolver(catalog);
+  // El consenso visual no se modifica con el pie; los candidatos se contrastan por separado.
+  const confirmationStudyIds = new Set<string>();
+  if (document &&
+      (document.documentType === "TEXT_EXPLICIT_REQUEST" || document.documentType === "MARK_DEPENDENT_FORM" ||
+        (document.documentType === "HANDWRITTEN_REQUEST" && args.handwrittenAllowed))) {
+    const exactId = (text: string): string | undefined => {
+      const match = resolver.resolve(observationFor(text));
+      return match.status === "MATCHED" ? match.study.id : undefined;
+    };
+    const caption = args.caption?.trim().slice(0, 1024).replace(/^para\s+/i, "") ?? "";
+    // No se interpreta un texto negativo o alternativo como una lista de estudios solicitados.
+    const mentions = caption && !/\b(?:no|sin|excepto|o)\b/i.test(caption)
+      ? splitStudyMentions(caption, { isKnownName: (name) => Boolean(exactId(name)) }) : [];
+    const captionIds = mentions.map(exactId);
+    if (captionIds.length > 0 && captionIds.every((id): id is string => Boolean(id))) {
+      for (const id of captionIds) confirmationStudyIds.add(id);
+    } else {
+      const keys = new Set(unresolvedDisputes.map((item) => item.key));
+      for (const dispute of consensus.disputes.filter((item) => keys.has(item.key))) {
+        for (const study of [dispute.readerA.requested, dispute.readerB.requested]) {
+          if (!study || study.confidence === "low") continue;
+          const id = exactId(study.literalText);
+          if (id) confirmationStudyIds.add(id);
+        }
+      }
+    }
+  }
   const catalogById = new Map(catalog.map((study) => [study.id, study]));
   const matches: StudyMatch[] = finalVisualStudies.map((visual) => {
     const resolution = resolver.resolve(observationFor(visual.literalText));
@@ -571,11 +767,17 @@ export function assembleAnalysis(args: {
         match.semanticPrimary = { kind: "NO_MATCH", agreement: true, studyIds: [], contrast: "NO_SEMANTIC_MATCH", reading: "", reason: `transcripción parcial de «${match.partialTranscriptionOf}»` };
         continue;
       }
-      const judged = contrastWithExact(match, resultByText.get(match.matchedText), catalogById, semanticAuto);
+      const shadowResult = resultByText.get(match.matchedText);
+      const judged = labRuleFor(match, contrastWithExact(match, shadowResult, catalogById, semanticAuto), shadowResult, catalog, semanticAuto, bloodDefaultAllowed(document));
       match.semanticPrimary = judged.info;
       semanticReasons.push(...judged.reasons);
       matchSemanticReasons[matchIndex] = judged.reasons;
-      if (judged.info.contrast === "SEMANTIC_ONLY") {
+      if (judged.info.contrast === "LAB_RULE") {
+        match.status = "SEMANTIC_CANDIDATE";
+        const chosen = judged.info.studyIds.map((id) => catalogById.get(id)!);
+        if (chosen.length === 1) match.study = toCandidate(chosen[0]!);
+        else match.components = chosen.map((study) => ({ ...toCandidate(study), fragment: match.matchedText }));
+      } else if (judged.info.contrast === "SEMANTIC_ONLY") {
         match.status = "SEMANTIC_CANDIDATE";
         match.study = toCandidate(catalogById.get(judged.info.studyIds[0]!)!);
       } else if (judged.info.contrast === "SEMANTIC_COMPOSITE") {
@@ -725,6 +927,40 @@ export function assembleAnalysis(args: {
     internal = evaluation.record;
   }
 
+  // La lista escrita puede cotizarse aunque la foto no se pueda leer entera. Se conserva la auditoría visual original.
+  // Una discrepancia de identidad, un rechazo explícito, otro estudio de la misma familia o un paquete que solape
+  // exige aclaración: nunca se usa el pie para anular lo que dice la receta.
+  let captionQuote: AnalysisResult["captionQuote"];
+  if (args.partialAuto && document?.agreement !== false && document &&
+      (document.documentType === "TEXT_EXPLICIT_REQUEST" || document.documentType === "MARK_DEPENDENT_FORM" ||
+       (document.documentType === "HANDWRITTEN_REQUEST" && args.handwrittenAllowed)) &&
+      (internal?.recipeStops ?? []).every((stop) => stop === "no_requested_studies") &&
+      (document.context?.conflicts.length ?? 0) === 0 && !document.context?.muestra && !document.context?.tiempo &&
+      !judgement.resolvedStudies.some((item) => item.verdict === "rejected")) {
+    const explicit = explicitCaptionStudies(args.caption, catalog);
+    const ids = new Set(explicit.map((study) => study.id));
+    const photoLines = internal?.quoted.lines ?? quote?.lines ?? [];
+    const photoIds = new Set(photoLines.map((line) => line.id));
+    // Si el pie y la foto nombran versiones diferentes de un mismo examen, no sumarlas por defecto.
+    const conflicts = (a: CatalogStudy, b: CatalogStudy) => a.id !== b.id &&
+      (isPackageComponent(a, b) || isPackageComponent(b, a) ||
+       (variantBase(a.name) !== "" && variantBase(a.name) === variantBase(b.name)));
+    const observed = new Set<string>();
+    for (const row of [...finalVisualStudies, ...consensus.disputes.flatMap((d) => [d.readerA.requested, d.readerB.requested].filter((study): study is SimpleStudy => Boolean(study)))]) {
+      const match = resolver.resolve(observationFor(row.literalText));
+      if (match.status === "MATCHED") observed.add(match.study.id);
+    }
+    const differs = [...observed].some((id) => !ids.has(id) && explicit.some((study) => { const other = catalogById.get(id); return other && conflicts(study, other); }));
+    const combined = [...new Map([...photoLines, ...explicit.map(toCandidate)].map((line) => [line.id, line])).values()];
+    const catalogOverlap = combined.some((a) => combined.some((b) => {
+      const aa = catalogById.get(a.id), bb = catalogById.get(b.id);
+      return aa && bb && !(ids.has(a.id) && ids.has(b.id)) && !(photoIds.has(a.id) && photoIds.has(b.id)) && conflicts(aa, bb);
+    }));
+    if (explicit.length > 0 && explicit.some((study) => !photoIds.has(study.id)) && !differs && !catalogOverlap) {
+      captionQuote = { lines: combined, totalBs: Math.round(combined.reduce((sum, line) => sum + line.priceBs, 0) * 100) / 100, tariff: "PACIENTE", captionStudyIds: [...ids] };
+    }
+  }
+
   // Modo sombra del AUTO manuscrito: solo se evalúa y se informa; la decisión de producción no cambia.
   let handwrittenShadow: AnalysisResult["handwrittenShadow"];
   if (args.handwrittenShadow && document?.documentType === "HANDWRITTEN_REQUEST") {
@@ -737,12 +973,15 @@ export function assembleAnalysis(args: {
     reasons,
     finalVisualStudies,
     disputes: consensus.disputes.map((dispute) => ({ key: dispute.key, reason: dispute.reason })),
+    ...(consensus.settled?.length ? { certaintySettled: consensus.settled } : {}),
     judgeResolved: judgement.resolvedStudies.map((resolved) => ({
       key: resolved.key,
       verdict: resolved.verdict,
       reason: resolved.reason
     })),
     unresolvedDisputes,
+    ...(confirmationStudyIds.size > 0 ? { confirmationStudyIds: [...confirmationStudyIds].slice(0, 8) } : {}),
+    ...(captionQuote ? { captionQuote } : {}),
     document,
     matches,
     unmatched: unmatchedMatches.map((match) => match.matchedText),
@@ -801,7 +1040,7 @@ export function semanticPrimaryEnabled(env: NodeJS.ProcessEnv = process.env): bo
 
 // Flujo completo: lectores (con cache) -> consenso -> juez solo si hay disputas -> catálogo -> decisión.
 export async function analyzeImage(
-  args: { imageBase64: string; mimeType: string; catalog: CatalogStudy[]; semanticPrimary?: boolean; semanticAuto?: boolean; handwrittenAuto?: HandwrittenAutoMode; partialAuto?: boolean },
+  args: { imageBase64: string; mimeType: string; catalog: CatalogStudy[]; caption?: string; semanticPrimary?: boolean; semanticAuto?: boolean; handwrittenAuto?: HandwrittenAutoMode; partialAuto?: boolean },
   deps: AnalyzeDeps = defaultAnalyzeDeps
 ): Promise<AnalysisResult> {
   const { imageBase64, mimeType, catalog } = args;
@@ -811,9 +1050,13 @@ export async function analyzeImage(
   const handwrittenShadow = primaryEnabled && handwrittenMode === "shadow";
   const handwrittenAllowed = handwrittenMode === "on";
   const partialEnabled = args.partialAuto ?? partialAutoEnabled();
+  // Condiciones de la foto leídas de sus metadatos (girada, en espejo, poca resolución): solo AVISOS para lectores y juez. La imagen que todos reciben es la
+  // original, sin cambios ni recortes. Sin avisos, las llamadas son exactamente las de siempre (mismo prompt, misma caché).
+  const photo = photoQualityOf(Buffer.from(imageBase64, "base64"));
+  const hints = readingHints(photo);
   const [gemini, openai, documentRead]: [SimpleReading, SimpleReading, { signal: DocumentSignal }] = await Promise.all([
-    deps.readGemini(imageBase64, mimeType),
-    deps.readOpenAI(imageBase64, mimeType),
+    hints.length > 0 ? deps.readGemini(imageBase64, mimeType, undefined, undefined, undefined, hints) : deps.readGemini(imageBase64, mimeType),
+    hints.length > 0 ? deps.readOpenAI(imageBase64, mimeType, undefined, undefined, undefined, hints) : deps.readOpenAI(imageBase64, mimeType),
     deps.readDocument({ imageBase64, mimeType })
   ]);
   const signal = documentRead.signal;
@@ -829,19 +1072,26 @@ export async function analyzeImage(
     edgeNotes: signal.integrity.edgeNotes,
     hiddenVerified: signal.integrity.hiddenVerified,
     hiddenNotes: signal.integrity.hiddenNotes,
-    context: signal.context && { lines: signal.context.lines, muestra: signal.context.muestra, tiempo: signal.context.tiempo, conflicts: signal.context.conflicts }
+    context: signal.context && { lines: signal.context.lines, muestra: signal.context.muestra, tiempo: signal.context.tiempo, conflicts: signal.context.conflicts },
+    ...(signal.photo ? { photo: signal.photo } : {})
   };
 
-  const consensus = buildSimpleConsensus(gemini, openai);
+  // Las disputas de pura certeza con el mismo texto en la misma línea se dan por acordadas antes de llamar al juez (settleCertaintyDisputes), pero SOLO si la
+  // señal del documento vio la foto clara (derecha, legible, nítida, buena luz). Con una foto difícil o sin evaluar, esas dudas las sigue mirando el juez.
+  const built = buildSimpleConsensus(gemini, openai);
+  const consensus = signal.photo?.clear ? settleCertaintyDisputes(built) : built;
+  // El juez recibe los avisos de los metadatos y los de lo que la señal VIO en la foto (sin repetir).
+  const judgeHints = [...new Set([...hints, ...photoConditionHints(signal.photo)])];
+  const captionNames = explicitCaptionStudies(args.caption, catalog).map((study) => study.name);
   const judgement: SimpleJudgement = consensus.hasDisputes
-    ? await deps.judge({ imageBase64, mimeType, gemini, openai, disputes: consensus.disputes })
+    ? await deps.judge({ imageBase64, mimeType, gemini, openai, disputes: consensus.disputes, ...(judgeHints.length > 0 ? { hints: judgeHints } : {}), ...(captionNames.length > 0 ? { captionNames } : {}) })
     : { resolvedStudies: [], unresolvedDisputes: [] };
 
   // Ensamblado final. Con el AUTO parcial, si hay zonas que no se ven y estudios que dependen de comprobar que no los afectan, se verifica el
   // impacto (dos lecturas) y se vuelve a ensamblar; si la verificación falta o falla, esos estudios quedan pendientes (nunca se asume lo oculto).
   const finish = async (extra: { primary?: SemanticPrimaryInput; semantic?: SemanticBatchResult }): Promise<AnalysisResult> => {
-    const common = { consensus, judgement, catalog, document, ...extra, semanticAuto: autoEnabled, handwrittenShadow, handwrittenAllowed, partialAuto: partialEnabled };
-    const first = assembleAnalysis(common);
+    const common = { consensus, judgement, catalog, document, caption: args.caption, ...extra, semanticAuto: autoEnabled, handwrittenShadow, handwrittenAllowed, partialAuto: partialEnabled };
+    const first = { ...assembleAnalysis(common), photo };
     const check = first.internal?.document.impactCheck;
     if (!partialEnabled || !check?.needed || check.candidates.length === 0) return first;
     let impact: StudyImpactResult;
@@ -852,17 +1102,18 @@ export async function analyzeImage(
     } catch (error) {
       impact = { available: false, unaffected: new Set(), qualifierRisk: true, notes: [`verificación de impacto no disponible: ${error instanceof Error ? error.message : String(error)}`] };
     }
-    return assembleAnalysis({ ...common, impact });
+    return { ...assembleAnalysis({ ...common, impact }), photo };
   };
 
   if (primaryEnabled) {
     // Capa semántica principal: TODOS los estudios visuales finales pasan por GPT (catálogo activo completo, dos pasadas, verificador).
     // Cualquier fallo no autoriza AUTO: el resultado queda con semantic_unavailable y HUMAN_REVIEW.
-    const literalTexts = [...new Set(finalVisualStudiesOf(consensus, judgement, catalog).map((visual) => visual.literalText))];
+    // Cada texto lleva su línea de la receta como contexto solo si es inequívoca (semanticQueriesOf); el resultado se sigue buscando por el texto.
+    const queries = semanticQueriesOf(finalVisualStudiesOf(consensus, judgement, catalog), visualCandidatesOf(consensus, judgement));
     let primary: SemanticPrimaryInput;
     try {
       if (activeCatalog(catalog).length === 0) throw new Error("el catálogo activo está vacío");
-      const batch = await deps.shadowMatch({ queries: literalTexts.map((literalText) => ({ literalText })), catalog, context: signal.context });
+      const batch = await deps.shadowMatch({ queries, catalog, context: signal.context });
       primary = { batch };
     } catch (error) {
       primary = { error: error instanceof Error ? error.message : String(error) };

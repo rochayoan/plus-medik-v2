@@ -1,12 +1,16 @@
+import type { MenuEventRecorder } from "./menu-events.js";
 import { AuditWriteError, auditErrorFields, type AuditLease, type AuditRepository, type SendableResult, type SendConfirmation, type SendReservation, type StalePolicy, type TurnKind } from "./audit.js";
 import type { AttentionConfig } from "./attention-filter.js";
 import type { AudioPipeline } from "./audio/service.js";
 import type { ConversationMemory } from "./conversation-memory.js";
 import type { AgentPilot } from "./agent/pilot.js";
+import type { TraceCollector, TraceSink } from "./trace.js";
 import type { ReplyQuality } from "./conversation-state.js";
 import type { ConversationRecorder } from "./conversation-state-store.js";
 import type { CrmHandoff } from "./crm-outbox/types.js";
 import type { QuoteSessionsConfig } from "./quote-session.js";
+import type { ResultsStage } from "./results-silence.js";
+import type { HomeVisitStage } from "./home-visit.js";
 import type { ReplyGuardConfig } from "./reply-guard.js";
 import type { TurnHandlers } from "./turns.js";
 import type { QuoteDeps } from "./whatsapp-quote.js";
@@ -28,6 +32,41 @@ export const DEFAULT_BUSY_DELAY_MS = 1500;
 export interface TurnsConfig {
   // Clave estable (HMAC) del contacto; SIN ella el modo turnos no responde (falla cerrado).
   contactKeyFor(phone: string): string | undefined;
+  // Se llama justo antes de reclamar el turno: si la pausa humana del contacto ya venció, la reanuda (src/pause-expiry.ts). Nunca lanza ni bloquea la atención.
+  pauseExpiry?(contactKey: string): Promise<unknown>;
+  // En qué paso del camino «Consultar resultados» está el contacto (pidió los datos, pidió el nombre completo o ya agradeció), según los mensajes recientes del asistente (src/results-silence.ts,
+  // resultsStageOf). Nunca lanza; sin esto, cada consulta de resultados empieza de cero.
+  resultsStage?(input: { from: string; messageId: string; excludeIds: readonly string[] }): Promise<ResultsStage | undefined>;
+  // Igual para el camino «Estudios a domicilio» (src/home-visit.ts, homeVisitStageOf): ¿ya se le envió el texto fijo o ya se agradecieron los datos? Nunca lanza.
+  homeVisitStage?(input: { from: string; messageId: string; excludeIds: readonly string[] }): Promise<HomeVisitStage | undefined>;
+  // Camino «Hablar con una persona» (src/human-request.ts): ¿se le envió el texto fijo en los mensajes recientes (24 h)? Entonces el agente calla con ese contacto. Nunca lanza.
+  waitingForPerson?(input: { from: string; messageId: string; excludeIds: readonly string[] }): Promise<boolean>;
+  // Corrección de un dato del resultado (src/result-correction.ts): ¿se le envió el texto fijo en los mensajes recientes (24 h)? Entonces lo que manda sobre la corrección se deja a la Dra. Nunca lanza.
+  correctionAcked?(input: { from: string; messageId: string; excludeIds: readonly string[] }): Promise<boolean>;
+  // Espera de contexto de una foto dudosa que se atiende sola (src/photo-context-wait.ts): sin ella, la foto responde de inmediato.
+  // `newerNamesStudies` (05-dic): si llegó un mensaje nuevo, ¿lo que escribió después de la foto nombra estudios? Solo entonces la respuesta de la foto se descarta (ese texto se cotiza con su contexto);
+  // un «1», «¿cuánto sale?», «¿realizan?» o una pregunta sobre la foto NO la descartan. Sin esta función, cualquier mensaje nuevo la descarta (como antes).
+  photoContextWait?: { waitMs: number; pollMs?: number; newerTurn(contactKey: string, seq: number): Promise<boolean>; newerNamesStudies?(from: string, afterSeconds: number): Promise<boolean>; sleep?(ms: number): Promise<void> };
+  // FOTO EN CURSO (05-dic, src/photo-in-progress.ts): un texto del agente que llega mientras una foto del mismo contacto se está leyendo espera a que termine; si la foto ya respondió lo que el texto pedía,
+  // no se repite. Sin esto, el texto se responde enseguida (como antes).
+  photoInProgress?: import("./photo-in-progress.js").PhotoInProgressWait;
+  // MENÚ del saludo: antes de enviarlo se espera hasta `waitMs` por si el paciente escribe algo más (suele hacerlo en segundos); si llega otro mensaje, el menú no sale y ese mensaje se atiende con su contexto.
+  // Sin esto el menú sale de inmediato.
+  // `pendingInbound`: al terminar la espera, ¿el paciente ya escribió algo más DESPUÉS del saludo que Kapso todavía no entregó? (Kapso agrupa los mensajes ~20 s antes de mandarlos al webhook: sin esta
+  // consulta, un «necesito cotizar» escrito 35 s después del «buen día» llegaba con el menú ya enviado). `afterSeconds` = hora del saludo (segundos). Nunca lanza; ante duda responde false.
+  greetingWait?: { waitMs: number; pollMs?: number; newerTurn(contactKey: string, seq: number): Promise<boolean>; pendingInbound?(from: string, afterSeconds: number): Promise<boolean>; sleep?(ms: number): Promise<void> };
+  // Respuestas DUPLICADAS (04-dic, caso real: dos mensajes con 21 s de diferencia → Kapso los entregó en dos tandas → dos respuestas seguidas, la segunda contradiciendo a la primera). Antes de enviar una
+  // respuesta del agente se pregunta a Kapso si el paciente ya escribió otro TEXTO (o audio) que todavía retiene: si es así, esta respuesta no sale y la tanda siguiente contesta todo junto (los mensajes que
+  // quedaron sin respuesta van en su contexto). Una foto pendiente no frena la respuesta. Ante cualquier duda o error, la respuesta sale como siempre.
+  replyDefer?: { pendingInbound(from: string, afterSeconds: number): Promise<boolean> };
+  // Elección del menú por NÚMERO («2» justo después del menú): devuelve la frase canónica de esa opción para que siga su camino de siempre (resultados, derivación, agente). Nunca lanza; sin esto el número
+  // llega tal cual. `sentAt` (segundos) = hora en que el paciente lo escribió: el menú cuenta si era lo último que VEÍA, aunque después saliera otra respuesta. `alreadyAnswered`: esa respuesta que se cruzó ya
+  // atiende la opción elegida → no se responde de nuevo.
+  menuChoice?(input: { from: string; text: string; messageId: string; excludeIds: readonly string[]; sentAt?: number }): Promise<string | { canonical: string; alreadyAnswered: true } | undefined>;
+  // ¿El último mensaje del asistente a este contacto fue el menú? Solo para medir una elección con palabras que no pasa por el agente (resultados). Nunca lanza.
+  afterMenu?(input: { from: string; messageId: string; excludeIds: readonly string[] }): Promise<boolean>;
+  // Medición del menú (migración 26; apagada si falta). Mejor esfuerzo: nunca lanza ni retrasa la respuesta.
+  menuEvents?: MenuEventRecorder;
   // Cuántas veces se reintenta una reserva 'busy' (otro envío del contacto en vuelo) y cuánto se espera entre intentos. Superado el tope no se envía.
   busyRetries?: number;
   busyDelayMs?: number;
@@ -58,6 +97,44 @@ export interface TurnsConfig {
   // AGENTE CONVERSACIONAL ÚNICO (apagado si falta; ver src/agent/pilot.ts): mientras el interruptor de emergencia de la base esté encendido, decide la respuesta de un lote de
   // texto; la ENVÍA esta misma máquina (lease, reserva, pausa humana, un envío por lote, tope). Si no puede o no debe responder, responde la ruta de siempre.
   agentPilot?: AgentPilot;
+  // Trazas detalladas en tiempo real por número para la web de depuración (apagado si falta).
+  traceSink?: TraceSink;
+  // Router de intenciones LLM-First (Fase 1, apagado si falta): shadow compara en logs; on salta las reglas por palabras clave y despacha por intent-router + intent-handlers.
+  intentRouter?: {
+    mode: "shadow" | "on";
+    modelName: string;
+    settleMs?: number;
+    classifyShadow(input: {
+      from: string;
+      messageId: string;
+      contactKey?: string;
+      excludeIds: readonly string[];
+      texts: readonly string[];
+      trace?: TraceCollector;
+    }): Promise<{ intents: string[]; needsClarification: boolean } | undefined>;
+    runTurn(input: {
+      from: string;
+      messageId: string;
+      contactKey?: string;
+      excludeIds: readonly string[];
+      texts: readonly string[];
+      photoJustAnswered: boolean;
+      handoff?: (reason: "HUMAN_REQUEST" | "MEDICAL" | "OUT_OF_SCOPE" | "ALLIED_LAB" | "HOME_VISIT" | "STUDY_TO_CONFIRM") => Promise<boolean>;
+      trace?: TraceCollector;
+    }): Promise<
+      | { kind: "model_down"; error?: string }
+      | { kind: "photo_already_answered" }
+      | {
+          kind: "routed";
+          body: string;
+          silent: boolean;
+          menu: boolean;
+          result: "conversation" | "quoted";
+          quotedStudyIds: string[];
+          signature?: string;
+        }
+    >;
+  };
   // Métodos de pago IGNORADOS (ausente = como siempre): un mensaje que solo trata de cómo pagar no se atiende (ni se reclama), y en los demás se quitan las frases de pago antes de entenderlos. Ver src/payment-talk.ts.
   ignorePayment?: boolean;
   // Quién responde a los mensajes que no son imágenes. Sin manejador, ese tipo de mensaje ni se reclama ni se responde.
@@ -78,12 +155,14 @@ export interface TurnRef {
   kind: TurnKind;
   // Teléfono enmascarado para los registros.
   who: string;
+  // Hora del mensaje del paciente (segundos desde la época) si Kapso la informa: desde ahí se busca una respuesta humana que se cruzó (humanReplyCheck).
+  sentAt?: number;
 }
 
 // Lo que el trabajo de un turno decide: nada que enviar (el trabajo ya cerró la corrida si hacía falta) o una respuesta.
 export type Produced =
   | { kind: "none" }
-  | { kind: "reply"; body: string; result: SendableResult; processingStatus: "COMPLETED" | "FAILED"; stale?: StalePolicy; signature?: string; generic?: true; photo?: PhotoReport; quality?: ReplyQuality; closes?: string[]; cap?: { max: number; windowSeconds: number } };
+  | { kind: "reply"; body: string; result: SendableResult; processingStatus: "COMPLETED" | "FAILED"; stale?: StalePolicy; signature?: string; generic?: true; quiet?: true; photo?: PhotoReport; quality?: ReplyQuality; closes?: string[]; cap?: { max: number; windowSeconds: number } };
 
 // Lo que dejó el análisis de UNA foto en la solicitud (solo estado e ids de lab_tests; nunca precios ni texto). Lo informa el productor de las fotos para que el motor de lotes sepa qué aportó cada una sin
 // tener que leerlo de la base: una foto con un número de turno posterior al del texto que anota el lote no es visible para él. No altera ningún envío.
@@ -110,7 +189,7 @@ export type TurnOutcome = SendableResult | "ignored";
 
 export interface ClaimedTurn {
   run(produce: TurnProducer): Promise<TurnOutcome>;
-  // Lote de Kapso (buffering de 15 s): varios mensajes del MISMO contacto se atienden como una sola solicitud con UNA sola respuesta, enviada por el turno que responde (`run`).
+  // Lote de Kapso (buffering de 20 s): varios mensajes del MISMO contacto se atienden como una sola solicitud con UNA sola respuesta, enviada por el turno que responde (`run`).
   // `absorb` hace el trabajo de este turno (sesión de cotización, análisis de la foto, etc., con su propio lease) pero NO reserva ni envía nada: devuelve lo que habría respondido para que
   // el turno que responde lo integre, y cierra esta corrida como «sin respuesta propia». Las escrituras de las etapas `redirectStages` (rastro de las versiones aprobadas
   // usadas en la respuesta) se hacen en la corrida que SÍ envía (`into`), para que ese rastro sea el de la corrida que envió el mensaje.
@@ -139,6 +218,10 @@ export async function beginTurn(ref: TurnRef, deps: QuoteDeps): Promise<{ claime
       return { ended: "ignored" };
     }
   }
+
+  // La pausa humana vencida se reanuda ANTES del claim (que es quien la aplica).
+  const expire = deps.turns?.pauseExpiry ?? deps.humanControl?.pauseExpiry;
+  if (expire && contactKey) await Promise.resolve(expire(contactKey)).catch(() => undefined);
 
   let auditRunId: string | undefined;
   let lease: AuditLease | undefined;
@@ -197,6 +280,15 @@ export async function beginTurn(ref: TurnRef, deps: QuoteDeps): Promise<{ claime
 
   async function deliver(produced: Extract<Produced, { kind: "reply" }>): Promise<TurnOutcome> {
     const { body: reply, result, processingStatus } = produced;
+    // Respuesta «silenciosa si va sola» (un audio que no se pudo escuchar, una imagen que no es una solicitud, un fallo técnico de lectura): sola no se envía, porque un mensaje en vano confunde al paciente
+    // y quien atiende ve el contenido en el chat. La corrida se cierra «sin respuesta» (con evidencia del análisis solo se permite foldTurn). En un lote con otras respuestas sí se conserva.
+    // Un fallo técnico (sin crédito o caída de OpenAI, foto que no se pudo procesar) NUNCA se le cuenta al paciente (dueño, 08-dic: «debe hacer silencio, no deben enterarse los clientes»).
+    // Quien atiende ve el mensaje en el chat.
+    if (produced.quiet === true || result === "technical_issue") {
+      if (guarded) await context.persist("fold", (audit, runId, held) => (audit.foldTurn ? audit.foldTurn(runId, held) : audit.recordIgnored(runId, "NO_REPLY", held)));
+      deps.log("reply_suppressed", { messageId: ref.messageId, phone: ref.who, result, reason: result === "technical_issue" ? "TECHNICAL_SILENT" : "QUIET_ALONE" });
+      return "ignored";
+    }
     // RESERVA DE ENVÍO: la única autorización para llamar a Kapso. Se concede una sola vez, a la ejecución que posee el lease vigente y mientras nadie haya
     // bloqueado la respuesta. Sin reserva NO se envía (la base concilia lo pendiente; ver plusmedik_audit_recover_stale).
     if (guarded) {
@@ -211,7 +303,7 @@ export async function beginTurn(ref: TurnRef, deps: QuoteDeps): Promise<{ claime
       for (;;) {
         try {
           // La guarda (G3.2) solo acompaña a lo conversacional; la base lo vuelve a comprobar (una imagen o una cotización nunca se limitan).
-          const guard = deps.turns?.replyGuard && ref.kind !== "IMAGE" && (result === "conversation" || result === "technical_issue") ? { config: deps.turns.replyGuard, ...(produced.signature ? { signature: guardSignature(produced.signature) } : {}) } : undefined;
+          const guard = deps.turns?.replyGuard && ref.kind !== "IMAGE" && result === "conversation" ? { config: deps.turns.replyGuard, ...(produced.signature ? { signature: guardSignature(produced.signature) } : {}) } : undefined;
           reservation = deps.turns ? await deps.audit!.reserveSend(auditRunId!, result, lease!, { stale, ...(guard ? { guard } : {}), ...(produced.cap ? { cap: produced.cap } : deps.turns.dailyCap ? { cap: deps.turns.dailyCap } : {}) }) : await deps.audit!.reserveSend(auditRunId!, result, lease!);
         } catch (error) {
           reservation = "unavailable";
@@ -233,6 +325,16 @@ export async function beginTurn(ref: TurnRef, deps: QuoteDeps): Promise<{ claime
       }
       if (reservation !== "reserved") {
         deps.log("reply_withheld", { reason: reservation });
+        // El tope de respuestas (o la guarda antibucles) impidió contestar: el paciente no puede quedarse sin respuesta Y sin aviso. Se registra un caso en el CRM para que una persona lo atienda.
+        // Nunca cambia el resultado del turno: si el aviso falla, se registra y sigue igual.
+        if (reservation === "limited" && deps.turns?.crmHandoff) {
+          try {
+            const [outcome] = await deps.turns.crmHandoff.submit(context, [{ kapsoMessageId: ref.messageId, contactPhone: ref.from, kind: "CONVERSATION", reasons: ["HUMAN_REQUEST"] }]);
+            deps.log("reply_withheld_handoff", { state: outcome?.state ?? "NONE" });
+          } catch {
+            deps.log("reply_withheld_handoff", { state: "FAILED" });
+          }
+        }
         // Espera agotada: el turno no se pierde. Se libera su lease (marcado BUSY_TIMEOUT) para que un reenvío del mensaje lo reclame de nuevo, o el recuperador lo
         // cierre sin responder. Liberar nunca envía ni reserva: no puede producir un envío duplicado.
         if (reservation === "busy_timeout") await context.persist("release", (audit, runId, held) => audit.releaseTurn?.(runId, "BUSY_TIMEOUT", held) ?? Promise.resolve());
@@ -243,6 +345,11 @@ export async function beginTurn(ref: TurnRef, deps: QuoteDeps): Promise<{ claime
     // Comprobación final, lo más cerca posible de la llamada a Kapso: si el contacto se pausó tras la reserva, se libera la reserva y NO se envía. Un evento humano
     // que llegue después de esta comprobación (o durante la llamada) ya no puede cancelar el envío: queda registrado como carrera, no evitado.
     if (guarded) {
+      // Una persona que escribió mientras se preparaba esta respuesta y cuyo eco todavía no llegó: se le pregunta a Kapso y, si la hay, se registra la pausa AHORA, para que la comprobación de abajo la vea
+      // (caso real 21-nov: la Dra escribió 2 s antes de que saliera la respuesta del agente y salieron las dos).
+      if (deps.humanReplyCheck && contactKey && ref.sentAt !== undefined) {
+        await deps.humanReplyCheck({ from: ref.from, contactKey, afterSeconds: ref.sentAt }).catch(() => undefined);
+      }
       let confirmation: SendConfirmation | "unavailable";
       try {
         confirmation = await deps.audit!.confirmSend(auditRunId!, lease!);

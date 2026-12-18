@@ -1,0 +1,26 @@
+{
+  "id": "pr96-c3-extra-medico-cotiza",
+  "descripcion": "Un médico que solicita cotizar estudios de su paciente debe recibir atención",
+  "pasos": [
+    {
+      "paciente": "Soy médico. Mi paciente necesita TSH, T4 libre y T3; ¿me cotiza, por favor?",
+      "espera": {
+        "camino": "COTIZA",
+        "cotiza": ["TSH", "T4"]
+      }
+    },
+    {
+      "paciente": "¿Cuánto demora el TSH?",
+      "espera": {
+        "contiene": ["TSH"]
+      }
+    },
+    {
+      "paciente": "gracias, doctor",
+      "espera": {
+        "camino": "SILENCIO",
+        "sin_respuesta": true
+      }
+    }
+  ]
+}

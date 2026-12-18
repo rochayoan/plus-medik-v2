@@ -9,11 +9,11 @@ import { normalizeStudyKey } from "./consensus.js";
 // equivalencia clínica dudosa: ante la duda la frase NO se incluye («examen de orina» o «heces» nombran estudios distintos según el laboratorio).
 export const STUDY_SYNONYM_GROUPS: ReadonlyArray<readonly string[]> = [
   ["hemograma completo", "hemograma", "biometria hematica", "bh", "cuadro hematico", "hematologia completa"],
-  ["glucosa", "glucosa en ayunas", "glucosa basal", "glucosa en sangre", "glicemia", "glucemia", "azucar en sangre"],
+  ["glucosa", "glucosa en ayunas", "glucosa basal", "glucosa en sangre", "glicemia", "glucemia", "azucar en sangre", "glicemia basal", "glicemia en ayunas", "glucemia basal", "glucemia en ayunas"],
   ["tgo", "ast", "got", "aspartato aminotransferasa", "transaminasa glutamico oxalacetica", "transaminasa oxalacetica"],
   ["tgp", "alt", "gpt", "alanina aminotransferasa", "transaminasa glutamico piruvica", "transaminasa piruvica"],
   ["vsg", "vhs", "eritrosedimentacion", "velocidad de sedimentacion globular", "velocidad de sedimentacion"],
-  ["examen general de orina", "ego", "uroanalisis", "orina completa", "general de orina"],
+  ["examen general de orina", "ego", "uroanalisis", "urianalisis", "urinalisis", "orina completa", "general de orina"],
   ["urocultivo", "cultivo de orina"],
   ["hemoglobina glicosilada", "hemoglobina glicada", "hba1c", "a1c", "hb a1c"],
   ["acido urico", "uricemia"],
@@ -29,7 +29,28 @@ export const STUDY_SYNONYM_GROUPS: ReadonlyArray<readonly string[]> = [
   ["gonadotropina corionica humana", "beta hcg", "bhcg", "hcg"],
   ["colesterol total", "colesterol"],
   ["creatinina serica", "creatinina en sangre", "creatinina sanguinea"],
-  ["hierro serico", "sideremia"]
+  ["hierro serico", "sideremia"],
+  // El catálogo nombra el VIH por su sigla en inglés (HIV): sin esto «vih» solo encontraba un panel grande que lo menciona.
+  ["vih", "hiv"],
+  // Cotizaciones reales de la Dra (4–20 nov): «cortisol am» es el de las 08:00 (el agente cotizaba el «test adrenal am y pm»); «proteinograma» es la electroforesis de proteínas.
+  ["cortisol 08 00", "cortisol am", "cortisol a m", "cortisol matutino", "cortisol de la manana", "cortisol 8 am", "cortisol 08 00 am"],
+  ["cortisol 16 00", "cortisol pm", "cortisol p m", "cortisol vespertino", "cortisol de la tarde", "cortisol 4 pm", "cortisol 16 00 pm"],
+  ["electroforesis de proteinas plasmatica", "electroforesis de proteinas", "proteinograma", "proteinograma electroforetico"],
+  // Nombres del cotizador de la Dra: «ELECTROLITOS (SODIO, POTASIO, CLORO)» es el IONOGRAMA 1.
+  ["ionograma 1", "electrolitos", "electrolitos sericos", "electrolitos en sangre"],
+  // La prueba rápida de VIH (Bs 50, 1 hora): «HIV 1,2 (PRUEBA RAPIDA)» desde el 20-nov (antes «H.I.V 1,2»; se dejan los dos nombres para que funcione con cualquiera).
+  ["hiv 1 2 prueba rapida", "hiv 1 2", "prueba rapida de vih", "prueba rapida vih", "vih prueba rapida", "hiv prueba rapida", "prueba rapida de hiv", "prueba rapida hiv", "vih rapida", "hiv rapida"],
+  // «ocasional» corregido en el catálogo el 20-nov (antes «ocacional»): los dos nombres.
+  ["sodio en orina ocasional o 24 horas", "sodio en orina ocacional o 24 horas", "sodio urinario", "sodio en orina"],
+  ["parasitologico seriado", "copro seriado", "coproparasitologico seriado"],
+  ["parasitologico simple", "copro simple", "coproparasitologico simple"],
+  ["tuberculosis", "tb", "tbc"],
+  ["toxoplasma", "toxoplasmosis", "toxo"],
+  ["citomegalovirus", "cmv"],
+  ["hepatitis b", "vhb", "hbv"],
+  ["hepatitis c", "vhc", "hcv"],
+  ["hepatitis a", "vha", "hav"],
+  ["clostridium difficile a y b", "clostridium difficile toxina a y b", "clostridium difficile", "toxina a y b", "toxina a b", "toxina"]
 ];
 
 const groups: ReadonlyArray<readonly string[]> = STUDY_SYNONYM_GROUPS.map((group) => [...new Set(group.map(normalizeStudyKey))]);

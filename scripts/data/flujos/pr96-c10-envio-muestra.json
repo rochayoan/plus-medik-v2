@@ -1,0 +1,29 @@
+{
+  "id": "pr96-c10-envio-muestra",
+  "descripcion": "C10: enviar la muestra con una orden ya existente no cotiza; pedir el precio sí",
+  "pasos": [
+    {
+      "paciente": "¿Puedo enviar mi muestra con moto? orden 12345, urocultivo",
+      "espera": {
+        "no_contiene": [
+          "Total de los estudios cotizados"
+        ]
+      }
+    },
+    {
+      "paciente": "orden 12345, ¿cuánto cuesta el urocultivo?",
+      "espera": {
+        "contiene": [
+          "UROCULTIVO",
+          "Bs"
+        ]
+      }
+    },
+    {
+      "paciente": "gracias",
+      "espera": {
+        "sin_respuesta": true
+      }
+    }
+  ]
+}

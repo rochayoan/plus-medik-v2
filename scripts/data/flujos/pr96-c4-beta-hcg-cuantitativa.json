@@ -1,0 +1,33 @@
+{
+  "id": "pr96-c4-beta-hcg-cuantitativa",
+  "descripcion": "C4 (falso negativo): «beta hcg» y abajo «cuantitativa» debe cotizar la cuantitativa, no solo la cualitativa (Bs 40)",
+  "pasos": [
+    {
+      "paciente": "beta hcg\ncuantitativa",
+      "espera": {
+        "contiene": [
+          "Total de los estudios cotizados"
+        ],
+        "no_contiene": [
+          "/Total de los estudios cotizados:\\s*Bs\\s*40\\b/"
+        ]
+      }
+    },
+    {
+      "paciente": "¿cuánto demora?",
+      "espera": {
+        "no_contiene": [
+          "no tengo",
+          "no lo tenemos",
+          "no lo realizamos"
+        ]
+      }
+    },
+    {
+      "paciente": "gracias",
+      "espera": {
+        "sin_respuesta": true
+      }
+    }
+  ]
+}

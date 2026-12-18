@@ -137,7 +137,8 @@ describe.skipIf(!bin)("sesiones de cotización de extremo a extremo contra Postg
   const last = (w: World) => w.sends.at(-1)!.body;
   const run = async (message: string): Promise<Record<string, any>> => JSON.parse(await db.ok(`select to_json(r) from public.plusmedik_audit_runs r where kapso_message_id = '${message}'`));
   const sessionsOf = async (key: string): Promise<Array<Record<string, any>>> => JSON.parse(await db.ok(`select coalesce(json_agg(s order by s.created_at, s.id), '[]') from public.plusmedik_quote_sessions s where contact_key = '${key}'`));
-  const hasPrice = (body: string) => /Bs\s?\d/.test(body);
+  // Un precio de COTIZACIÓN: el que muestran las opciones numeradas («1. TSH — Bs 90») sirve para elegir y no es una cotización.
+  const hasPrice = (body: string) => /Bs\s?\d/.test(body.replace(/^\d+\. .+ — Bs \d+(?:,\d+)?$/gm, ""));
 
   it("APAGADAS (sin sesiones): una foto se cotiza al instante, como siempre, y no se toca ninguna tabla de sesiones", async () => {
     const p = patient();
@@ -200,8 +201,8 @@ describe.skipIf(!bin)("sesiones de cotización de extremo a extremo contra Postg
     const p = patient();
     const w = setup();
     await say(w, p.phone, "hemograma y creatinina");
-    expect(last(w)).toContain(QUOTE_TEXTS.ask_option_intro);
-    expect(last(w)).toContain("1. CREATININA SERICA");
+    expect(last(w)).toContain(QUOTE_TEXTS.option_intro_others);
+    expect(last(w)).toMatch(/1\. CREATININA SERICA/);
     await say(w, p.phone, "listo");
     expect(last(w)).toBe(QUOTE_TEXTS.review);
     expect(hasPrice(last(w))).toBe(false);
@@ -213,10 +214,11 @@ describe.skipIf(!bin)("sesiones de cotización de extremo a extremo contra Postg
     expect(await db.ok(`select count(*) from public.plusmedik_quote_results where session_id = '${session!.id}'`)).toBe("0");
 
     const q = patient();
+    // Lo que el catálogo no tiene ya no bloquea: se cotiza lo identificado y se dice cuál falta (nunca se inventa).
     await say(w, q.phone, "quiero cotizar hemograma y examen de la vista");
-    await say(w, q.phone, "listo");
-    expect(last(w)).toBe(QUOTE_TEXTS.review);
-    expect((await sessionsOf(q.key))[0]).toMatchObject({ status: "NEEDS_REVIEW", reasons: ["UNRESOLVED_TEXT"] });
+    expect(last(w)).toContain("HEMOGRAMA COMPLETO — Bs 45");
+    expect(last(w)).toContain("Estos estudios te los confirma la doctora por este chat: «examen de la vista»");
+    expect((await sessionsOf(q.key))[0]).toMatchObject({ status: "QUOTED" });
   });
 
   it("un resultado PARCIAL del motor en una foto vuelve incierta toda la solicitud: no se cotiza lo seguro a medias", async () => {
@@ -397,9 +399,10 @@ describe.skipIf(!bin)("sesiones de cotización de extremo a extremo contra Postg
       expect(last(w)).toContain("GLUCOSA EN AYUNAS — Bs 30,50");
       const q = patient();
       await say(w, q.phone, "cotiza hemograma y VSG");
-      expect(hasPrice(last(w))).toBe(false);
-      expect(last(w)).toContain(QUOTE_TEXTS.ask_unresolved);
-      expect((await sessionsOf(q.key))[0]).toMatchObject({ status: "OPEN" });
+      expect(last(w)).toContain("HEMOGRAMA COMPLETO — Bs 45");
+      expect(last(w)).toContain("Estos estudios te los confirma la doctora por este chat: «VSG»");
+      expect(last(w)).not.toContain("ERITROSEDIMENTACION");
+      expect((await sessionsOf(q.key))[0]).toMatchObject({ status: "QUOTED" });
     });
 
     it("una lista sin pedido de cotizar se acumula y se pregunta si eso es todo; «sí» cotiza, y un «sí» posterior ya no tiene solicitud que cerrar", async () => {
@@ -446,8 +449,8 @@ describe.skipIf(!bin)("sesiones de cotización de extremo a extremo contra Postg
       const w = setup();
       await say(w, p.phone, "quiero cotizar hemograma y creatinina");
       expect(hasPrice(last(w))).toBe(false);
-      expect(last(w)).toContain("Estudios anotados: HEMOGRAMA COMPLETO.");
-      expect(last(w)).toContain("1. CREATININA SERICA\n2. CREATININA EN ORINA");
+      expect(last(w)).not.toContain("Estudios anotados");
+      expect(last(w)).toMatch(/1\. CREATININA SERICA( — Bs [\d,]+)?\n2\. CREATININA EN ORINA/);
       await say(w, p.phone, "2");
       expect(last(w)).toContain("Estudios anotados: HEMOGRAMA COMPLETO, CREATININA EN ORINA.");
       expect(last(w)).toContain(QUOTE_TEXTS.confirm_done);
@@ -481,7 +484,7 @@ describe.skipIf(!bin)("sesiones de cotización de extremo a extremo contra Postg
       const w = setup();
       await say(w, p.phone, "hemograma y creatinina");
       await say(w, p.phone, "sí");
-      expect(last(w)).toContain("1. CREATININA SERICA\n2. CREATININA EN ORINA");
+      expect(last(w)).toMatch(/1\. CREATININA SERICA( — Bs [\d,]+)?\n2\. CREATININA EN ORINA/);
       await say(w, p.phone, "¿cuánto cuesta todo?");
       expect(hasPrice(last(w))).toBe(false);
       expect(last(w)).toContain(QUOTE_TEXTS.ask_option_outro);
@@ -491,16 +494,14 @@ describe.skipIf(!bin)("sesiones de cotización de extremo a extremo contra Postg
       expect((await sessionsOf(p.key))[0]).toMatchObject({ status: "NEEDS_REVIEW", reasons: ["AMBIGUOUS_STUDY"] });
     });
 
-    it("lo que no se identifica se pregunta; no se cotiza a medias, y «listo» lo deja en revisión como siempre", async () => {
+    it("lo que el catálogo no tiene se dice y se cotiza el resto; nunca se promete una persona", async () => {
       const p = patient();
       const w = setup();
       await say(w, p.phone, "cotiza hemograma y examen de la vista");
-      expect(hasPrice(last(w))).toBe(false);
-      expect(last(w)).toContain(QUOTE_TEXTS.ask_unresolved);
+      expect(last(w)).toContain("HEMOGRAMA COMPLETO — Bs 45");
+      expect(last(w)).toContain("Estos estudios te los confirma la doctora por este chat: «examen de la vista»");
       expect(last(w)).not.toMatch(/persona|equipo|asesor/i);
-      await say(w, p.phone, "listo");
-      expect(last(w)).toBe(QUOTE_TEXTS.review);
-      expect((await sessionsOf(p.key))[0]).toMatchObject({ status: "NEEDS_REVIEW", reasons: ["UNRESOLVED_TEXT"] });
+      expect((await sessionsOf(p.key))[0]).toMatchObject({ status: "QUOTED" });
     });
 
     it("después de cotizar la conversación sigue: preguntas, saludos y un estudio nuevo abren otra solicitud que no arrastra la anterior", async () => {
@@ -528,14 +529,9 @@ describe.skipIf(!bin)("sesiones de cotización de extremo a extremo contra Postg
       for (const text of ["¿qué es el hemograma?", "¿para qué sirve la glucosa?", "¿necesito ayuno para el hemograma?", "¿cuánto demora el resultado de la glucosa?", "quiero hablar con una persona"]) {
         const before = w.sends.length;
         await say(w, p.phone, text);
-        // La entrega/plazo de resultados pertenece a recepción: silencio;
-        // preparación, información general y solicitud humana siguen atendidas.
-        if (text === "¿cuánto demora el resultado de la glucosa?") {
-          expect(w.sends).toHaveLength(before);
-        } else {
-          expect(w.sends).toHaveLength(before + 1);
-          expect(hasPrice(last(w))).toBe(false);
-        }
+        // Cuánto tarda un resultado (sin hablar de uno propio) es información para hacerse el estudio: se atiende como el resto (decisión del dueño, 11-nov).
+        expect(w.sends).toHaveLength(before + 1);
+        expect(hasPrice(last(w))).toBe(false);
       }
       expect(await sessionsOf(p.key)).toEqual([]);
       expect(await db.ok(`select count(*) from public.plusmedik_quote_items where contact_key = '${p.key}'`)).toBe("0");
@@ -644,10 +640,12 @@ describe.skipIf(!bin)("sesiones de cotización de extremo a extremo contra Postg
       const w = setup();
       network.downFor.add("plusmedik_quote_item_begin");
       try {
+        // Silencio ante el fallo (dueño, 08-dic): ni aviso técnico ni cotización.
         await photo(w, p.phone, "A");
-        expect(last(w)).toBe(TECHNICAL_ISSUE_MESSAGE);
+        expect(w.sends).toHaveLength(0);
         await say(w, p.phone, "hemograma");
-        expect(last(w)).toBe(TECHNICAL_ISSUE_MESSAGE);
+        expect(w.sends).toHaveLength(0);
+        expect(TECHNICAL_ISSUE_MESSAGE).toContain("inconveniente");
       } finally {
         network.downFor.delete("plusmedik_quote_item_begin");
       }
@@ -656,7 +654,7 @@ describe.skipIf(!bin)("sesiones de cotización de extremo a extremo contra Postg
       expect((await run((await db.ok(`select kapso_message_id from public.plusmedik_audit_runs where contact_key = '${p.key}' order by created_at limit 1`)))).processing_status).toBe("FAILED");
     });
 
-    it("si cerrar falla (base caída al cotizar) no se cotiza: aviso técnico, y al reintentar «listo» la sesión sigue abierta y se cotiza", async () => {
+    it("si cerrar falla (base caída al cotizar) no se cotiza: silencio, y al reintentar «listo» la sesión sigue abierta y se cotiza", async () => {
       const p = patient();
       const w = setup();
       await say(w, p.phone, "hemograma");
@@ -666,7 +664,8 @@ describe.skipIf(!bin)("sesiones de cotización de extremo a extremo contra Postg
       } finally {
         network.downFor.delete("plusmedik_quote_session_close");
       }
-      expect(last(w)).toBe(TECHNICAL_ISSUE_MESSAGE);
+      expect(w.sends.map((s) => s.body)).not.toContain(TECHNICAL_ISSUE_MESSAGE);
+      expect(w.sends.every((s) => !hasPrice(s.body))).toBe(true);
       expect((await sessionsOf(p.key))[0]).toMatchObject({ status: "OPEN" });
       await say(w, p.phone, "listo");
       expect(last(w)).toContain("HEMOGRAMA COMPLETO — Bs 45");
@@ -677,7 +676,7 @@ describe.skipIf(!bin)("sesiones de cotización de extremo a extremo contra Postg
       const w = setup();
       w.quote.analyze = vi.fn(async () => { throw new Error(`modelo caído ${SENTINEL}`); });
       await photo(w, p.phone, "A");
-      expect(last(w)).toBe(TECHNICAL_ISSUE_MESSAGE);
+      expect(w.sends).toHaveLength(0); // silencio ante el fallo (dueño, 08-dic)
       await say(w, p.phone, "hemograma");
       await say(w, p.phone, "listo");
       expect(last(w)).toBe(QUOTE_TEXTS.review);

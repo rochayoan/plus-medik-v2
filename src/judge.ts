@@ -3,11 +3,15 @@ import { z } from "zod";
 import type { SimpleReading } from "./ai.js";
 import { cachedAiCall, usageFromResponses } from "./cache.js";
 import type { SimpleDispute, SimpleStudy } from "./consensus.js";
+import { hintsBlock } from "./photo-quality.js";
 
 const decisionSchema = z.object({
   key: z.string(),
   verdict: z.enum(["confirmed", "rejected", "unresolved"]),
-  reason: z.string()
+  reason: z.string(),
+  // Solo en disputas same_row_different_text: cuál de las DOS transcripciones es exactamente la que se ve. "none" en las demás disputas.
+  // Las decisiones guardadas antes de existir el campo no lo traen: se leen como "none".
+  reader: z.enum(["readerA", "readerB", "none"]).default("none")
 });
 
 // Schema que se le pide al modelo; la respuesta se valida decisión por decisión (ver applyJudgeDecisions).
@@ -43,10 +47,14 @@ Reglas estrictas:
 - No uses el diagnóstico ni el contexto médico para completar o inferir estudios.
 - No infieras IgG por IgM ni al revés.
 - Veredictos:
-  - confirmed: se ve claramente en la imagen que ese estudio fue solicitado, tal como está descrito en la disputa.
+  - confirmed: se ve claramente en la imagen que ese estudio fue solicitado, tal como está descrito en la disputa (en formularios con casillas, una X o marca junto a la casilla acompañada de subrayado sobre el nombre del estudio confirma claramente esa línea).
   - rejected: se ve claramente que ese estudio NO fue solicitado (por ejemplo, el texto visible es otro).
   - unresolved: si no es claro visualmente, o la imagen no permite demostrarlo.
 - En "reason" explica brevemente qué se ve en la imagen.
+- "reader": en las disputas con reason "same_row_different_text" los dos lectores leyeron la MISMA línea pero la transcribieron
+  distinto. Si el estudio fue solicitado, responde confirmed y en "reader" indica cuál transcripción coincide EXACTAMENTE con lo
+  que se ve ("readerA" o "readerB"). Si ninguna coincide exactamente, o no se puede distinguir, responde unresolved. No escribas
+  una transcripción propia. En todas las demás disputas, "reader" es "none".
 `;
 
 export async function judgeDisputesWithOpenAI(args: {
@@ -57,6 +65,10 @@ export async function judgeDisputesWithOpenAI(args: {
   disputes: SimpleDispute[];
   model?: string;
   apiKey?: string;
+  // Avisos generales de la foto (girada, en espejo, poca resolución) leídos de sus metadatos: photo-quality.ts. Sin avisos, el prompt es el de siempre.
+  hints?: readonly string[];
+  // Nombres del catálogo identificados en el texto del paciente, nunca transcripción visual.
+  captionNames?: readonly string[];
 }): Promise<SimpleJudgement> {
   const { imageBase64, mimeType, gemini, openai, disputes } = args;
   if (disputes.length === 0) return { resolvedStudies: [], unresolvedDisputes: [] };
@@ -67,7 +79,8 @@ export async function judgeDisputesWithOpenAI(args: {
 
   const client = new OpenAI({ apiKey });
   const { $schema: _ignored, ...schema } = z.toJSONSchema(decisionsSchema);
-  const promptText = `${judgeInstructions}\nLectura readerA (Gemini):\n${JSON.stringify(gemini)}\n\n` +
+  const captionContext = args.captionNames?.length ? `\nEl paciente escribió una lista que el catálogo identifica así: ${JSON.stringify(args.captionNames)}. Úsala únicamente para localizar y revisar fragmentos de la imagen. No la trates como texto visible ni confirmes una letra tapada porque aparece en esa lista. La cotización del mensaje escrito se decide por separado.\n` : "";
+  const promptText = `${judgeInstructions}${hintsBlock(args.hints ?? [])}${captionContext}\nLectura readerA (Gemini):\n${JSON.stringify(gemini)}\n\n` +
     `Lectura readerB (OpenAI):\n${JSON.stringify(openai)}\n\nDisputas a resolver:\n${JSON.stringify(disputes)}`;
   const params = {
     model,
@@ -122,13 +135,23 @@ export function applyJudgeDecisions(disputes: SimpleDispute[], rawDecisions: unk
     const forDispute = rawDecisions.filter(
       (candidate) => typeof candidate === "object" && candidate !== null && (candidate as { key?: unknown }).key === dispute.key
     );
-    const decision = forDispute
-      .map((candidate) => decisionSchema.safeParse(candidate))
-      .find((parsed) => parsed.success)?.data;
-    // En una transcripción parcial, el estudio que se confirma es la lectura más completa (nunca la truncada).
-    const study = dispute.preferred ?? dispute.readerA.requested ?? dispute.readerB.requested;
+    const parsed = forDispute.map((candidate) => decisionSchema.safeParse(candidate));
+    const valid = parsed.flatMap((item) => item.success ? [item.data] : []);
+    // Una respuesta duplicada y contradictoria no se resuelve tomando arbitrariamente la primera.
+    const contradictory = new Set(valid.map((item) => `${item.verdict}:${item.reader}`)).size > 1;
+    const decision = contradictory ? undefined : valid[0];
+    // En una transcripción parcial, el estudio que se confirma es la lectura más completa (nunca la truncada). En la misma fila con distinta
+    // transcripción, la que el juez dice que se ve (una de las dos: nunca otra).
+    const sameRow = dispute.reason === "same_row_different_text";
+    const chosen = decision?.reader === "readerA" ? dispute.readerA.requested : decision?.reader === "readerB" ? dispute.readerB.requested : undefined;
+    const study = sameRow ? chosen : dispute.preferred ?? dispute.readerA.requested ?? dispute.readerB.requested;
 
-    if (!decision) {
+    if (decision && sameRow && decision.verdict === "confirmed" && !chosen) {
+      unresolvedDisputes.push({ dispute, reason: `El juez confirmó la fila sin indicar cuál de las dos transcripciones se ve. ${decision.reason}` });
+    } else if (decision && sameRow && decision.verdict === "rejected") {
+      // Ninguna de las dos lecturas de la fila fue solicitada: se rechaza la de A como representante (no se cobra nada).
+      resolvedStudies.push({ key: dispute.key, verdict: "rejected", study: dispute.readerA.requested!, reason: decision.reason });
+    } else if (!decision) {
       unresolvedDisputes.push({
         dispute,
         reason: forDispute.length > 0

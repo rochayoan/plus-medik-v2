@@ -4,7 +4,7 @@ import { catalogFingerprint, processingFailureCode, type AuditLease, type AuditR
 import { withAiCallObserver, type AiCallEvent } from "./cache.js";
 import type { PhotoReport, Produced, TurnContext, TurnProducer } from "./guarded-turn.js";
 import {
-  assertSafeInterpreterTexts, assertSafeQuoteTexts, DEFAULT_QUOTE_SESSIONS, evaluateSession, extractStudyRequests, formatAck, formatInterpretationNote, formatSessionQuote, formatTextReply, isGeneralQuestion, mergeInterpretation, optionsOf, parseSessionCommand, parseSessionReply, QUOTE_TEXTS,
+  assertSafeInterpreterTexts, assertSafeQuoteTexts, DEFAULT_QUOTE_SESSIONS, evaluateSession, extractWithNotes, formatAck, formatInterpretationNote, formatSessionQuote, formatTextReply, isGeneralQuestion, mergeInterpretation, optionsOf, parseSessionCommand, parseSessionReply, QUOTE_TEXTS,
   summarizeSession, withNote, compactQuote, type ItemResult, type QuoteBeginResult, type QuoteCloseInput, type QuoteCloseResult, type QuoteReadResult, type QuoteSessionsConfig, type QuoteTexts, type SessionItem, type SessionReply, type TextDoubt
 } from "./quote-session.js";
 import { summarizeAiFailures } from "./provider-error.js";
@@ -37,8 +37,10 @@ const UNREADABLE = (reason: "UNREADABLE_IMAGE" | "UNSUPPORTED_IMAGE"): ItemResul
 // Lo que el motor de recetas decidió sobre UNA foto, traducido a lo que la sesión necesita: solo cuenta como identificada si el motor la cotizó COMPLETA; un resultado parcial es
 // dudoso (la sesión no cotiza sobre dudas) y una foto sin cotización posible es ilegible (se pide otra). No se interpreta nada por cuenta propia.
 export function itemFromAnalysis(analysis: AnalysisResult): ItemResult {
-  const lines = analysis.internal?.quoted.lines ?? analysis.quote?.lines ?? [];
+  const lines = analysis.captionQuote?.lines ?? analysis.internal?.quoted.lines ?? analysis.quote?.lines ?? [];
   const studyIds = [...new Set(lines.map((line) => line.id))];
+  // En modo sesión se conservan los estudios del pie, pero una foto pendiente no se declara completa.
+  if (analysis.captionQuote) return { status: "UNCERTAIN", studyIds, ambiguous: [], unresolved: 0, reasons: ["ENGINE_PARTIAL"] };
   const hasQuote = Boolean(analysis.publicQuote) || Boolean(analysis.quote);
   if (analysis.outcome === "HUMAN_REVIEW" || !hasQuote || studyIds.length === 0) {
     // Una imagen legible puede contener estudios ausentes/ambiguos del catálogo:
@@ -48,7 +50,13 @@ export function itemFromAnalysis(analysis: AnalysisResult): ItemResult {
       reason.startsWith("catalog_") || reason.startsWith("semantic_") ||
       reason === "package_alternative_unresolved" || reason === "line_service_not_covered"
     );
-    return catalogue
+    const visualClarification = (analysis.document?.documentType === "TEXT_EXPLICIT_REQUEST" ||
+      analysis.document?.documentType === "MARK_DEPENDENT_FORM" || analysis.document?.documentType === "HANDWRITTEN_REQUEST") &&
+      !analysis.reasons.includes("not_a_request") && !analysis.reasons.includes("handwritten_out_of_scope") &&
+      !analysis.reasons.includes("document_type_uncertain") &&
+      (analysis.internal?.recipeStops ?? []).every((stop) => stop === "no_requested_studies") &&
+      (Boolean(analysis.confirmationStudyIds?.length) || Boolean(analysis.unresolvedDisputes?.length));
+    return catalogue || visualClarification
       ? { status: "UNRESOLVED", studyIds, ambiguous: [], unresolved: 1, reasons: ["UNRESOLVED_TEXT"] }
       : UNREADABLE("UNREADABLE_IMAGE");
   }
@@ -142,7 +150,7 @@ export function sessionImageProducer(image: IncomingImage, deps: QuoteDeps, conf
       phase = "AI_ANALYSIS";
       const analysis = await withAiCallObserver(
         (event) => aiCalls.push(event),
-        () => deps.analyze({ imageBase64: Buffer.from(bytes).toString("base64"), mimeType, catalog })
+        () => deps.analyze({ imageBase64: Buffer.from(bytes).toString("base64"), mimeType, catalog, ...(image.caption ? { caption: image.caption } : {}) })
       );
       phase = "OTHER";
       deps.log("analysis", { messageId: image.messageId, phone: who, ...buildAnalysisLog(analysis) });
@@ -167,6 +175,15 @@ export function sessionImageProducer(image: IncomingImage, deps: QuoteDeps, conf
           await needs(audit, "quoteFinish")(runId, lease, { status: "UNCERTAIN", studyIds: [], ambiguous: [], unresolved: 0, reasons: ["ENGINE_PARTIAL"] });
         });
       }
+      // Una foto que no se pudo procesar (p. ej. límite del proveedor) no puede dejar al paciente sin atención: se avisa al CRM para que una persona la vea. Nunca bloquea ni cambia la respuesta técnica.
+      const crm = deps.turns?.crmHandoff;
+      if (crm) {
+        try {
+          await crm.submit(ctx, [{ kapsoMessageId: image.messageId, ...(image.mediaId ? { mediaId: image.mediaId } : {}), contactPhone: image.from, kind: "REVIEW_CASE", reasons: ["UNREADABLE_IMAGE"] }]);
+        } catch {
+          deps.log("quote_session", { event: "photo_failure_handoff_failed" });
+        }
+      }
       await ctx.persist("failure", (audit, runId, lease) => audit.recordFailure(runId, errorCode, lease));
       return failureReply();
     }
@@ -175,8 +192,9 @@ export function sessionImageProducer(image: IncomingImage, deps: QuoteDeps, conf
 
 // ───────────────────────────── texto ─────────────────────────────
 
-function replayReply(read: Extract<QuoteReadResult, { state: "replay" }>, texts: QuoteTexts): Produced {
-  if (read.outcome === "QUOTED" && read.lines && read.lines.length > 0) return { kind: "reply", body: formatSessionQuote(read.lines, 0, texts), result: "quoted", processingStatus: "COMPLETED", stale: "NONE" };
+// Los precios salen de las líneas guardadas (nunca se recalculan); el catálogo solo aporta el tiempo de entrega, igual que en el primer envío.
+function replayReply(read: Extract<QuoteReadResult, { state: "replay" }>, texts: QuoteTexts, catalog?: readonly CatalogStudy[]): Produced {
+  if (read.outcome === "QUOTED" && read.lines && read.lines.length > 0) return { kind: "reply", body: formatSessionQuote(read.lines, 0, texts, catalog ? { catalog } : {}), result: "quoted", processingStatus: "COMPLETED", stale: "NONE" };
   if (read.outcome === "NEEDS_REVIEW") return plain(texts.review);
   if (read.outcome === "NEEDS_RESEND") return plain(texts.resend);
   if (read.outcome === "CANCELLED") return plain(texts.cancelled);
@@ -188,16 +206,16 @@ type Settled = Exclude<QuoteReadResult, { state: "pending" }>;
 type CloseCommand = "FINALIZE" | "CANCEL" | "AUTO";
 
 // El mismo catálogo que se usa para identificar estudios escritos, entregado como opciones numeradas, y lo que se anotó hasta ahora.
-function describeSession(items: readonly SessionItem[], catalog: readonly CatalogStudy[]): { names: string[]; options: string[]; doubt: TextDoubt } {
+function describeSession(items: readonly SessionItem[], catalog: readonly CatalogStudy[]): { names: string[]; options: string[]; doubt: TextDoubt; remaining: number } {
   const summary = summarizeSession(items);
   const first = summary.pendingGroups[0];
-  const options = first ? optionsOf(first, catalog).map((option) => option.name) : [];
+  const options = first ? optionsOf(first, catalog).map((option) => option.label) : [];
   const doubt: TextDoubt =
     summary.pendingGroups.length > 0 ? (options.length >= 2 ? "OPTIONS" : "UNRESOLVED")
     : summary.unresolved > 0 || summary.uncertain ? "UNRESOLVED"
     : summary.unreadable > 0 ? "RESEND"
     : "NONE";
-  return { names: namesOf(summary.studyIds, catalog), options, doubt };
+  return { names: namesOf(summary.studyIds, catalog), options, doubt, remaining: Math.max(0, summary.pendingGroups.length - 1) };
 }
 
 export function sessionTextProducer(turn: SessionTurn, deps: QuoteDeps, config: QuoteSessionsConfig, delegate: () => TurnProducer, texts: QuoteTexts = QUOTE_TEXTS, recentQuote?: (ctx: TurnContext) => Promise<boolean>): TurnProducer {
@@ -278,11 +296,18 @@ export function sessionTextProducer(turn: SessionTurn, deps: QuoteDeps, config: 
     if (!read) return plain(texts.waiting);
     if (read.state === "replay") {
       if (read.outcome !== "NEEDS_REVIEW") {
-        const reply = replayReply(read, texts);
-        if (reply.kind === "reply" && reply.result === "quoted" && !(read.lines && deps.quotePreparations)) return { ...reply, body: compactQuote(reply.body) };
-        if (reply.kind !== "reply" || reply.result !== "quoted" || !read.lines || !deps.quotePreparations) return reply;
+        let catalog: readonly CatalogStudy[] | undefined;
+        if (read.outcome === "QUOTED") {
+          try {
+            catalog = await deps.loadCatalog();
+          } catch {
+            catalog = undefined;
+          }
+        }
+        const reply = replayReply(read, texts, catalog);
+        if (reply.kind === "reply" && reply.result === "quoted" && !(read.lines && deps.quotePreparations && catalog)) return { ...reply, body: compactQuote(reply.body) };
+        if (reply.kind !== "reply" || reply.result !== "quoted" || !read.lines || !deps.quotePreparations || !catalog) return reply;
         try {
-          const catalog = await deps.loadCatalog();
           const body = await deps.quotePreparations(reply.body, read.lines.map((line) => line.studyId), catalog, ctx);
           return { ...reply, body: compactQuote(body) };
         } catch {
@@ -317,7 +342,7 @@ export function sessionTextProducer(turn: SessionTurn, deps: QuoteDeps, config: 
     if (command === "AUTO" && evaluation.kind === "REVIEW" && !evaluation.reasons.some((reason) => reason === "STUDY_UNAVAILABLE" || reason === "PRICE_INVALID")) {
       const asked = describeSession(read.items, catalog);
       deps.log("quote_session", { event: "clarify", doubt: asked.doubt, reasons: evaluation.reasons });
-      return ask(formatTextReply({ texts, names: asked.names, options: asked.options, doubt: asked.doubt === "NONE" ? "UNRESOLVED" : asked.doubt, repeated: 0, ...(note ? { note } : {}) }), read.items.length);
+      return ask(formatTextReply({ texts, names: asked.names, options: asked.options, doubt: asked.doubt === "NONE" ? "UNRESOLVED" : asked.doubt, repeated: 0, remainingGroups: asked.remaining, ...(note ? { note } : {}) }), read.items.length);
     }
     const input: QuoteCloseInput =
       evaluation.kind === "QUOTE" ? { sessionId: read.sessionId, outcome: "QUOTED", lines: evaluation.lines, totalBs: evaluation.totalBs, catalogFingerprint: catalogFingerprint(catalog).hash }
@@ -328,7 +353,7 @@ export function sessionTextProducer(turn: SessionTurn, deps: QuoteDeps, config: 
     if (closed.status === "not_open") return plain(texts.empty);
     if (evaluation.kind === "QUOTE") {
       deps.turns?.convState?.artifact({ from: turn.from, key: read.sessionId, kind: "QUOTE", studyIds: evaluation.lines.map((line) => line.studyId) });
-      let body = withNote(formatSessionQuote(evaluation.lines, evaluation.duplicates, texts), note);
+      let body = withNote(formatSessionQuote(evaluation.lines, evaluation.duplicates, texts, { catalog }), note);
       if (deps.quotePreparations) {
         try {
           body = await deps.quotePreparations(body, evaluation.lines.map((line) => line.studyId), catalog, ctx);
@@ -360,7 +385,7 @@ export function sessionTextProducer(turn: SessionTurn, deps: QuoteDeps, config: 
     const items: SessionItem[] = read && read.state === "ready" ? read.items : [{ id: begun.itemId, seq: 1, kind: "TEXT", ...own }];
     const described = describeSession(items, catalog);
     deps.log("quote_session", { event: "text_reply", doubt: described.doubt, studies: described.names.length, summary: read?.state === "ready" });
-    return ack(formatTextReply({ texts, head: texts.added_text, names: described.names, options: described.options, doubt: described.doubt, repeated, ...(note ? { note } : {}) }), begun.position);
+    return ack(formatTextReply({ texts, head: texts.added_text, names: described.names, options: described.options, doubt: described.doubt, repeated, remainingGroups: described.remaining, ...(note ? { note } : {}) }), begun.position);
   }
 
   // «sí», «no» o el número de una opción: solo significan algo con una solicitud abierta; sin ella es un mensaje cualquiera.
@@ -378,10 +403,11 @@ export function sessionTextProducer(turn: SessionTurn, deps: QuoteDeps, config: 
     if (!group) return handOver(ctx);
     const catalog = await catalogForText();
     const options = optionsOf(group, catalog);
-    const chosen = options.length >= 2 ? options[reply.index - 1] : undefined;
-    if (!chosen) return ask(texts.choose_invalid, read.items.length);
-    // La opción elegida entra a la sesión como un estudio identificado con certeza; eso aclara el grupo ambiguo (la base aplica la misma regla al cerrar).
-    const own: ItemResult = { status: "RESOLVED", studyIds: [chosen.id], ambiguous: [], unresolved: 0, reasons: [] };
+    const wanted = reply.all ? options.map((_option, position) => position + 1) : (reply.indexes ?? [reply.index]);
+    const chosen = options.length >= 2 ? wanted.map((index) => options[index - 1]) : [];
+    if (chosen.length === 0 || chosen.some((option) => !option)) return ask(texts.choose_invalid, read.items.length);
+    // Las opciones elegidas (una o varias) entran a la sesión como estudios identificados con certeza; eso aclara el grupo ambiguo (la base aplica la misma regla al cerrar).
+    const own: ItemResult = { status: "RESOLVED", studyIds: [...new Set(chosen.map((option) => option!.id))], ambiguous: [], unresolved: 0, reasons: [] };
     const begun = await beginText(ctx, own);
     deps.log("quote_session", { event: "choice_item", status: begun.status });
     if (begun.status === "full") return plain(texts.full);
@@ -420,11 +446,15 @@ export function sessionTextProducer(turn: SessionTurn, deps: QuoteDeps, config: 
         deps.log("quote_session", { event: "catalog_unavailable_for_text" });
         return await handOver(ctx);
       }
-      let extraction = extractStudyRequests(text, catalog);
+      // Búsqueda por parecido con opciones: lo que el catálogo no reconoce de forma exacta se resuelve con claridad, se le pregunta al paciente (opciones numeradas) o se le dice que no está; nunca bloquea al resto.
+      const first = extractWithNotes(text, catalog, { fuzzy: true });
+      let extraction = first.extraction;
       // Intérprete de estudios (apagado si falta): solo cuando el resolvedor exacto no basta (no reconoció nada, o algo quedó sin resolver). Lo que devuelve ya está validado contra el catálogo; si falla, sigue
       // el resultado exacto de siempre.
-      let note: string | undefined;
-      if (config.interpreter && (!extraction || extraction.result.unresolved > 0)) {
+      let note: string | undefined = formatInterpretationNote(first.notes);
+      let notFoundCount = first.notes.notFound.length;
+      let modelUsed = false;
+      if (config.interpreter && (!extraction || extraction.result.unresolved > 0 || first.notes.notFound.length > 0)) {
         let interpreted: Awaited<ReturnType<NonNullable<typeof config.interpreter>>>;
         try {
           interpreted = await config.interpreter(text, catalog, { hasDoubt: extraction !== undefined });
@@ -435,14 +465,17 @@ export function sessionTextProducer(turn: SessionTurn, deps: QuoteDeps, config: 
         if (interpreted) {
           const merged = mergeInterpretation(text, extraction, interpreted);
           extraction = merged.extraction;
-          note = formatInterpretationNote(merged.notes);
+          modelUsed = true;
+          notFoundCount = merged.notes.notFound.length;
+          // Lo que interpretó la búsqueda por parecido y lo que interpretó el modelo van juntos; lo que el modelo sí encontró ya no se da por inexistente.
+          note = formatInterpretationNote({ notFound: merged.notes.notFound, interpreted: [...first.notes.interpreted.filter((item) => !merged.notes.interpreted.some((other) => other.studyName === item.studyName)), ...merged.notes.interpreted] });
           deps.log("quote_session", { event: "interpreted", matched: merged.extraction?.matched.length ?? 0, notFound: merged.notes.notFound.length, interpretedAs: merged.notes.interpreted.length, ambiguous: merged.extraction?.result.ambiguous.length ?? 0, unclear: merged.extraction?.result.unresolved ?? 0 });
-          // Pidió solo estudios que el catálogo no tiene: se le dice cuáles y no se toca la solicitud.
-          if (!extraction && merged.notes.notFound.length > 0 && note) {
-            retire();
-            return ask(note, 0);
-          }
         }
+      }
+      // Pidió solo estudios que el catálogo no tiene: se le dice cuáles y no se toca la solicitud.
+      if (!extraction && note && notFoundCount > 0 && (modelUsed || classifyText(text) === "RECIPE_OR_QUOTE")) {
+        retire();
+        return ask(note, 0);
       }
       if (!extraction) {
         // «¿cuánto es en total?» sin estudios nuevos: pide el precio de lo que ya está anotado. Sin una solicitud abierta es un mensaje cualquiera.

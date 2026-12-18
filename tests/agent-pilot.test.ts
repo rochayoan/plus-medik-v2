@@ -55,7 +55,7 @@ describe("la lista de números", () => {
     expect(pilot.isPilot("59170000002")).toBe(false);
     expect(pilot.isPilot("9170000001")).toBe(false);
     expect(pilot.isPilot(`${PHONE}9`)).toBe(false);
-    expect(await pilot.produce({ from: "59170000002", turns: [turn("w1", "hola")] })).toBeUndefined();
+    expect(await pilot.produce({ from: "59170000002", turns: [turn("w1", "tienen atención hoy")] })).toBeUndefined();
     expect(model.plans).toBe(0);
     expect(pilotSwitch.reads).toBe(0);
     expect(logs).toEqual([]);
@@ -65,7 +65,7 @@ describe("la lista de números", () => {
 describe("el interruptor falla cerrado y apaga de inmediato", () => {
   it("apagado: responde la ruta de siempre y no se toca el modelo", async () => {
     const { pilot, model, logs } = make({ switch: switchOf(false) });
-    expect(await pilot.produce({ from: PHONE, turns: [turn("w1", "hola")] })).toBeUndefined();
+    expect(await pilot.produce({ from: PHONE, turns: [turn("w1", "tienen atención hoy")] })).toBeUndefined();
     expect(model.plans).toBe(0);
     expect(pilotLogs(logs)).toEqual([{ status: "FALLBACK", reason: "SWITCH_OFF" }]);
   });
@@ -111,7 +111,7 @@ describe("la decisión", () => {
   it("entrega la respuesta verificada con su resultado, firma y calidad; los registros llevan solo códigos", async () => {
     const { pilot, logs } = make({}, { text: "¡Hola! Cuéntame qué necesitas y te ayudo." });
     const reply = await pilot.produce({ from: PHONE, turns: [turn("wamid.A", "hola, soy Maria Perez 71234567")] });
-    expect(reply).toMatchObject({ body: "¡Hola! Cuéntame qué necesitas y te ayudo.", result: "conversation", processingStatus: "COMPLETED", stale: "NEWER_TURN", signature: "AGENT:ANSWER", quality: "ANSWER", quotedStudyIds: [] });
+    expect(reply).toMatchObject({ body: "¡Hola! Cuéntame qué necesitas y te ayudo.", result: "conversation", processingStatus: "COMPLETED", stale: "NEWER_TURN", signature: expect.stringMatching(/^AGENT:ANSWER:[0-9A-F]{12}$/), quality: "ANSWER", quotedStudyIds: [] });
     expect(reply).not.toHaveProperty("closes");
     expect(reply).not.toHaveProperty("cap");
     expect(pilotLogs(logs)[0]).toMatchObject({ status: "VERIFIED", model: "modelo-x", utterances: 1 });
@@ -121,19 +121,28 @@ describe("la decisión", () => {
   it("una cotización sale como «quoted» con los precios del catálogo agregados por el sistema y los ids de estudios para la memoria", async () => {
     const { pilot, model } = make({}, { calls: [{ tool: "quote_studies", input: { studies: ["hemograma", "glucosa"] } }], text: "¡Claro! Abajo tienes el detalle de tu cotización." });
     const reply = await pilot.produce({ from: PHONE, turns: [turn("w1", "cuanto cuesta un hemograma y una glucosa?")] });
-    expect(reply).toMatchObject({ result: "quoted", quality: "QUOTE", signature: "AGENT:QUOTE" });
+    expect(reply).toMatchObject({ result: "quoted", quality: "QUOTE", signature: expect.stringMatching(/^AGENT:QUOTE:[0-9A-F]{12}$/) });
     expect(reply!.body).toMatch(/HEMOGRAMA COMPLETO[\s\S]*GLUCOSA EN AYUNAS[\s\S]*75[.,]5/);
     expect(reply!.quotedStudyIds.sort()).toEqual(["00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002"]);
     expect(JSON.stringify(model.responds)).not.toMatch(/\b45\b|Bs/);
     expect(quoteScenario.expect.quoteBlock).toBe(true);
   });
 
+  it("una necesidad aislada se cotiza con el mapeo del sistema, sin pedirle al modelo que elija una herramienta", async () => {
+    const { pilot, model } = make({}, { text: "Te dejo la cotización abajo." });
+    const reply = await pilot.produce({ from: PHONE, turns: [turn("w-need", "diabetes")] });
+    expect(model.plans).toBe(0);
+    expect(reply).toMatchObject({ result: "quoted", quality: "QUOTE" });
+    expect(reply!.body).toMatch(/GLUCOSA[^\n]*Bs/);
+  });
+
   it("una cotización PARCIAL (un estudio dudoso junto a uno seguro) se envía con los precios del seguro y deja lo dudoso a la vista (calidad UNRESOLVED)", async () => {
-    const { pilot } = make({}, { calls: [{ tool: "quote_studies", input: { studies: ["hemograma", "creatinina"] } }], text: "Te dejo abajo el hemograma; para la creatinina, ¿la quieres sérica o en orina?" });
-    const reply = await pilot.produce({ from: PHONE, turns: [turn("w1", "cuanto cuesta un hemograma y una creatinina?")] });
+    const { pilot } = make({}, { calls: [{ tool: "quote_studies", input: { studies: ["hemograma", "hepatitis"] } }], text: "Te dejo abajo el hemograma; para la hepatitis, ¿cuál necesitas?" });
+    const reply = await pilot.produce({ from: PHONE, turns: [turn("w1", "cuanto cuesta un hemograma y hepatitis?")] });
     expect(reply).toMatchObject({ result: "quoted", quality: "UNRESOLVED" });
     expect(reply!.body).toMatch(/HEMOGRAMA COMPLETO[\s\S]*45/);
-    expect(reply!.body).toMatch(/sérica o en orina/);
+    expect(reply!.body).toMatch(/cuál necesitas/);
+    expect(reply!.body).toMatch(/Posiblemente también[\s\S]*HEPATITIS B ANTIGENO DE SUPERFICIE — Bs 60/);
     expect(reply!.quotedStudyIds).toEqual(["00000000-0000-4000-8000-000000000001"]);
   });
 
@@ -165,7 +174,7 @@ describe("la firma de la respuesta cumple lo que exige la base (regresión PT422
   const DB_SIGNATURE = /^[A-Z0-9_.:-]{1,64}$/;
 
   it("toda firma del agente (respuesta, cotización, derivación) tiene la forma que acepta la base", async () => {
-    const answer = await make({}, { text: "¡Hola! ¿En qué te ayudo?" }).pilot.produce({ from: PHONE, turns: [turn("w1", "hola")] });
+    const answer = await make({}, { text: "¡Hola! ¿En qué te ayudo?" }).pilot.produce({ from: PHONE, turns: [turn("w1", "tienen atención hoy")] });
     const quote = await make({}, { calls: [{ tool: "quote_studies", input: { studies: ["hemograma"] } }], text: "Abajo el detalle." }).pilot.produce({ from: PHONE, turns: [turn("w1", "cotiza hemograma")] });
     const handoff = await make({ handoffEnabled: true }, { plan: { handoff: "HUMAN_REQUEST" }, text: "Te paso con una persona del laboratorio." }).pilot.produce({ from: PHONE, turns: [turn("w1", "quiero una persona")], handoff: async () => true });
     for (const reply of [answer, quote, handoff]) expect(reply?.signature, JSON.stringify(reply?.signature)).toMatch(DB_SIGNATURE);
@@ -179,14 +188,16 @@ describe("la firma de la respuesta cumple lo que exige la base (regresión PT422
   });
 });
 
-describe("ante cualquier problema responde el modo esencial (undefined)", () => {
+describe("ante un fallo del modelo: silencio; ante un texto no verificable: el modo esencial (undefined)", () => {
   it("modelo caído, verificación fallida (cifra inventada) y precio escrito por el modelo", async () => {
     const quota = Object.assign(new Error("x"), { name: "RateLimitError", status: 429, code: "insufficient_quota" });
     const failed = make({}, { failPlan: quota });
-    expect(await failed.pilot.produce({ from: PHONE, turns: [turn("w1", "hola")] })).toBeUndefined();
+    // Sin crédito en OpenAI: SILENCIO (dueño, 08-dic), nunca el modo esencial ni un aviso.
+    expect(await failed.pilot.produce({ from: PHONE, turns: [turn("w1", "tienen atención hoy")] })).toMatchObject({ body: "", silent: true, modelDown: true });
     expect(pilotLogs(failed.logs)[0]).toMatchObject({ status: "MODEL_ERROR", modelError: { cause: "QUOTA_OR_BILLING" } });
+    expect(pilotLogs(failed.logs).at(-1)).toMatchObject({ status: "SILENT_MODEL_DOWN", reason: "MODEL_ERROR" });
     const invented = make({}, { text: "Te respondemos en 24 horas sin falta." });
-    expect(await invented.pilot.produce({ from: PHONE, turns: [turn("w1", "hola")] })).toBeUndefined();
+    expect(await invented.pilot.produce({ from: PHONE, turns: [turn("w1", "tienen atención hoy")] })).toBeUndefined();
     expect(pilotLogs(invented.logs)[0]).toMatchObject({ status: "REJECTED", violations: ["UNGROUNDED_FIGURE"], repairs: 1 });
     const price = make({}, { text: "El hemograma cuesta Bs 45." });
     expect(await price.pilot.produce({ from: PHONE, turns: [turn("w1", "cuanto cuesta un hemograma")] })).toBeUndefined();
@@ -199,17 +210,17 @@ describe("ante cualquier problema responde el modo esencial (undefined)", () => 
     expect(pilotLogs(media.logs)[0]).toMatchObject({ status: "FALLBACK", reason: "NO_TEXT" });
   });
 
-  it("el plazo vence: responde el modo esencial, el trabajo tardío ya no puede derivar a nadie", async () => {
+  it("el plazo vence: silencio (dueño, 08-dic), el trabajo tardío ya no puede derivar a nadie", async () => {
     const handoff = vi.fn(async () => true);
     const hung = make({ deadlineMs: 40, handoffEnabled: true }, { hang: true });
-    expect(await hung.pilot.produce({ from: PHONE, turns: [turn("w1", "hola")], handoff })).toBeUndefined();
-    expect(pilotLogs(hung.logs).at(-1)).toMatchObject({ status: "FALLBACK", reason: "DEADLINE" });
+    expect(await hung.pilot.produce({ from: PHONE, turns: [turn("w1", "tienen atención hoy")], handoff })).toMatchObject({ silent: true, modelDown: true });
+    expect(pilotLogs(hung.logs).at(-1)).toMatchObject({ status: "SILENT_MODEL_DOWN", reason: "DEADLINE" });
     // un modelo lento que termina DESPUÉS del plazo pidiendo una derivación: no se registra ningún caso tardío
     let release!: () => void;
     const gate = new Promise<void>((resolve) => { release = resolve; });
     const slowModel: AgentModel = { async plan() { await gate; return { toolCalls: [], handoff: "HUMAN_REQUEST" }; }, async respond() { return { text: "Te paso con una persona del laboratorio." }; } };
     const slow = make({ model: slowModel, deadlineMs: 30, handoffEnabled: true });
-    expect(await slow.pilot.produce({ from: PHONE, turns: [turn("w1", "quiero hablar con una persona")], handoff })).toBeUndefined();
+    expect(await slow.pilot.produce({ from: PHONE, turns: [turn("w1", "quiero hablar con una persona")], handoff })).toMatchObject({ silent: true, modelDown: true });
     release();
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(handoff).not.toHaveBeenCalled();
@@ -220,15 +231,16 @@ describe("la derivación humana al CRM", () => {
   const script: ModelScript = { plan: { handoff: "HUMAN_REQUEST" }, text: "Claro, te paso con una persona del laboratorio." };
   const turns = [turn("w1", "quiero hablar con una persona")];
 
-  it("sin ejecutor (no hay cola al CRM) o sin habilitar, no existe: el texto que lo promete se rechaza y responde el modo esencial", async () => {
+  it("sin ejecutor (no hay cola al CRM) o sin habilitar, no existe: el modelo ni se consulta (no puede prometerlo) y responde el modo esencial", async () => {
     const none = make({ handoffEnabled: true }, script);
     expect(await none.pilot.produce({ from: PHONE, turns })).toBeUndefined();
-    expect(pilotLogs(none.logs)[0]).toMatchObject({ status: "REJECTED", violations: ["UNREGISTERED_HANDOFF_PROMISE"] });
+    expect(pilotLogs(none.logs)[0]).toMatchObject({ status: "FALLBACK", reason: "HUMAN_NO_HANDOFF" });
+    expect(none.model.responds).toHaveLength(0);
     const disabled = make({ handoffEnabled: false }, script);
     const handoff = vi.fn(async () => true);
     expect(await disabled.pilot.produce({ from: PHONE, turns, handoff })).toBeUndefined();
     expect(handoff).not.toHaveBeenCalled();
-    expect(disabled.model.responds.at(0)!.capabilities.handoff).toBe(false);
+    expect(disabled.model.responds).toHaveLength(0);
   });
 
   it("con la derivación habilitada y un ejecutor: el caso se registra UNA vez ANTES de entregar el mensaje, y el mensaje puede decir que una persona atenderá", async () => {
@@ -239,7 +251,7 @@ describe("la derivación humana al CRM", () => {
     order.push("entregar");
     expect(order).toEqual(["registrar:HUMAN_REQUEST", "entregar"]);
     expect(handoff).toHaveBeenCalledTimes(1);
-    expect(reply).toMatchObject({ body: "Claro, te paso con una persona del laboratorio.", signature: "AGENT:HANDOFF" });
+    expect(reply).toMatchObject({ body: "Claro, te paso con una persona del laboratorio.", signature: expect.stringMatching(/^AGENT:HANDOFF:[0-9A-F]{12}$/) });
     expect(pilotLogs(logs)[0]).toMatchObject({ status: "VERIFIED", handoff: "REGISTERED" });
     expect(model.responds[0]!.capabilities.handoff).toBe(true);
     expect(model.responds[0]!.handoff).toBe(true);
@@ -311,7 +323,7 @@ describe("alcance global: todos los contactos elegibles, exclusiones y corta-cir
     expect(pilot.mode).toBe("live");
     const unidentified = live({ keyFor: () => undefined });
     expect(phones.some((phone) => unidentified.pilot.isPilot(phone))).toBe(false);
-    expect(await unidentified.pilot.produce({ from: phones[0]!, turns: [turn("w1", "hola")] })).toBeUndefined();
+    expect(await unidentified.pilot.produce({ from: phones[0]!, turns: [turn("w1", "tienen atención hoy")] })).toBeUndefined();
     expect(unidentified.model.plans).toBe(0);
     expect(unidentified.pilotSwitch.reads).toBe(0);
   });
@@ -319,7 +331,7 @@ describe("alcance global: todos los contactos elegibles, exclusiones y corta-cir
   it("los números excluidos siguen SIEMPRE con el agente de siempre; los demás no se ven afectados", async () => {
     const { pilot, model, pilotSwitch } = live({ exclude: ["59170000009"] });
     expect(pilot.isPilot("+59170000009")).toBe(false);
-    expect(await pilot.produce({ from: "59170000009", turns: [turn("w1", "hola")] })).toBeUndefined();
+    expect(await pilot.produce({ from: "59170000009", turns: [turn("w1", "tienen atención hoy")] })).toBeUndefined();
     expect(model.plans).toBe(0);
     expect(pilotSwitch.reads).toBe(0);
     expect(pilot.isPilot("59170000010")).toBe(true);
@@ -327,25 +339,25 @@ describe("alcance global: todos los contactos elegibles, exclusiones y corta-cir
 
   it("un contacto elegible con el interruptor encendido recibe la decisión del agente nuevo", async () => {
     const { pilot, model } = live({ script: { text: "¡Hola! Con gusto te ayudo, cuéntame qué necesitas." } });
-    const reply = await pilot.produce({ from: "59170000010", turns: [turn("w1", "hola")] });
+    const reply = await pilot.produce({ from: "59170000010", turns: [turn("w1", "tienen atención hoy")] });
     expect(reply).toMatchObject({ body: "¡Hola! Con gusto te ayudo, cuéntame qué necesitas.", result: "conversation", quality: "ANSWER" });
     expect(model.plans).toBe(1);
   });
 
-  it("CORTA-CIRCUITO: tras 3 fallos seguidos del modelo deja de esperarlo un minuto (todos responden por la ruta de siempre al instante) y luego reintenta", async () => {
+  it("CORTA-CIRCUITO: tras 3 fallos seguidos del modelo deja de esperarlo un minuto (silencio al instante, sin llamar al modelo) y luego reintenta", async () => {
     const clock = { now: NOW };
     const quota = Object.assign(new Error("x"), { name: "RateLimitError", status: 429, code: "insufficient_quota" });
     const { pilot, model, logs } = live({ clock, script: { failPlan: quota } });
     const from = "59170000001";
-    for (let i = 0; i < 3; i++) expect(await pilot.produce({ from, turns: [turn(`w${i}`, "hola")] })).toBeUndefined();
+    for (let i = 0; i < 3; i++) expect(await pilot.produce({ from, turns: [turn(`w${i}`, "tienen atención hoy")] })).toMatchObject({ silent: true, modelDown: true });
     expect(model.plans).toBe(3);
     expect(logs.filter(([event]) => event === "agent_pilot_breaker")).toHaveLength(1);
     // abierto: sin llamar al modelo
-    expect(await pilot.produce({ from, turns: [turn("w4", "hola")] })).toBeUndefined();
+    expect(await pilot.produce({ from, turns: [turn("w4", "tienen atención hoy")] })).toMatchObject({ silent: true, modelDown: true });
     expect(model.plans).toBe(3);
-    expect(pilotLogs(logs).at(-1)).toMatchObject({ status: "FALLBACK", reason: "BREAKER_OPEN" });
+    expect(pilotLogs(logs).at(-1)).toMatchObject({ status: "SILENT_MODEL_DOWN", reason: "BREAKER_OPEN" });
     clock.now += PILOT_LIMITS.breakerOpenMs + 1;
-    await pilot.produce({ from, turns: [turn("w5", "hola")] });
+    await pilot.produce({ from, turns: [turn("w5", "tienen atención hoy")] });
     expect(model.plans).toBe(4);
   });
 
@@ -356,17 +368,17 @@ describe("alcance global: todos los contactos elegibles, exclusiones y corta-cir
     const logs: Array<[string, Record<string, unknown>]> = [];
     const pilot = createAgentPilot({ model: flaky, modelName: "m", switch: switchOf(true), everyone: { exclude: new Set(), contactKeyFor: keyOf }, context: { loadCatalog: async () => FIXTURE_CATALOG, contactKeyFor: keyOf }, log: (event, data) => { logs.push([event, data]); }, now: () => NOW });
     const from = "59170000001";
-    await pilot.produce({ from, turns: [turn("a", "hola")] });
-    await pilot.produce({ from, turns: [turn("b", "hola")] });
+    await pilot.produce({ from, turns: [turn("a", "tienen atención hoy")] });
+    await pilot.produce({ from, turns: [turn("b", "tienen atención hoy")] });
     fail = false;
-    expect((await pilot.produce({ from, turns: [turn("c", "hola")] }))?.body).toBe("¡Hola! ¿En qué te ayudo?");
+    expect((await pilot.produce({ from, turns: [turn("c", "tienen atención hoy")] }))?.body).toBe("¡Hola! ¿En qué te ayudo?");
     fail = true;
-    await pilot.produce({ from, turns: [turn("d", "hola")] });
-    await pilot.produce({ from, turns: [turn("e", "hola")] });
+    await pilot.produce({ from, turns: [turn("d", "tienen atención hoy")] });
+    await pilot.produce({ from, turns: [turn("e", "tienen atención hoy")] });
     expect(logs.filter(([event]) => event === "agent_pilot_breaker")).toEqual([]);
     // rechazos del verificador (el modelo FUNCIONÓ): nunca abren el corta-circuito
     const rejecting = live({ script: { text: "Te respondemos en 24 horas sin falta." } });
-    for (let i = 0; i < 6; i++) await rejecting.pilot.produce({ from, turns: [turn(`r${i}`, "hola")] });
+    for (let i = 0; i < 6; i++) await rejecting.pilot.produce({ from, turns: [turn(`r${i}`, "tienen atención hoy")] });
     expect(rejecting.logs.filter(([event]) => event === "agent_pilot_breaker")).toEqual([]);
     expect(rejecting.model.plans).toBe(6);
   });

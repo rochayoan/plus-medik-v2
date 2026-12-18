@@ -5,8 +5,11 @@ import { withAiCallObserver, type AiCallEvent } from "./cache.js";
 import { buildVisionDiagnostic, visionDiagnosticKeyFor } from "./vision-diagnostics.js";
 import type { MessageHistory } from "./message-history.js";
 import { runGuardedTurn, type Produced, type TurnContext, type TurnProducer, type TurnsConfig } from "./guarded-turn.js";
-import type { PublicQuote } from "./partial-auto.js";
+import { buildPublicQuote, type PublicQuote } from "./partial-auto.js";
 import { summarizeAiFailures } from "./provider-error.js";
+import { DOUBTFUL_LIMIT, formatDoctorConfirms, formatDoubtfulOptions } from "./quote-options.js";
+import { reasonAboutPhoto, readPhoto } from "./photo-reading.js";
+import type { DoubtResolver } from "./medical-reasoning.js";
 import type { CatalogStudy } from "./types.js";
 
 // Integración mínima WhatsApp (Kapso): recibir una imagen -> motor de PlusMedik -> responder con la cotización. Esta capa NO decide nada del AUTO MATCH:
@@ -44,6 +47,12 @@ export interface IncomingImage {
   from: string;
   mediaUrl?: string;
   mediaId?: string;
+  // Solo en memoria; no registrar el pie de foto en logs.
+  caption?: string;
+}
+
+export function imageCaptionOf(value: unknown): string | undefined {
+  return typeof value === "string" ? value.trim().slice(0, 1024) || undefined : undefined;
 }
 
 // Solo mensajes ENTRANTES de tipo imagen. Cualquier otra cosa (texto, audio, reacciones, mensajes salientes propios) se ignora.
@@ -64,7 +73,8 @@ export function extractIncomingImages(payload: Record<string, any>, batchHeader?
     const mediaUrl = candidates.find((c): c is string => typeof c === "string" && c.trim() !== "")?.trim();
     const mediaId = typeof message.image?.id === "string" ? message.image.id : undefined;
     if (!mediaUrl && !mediaId) continue;
-    out.push({ messageId, from, mediaUrl, mediaId });
+    const caption = imageCaptionOf(message.image?.caption);
+    out.push({ messageId, from, mediaUrl, mediaId, ...(caption ? { caption } : {}) });
   }
   return out;
 }
@@ -103,27 +113,35 @@ export const formatBs = (amount: number): string => `Bs ${Number.isInteger(amoun
 // Pie común de las cotizaciones; los apéndices (preparación, notas) se insertan ANTES de él.
 export const QUOTE_FOOTER = "Respóndenos por este chat para continuar. 😊";
 
-export function formatQuoteMessage(quote: PublicQuote, options: { partial?: boolean; instant?: boolean } = {}): string {
-  const lines = quote.studies.map((study) => `${emojiFor(study.name)} ${study.name} — ${formatBs(study.priceBs)}`);
+// Tiempo de entrega JUNTO AL PRECIO en cada estudio cotizado (dueño, 20-nov: «sí o sí en la cotización, aparte del precio, tiene que estar el tiempo de entrega»). Es el texto del laboratorio tal cual
+// (lab_tests.notes, ver quote-turnaround.ts). undefined = quien arma la cotización no trae el dato (no se muestra nada); null o vacío = el catálogo no lo tiene: lo confirma la doctora.
+export const TURNAROUND_UNKNOWN = "te la confirma la doctora";
+// Dentro del paréntesis va en minúscula: «(entrega: en el día)», «(entrega: 3 días)».
+const inParentheses = (text: string): string => text.charAt(0).toLowerCase() + text.slice(1);
+export const turnaroundSuffix = (value: string | null | undefined): string => (value === undefined ? "" : ` (entrega: ${inParentheses(value?.trim() || TURNAROUND_UNKNOWN)})`);
+
+export function formatQuoteMessage(quote: PublicQuote, options: { partial?: boolean; instant?: boolean; title?: string } = {}): string {
+  const lines = quote.studies.map((study) => `${emojiFor(study.name)} ${study.name} — ${formatBs(study.priceBs)}${turnaroundSuffix(study.turnaroundText)}`);
   return [
-    "🩺 *PlusMedik* · Cotización de tu receta",
+    `🩺 *PlusMedik* · ${options.title ?? "Cotización de tu receta"}`,
     "",
     ...lines,
     "",
     `💰 *${quote.totalLabel}: ${formatBs(quote.totalBs)}*`,
     ...(options.partial ? [
       "",
-      "⚠️ *Cotización parcial:* hay estudios o detalles de la receta que no pudimos confirmar. Este importe incluye solo los estudios listados, no necesariamente toda la solicitud.",
-      ...(options.instant ? [] : ["Para intentar completar la cotización, envía otra foto completa y más clara de la receta, o consulta directamente al laboratorio por los estudios no incluidos."])
+      "⚠️ *Cotización parcial:* hay estudios o detalles de la receta que no pudimos confirmar. Este importe incluye solo los estudios listados, no necesariamente toda la solicitud."
     ] : []),
     "",
     ...(options.instant ? [] : [QUOTE_FOOTER])
   ].join("\n");
 }
 
-// Sin cotización automática (ningún estudio verificable, documento que no es una solicitud, etc.): se pide una mejor foto. No menciona estudios pendientes.
-export const NO_QUOTE_MESSAGE = "🩺 *PlusMedik*\n\nNo pudimos generar la cotización con esta imagen. ¿Puedes enviarnos una foto más clara de tu receta, completa y bien iluminada? 📸";
-const NO_QUOTE_MESSAGE_INSTANT = "🩺 *PlusMedik*\n\nNo pudimos identificar estudios con suficiente certeza en esta fotografía para generar una cotización. 📋";
+// Sin cotización automática (ningún estudio verificable, documento que no es una solicitud, etc.): se piden los NOMBRES de los estudios, no otra foto (el paciente no la vuelve a mandar; dueño, 29-nov).
+export const NO_QUOTE_MESSAGE = "🩺 *PlusMedik*\n\nNo pude leer bien tu receta. ¿Me escribes los nombres de los estudios, por favor? 📋";
+const NO_QUOTE_MESSAGE_INSTANT = "🩺 *PlusMedik*\n\nNo pudimos identificar estudios con suficiente certeza en esta fotografía para generar una cotización. Escríbenos los nombres de los estudios, por favor. 📋";
+// Cotización parcial sin nada concreto que ofrecer para confirmar.
+export const MISSING_STUDY_PROMPT = "Si falta alguno, escríbeme su nombre y te lo cotizo.";
 export const TECHNICAL_ISSUE_MESSAGE = "🩺 *PlusMedik*\n\nHubo un inconveniente técnico al procesar tu solicitud. Esto no significa que la fotografía sea ilegible. Puedes intentar más tarde o escribir los estudios; no es necesario reenviar la misma foto de inmediato. 🙏";
 export const STUDIES_UNRESOLVED_MESSAGE = "🩺 *PlusMedik*\n\nNo pude identificar con certeza algunos estudios de la solicitud. Puedes escribir sus nombres completos para verificarlos; no te daré precios de estudios dudosos.";
 export const NOT_RECIPE_MESSAGE = "🩺 *PlusMedik*\n\nLa imagen no parece ser una solicitud de estudios. Si necesitas una cotización, escribe los estudios o envía una receta.";
@@ -133,9 +151,11 @@ export const NOT_RECIPE_MESSAGE = "🩺 *PlusMedik*\n\nLa imagen no parece ser u
 export interface QuoteDeps {
   downloadImage(image: IncomingImage): Promise<{ bytes: Uint8Array; contentType?: string }>;
   loadCatalog(): Promise<CatalogStudy[]>;
-  analyze(args: { imageBase64: string; mimeType: string; catalog: CatalogStudy[] }): Promise<AnalysisResult>;
+  analyze(args: { imageBase64: string; mimeType: string; catalog: CatalogStudy[]; caption?: string }): Promise<AnalysisResult>;
   // Opt-in: solo apéndice de preparación APROBADA, con rastro antes de envío. No altera el matching ni la cotización.
   quotePreparations?: (quote: string, studyIds: readonly string[], catalog: readonly CatalogStudy[], ctx: TurnContext) => Promise<string>;
+  // Razonamiento médico antes de preguntar (src/medical-reasoning.ts): decide las líneas de la receta que quedaron en duda entre opciones del catálogo. Sin él, se pregunta como siempre.
+  medicalReasoning?: DoubtResolver;
   sendText(to: string, body: string): Promise<void | { providerMessageId?: string }>;
   log(event: string, data: Record<string, unknown>): void;
   audit?: AuditRepository;
@@ -148,7 +168,10 @@ export interface QuoteDeps {
   // Control de atención humana (ver human-control.ts). Si está presente: el contacto se identifica con una clave estable (HMAC) y SIN ella no se responde; un
   // contacto con la IA pausada no se procesa; la reserva y la comprobación final de envío vuelven a consultar la pausa; y el claim de la auditoría pasa a ser
   // obligatorio (como requireAuditGuard).
-  humanControl?: { contactKeyFor(phone: string): string | undefined };
+  humanControl?: { contactKeyFor(phone: string): string | undefined; pauseExpiry?(contactKey: string): Promise<unknown> };
+  // Justo antes de la comprobación final del envío: si una persona ya le escribió al paciente desde WhatsApp Business (Kapso lo tiene aunque su eco todavía no llegó), registra la pausa para que la
+  // comprobación final no envíe (src/kapso-human-reply.ts). `afterSeconds` = hora del mensaje del paciente. Nunca lanza; ante duda no registra nada. Ausente = como siempre.
+  humanReplyCheck?(input: { from: string; contactKey: string; afterSeconds: number }): Promise<unknown>;
   // Control acotado a una lista explícita de contactos (sin control humano global): SOLO para los contactos que `covers` reconoce se aplica la misma exigencia que arriba (clave de contacto,
   // claim obligatorio, pausa comprobada en la reserva y antes de enviar). Para cualquier otro contacto el flujo es EXACTAMENTE el de siempre. Ignorado si humanControl está definido.
   scopedControl?: { contactKeyFor(phone: string): string | undefined; covers(phone: string): boolean };
@@ -226,6 +249,7 @@ export function imageProducer(image: IncomingImage, deps: QuoteDeps): TurnProduc
     let reply: string;
     let result: "quoted" | "no_quote" | "technical_issue";
     let processingStatus: "COMPLETED" | "FAILED" = "COMPLETED";
+    let quiet = false;
     const aiCalls: AiCallEvent[] = [];
     // Etapa en curso: el código de fallo de la auditoría sale de DÓNDE falló el flujo, no del texto del error.
     let phase: ProcessingPhase = "MEDIA_DOWNLOAD";
@@ -250,7 +274,7 @@ export function imageProducer(image: IncomingImage, deps: QuoteDeps): TurnProduc
         phase = "AI_ANALYSIS";
         const analysis = await withAiCallObserver(
           (event) => aiCalls.push(event),
-          () => deps.analyze({ imageBase64: Buffer.from(bytes).toString("base64"), mimeType, catalog })
+          () => deps.analyze({ imageBase64: Buffer.from(bytes).toString("base64"), mimeType, catalog, ...(image.caption ? { caption: image.caption } : {}) })
         );
         phase = "OTHER";
         // Diagnóstico opt-in, solo para números de prueba. Usa HMAC con secreto
@@ -270,14 +294,32 @@ export function imageProducer(image: IncomingImage, deps: QuoteDeps): TurnProduc
         evidenceAttempted = true;
         await ctx.persist("evidence", (audit, runId, lease) => audit.recordEvidence(runId, { analysis, aiCalls, catalog: catalogFingerprint(catalog) }, lease));
         // Memoria en sombra (memoria del agente): la receta leída, solo con ids de estudios y cuántos puntos quedaron pendientes (nunca precios ni texto). Mejor esfuerzo: no espera ni lanza.
-        const readIds = (analysis.internal?.quoted.lines ?? analysis.quote?.lines ?? []).map((line) => line.id);
+        const effectiveLines = analysis.captionQuote?.lines ?? analysis.internal?.quoted.lines ?? analysis.quote?.lines ?? [];
+        const readIds = effectiveLines.map((line) => line.id);
         deps.turns?.convState?.artifact({ from: image.from, key: image.messageId, kind: "RECIPE", studyIds: readIds, unrecognized: analysis.internal?.pending.length ?? 0 });
-        if (analysis.publicQuote && analysis.outcome !== "HUMAN_REVIEW") {
-          reply = formatQuoteMessage(analysis.publicQuote, { partial: analysis.outcome === "AUTO_PARTIAL", instant });
+        // RAZONAMIENTO MÉDICO antes de preguntar (dueño, 06-dic; src/medical-reasoning.ts) y qué se cotiza / qué se ofrece: lo decide src/photo-reading.ts, el MISMO código que usa el cotizador web (foto = texto).
+        const reasoning = await reasonAboutPhoto(analysis, catalog, { ...(deps.medicalReasoning ? { resolver: deps.medicalReasoning } : {}), ...(image.caption ? { caption: image.caption } : {}) });
+        const { allDoubtsDecided, chosenStudies } = reasoning;
+        const read = readPhoto(analysis, catalog, reasoning);
+        if (read.acceptedQuote) {
+          const effectiveQuote = read.acceptedQuote;
+          // Lo elegido por el razonamiento se suma a las líneas cotizadas (precio del catálogo).
+          const quoteLines = chosenStudies.length > 0 ? [...effectiveLines, ...chosenStudies.map((study) => ({ id: study.id, code: study.code, name: study.name, priceBs: study.priceBs }))] : effectiveLines;
+          const quoteShown = chosenStudies.length > 0 ? buildPublicQuote(quoteLines) : effectiveQuote;
+          // Tiempo de entrega de cada estudio mostrado, junto a su precio (del catálogo, por el id de la línea cotizada).
+          const turnaroundById = new Map(catalog.map((study) => [study.id, study.turnaroundText ?? null]));
+          const idByLine = new Map(quoteLines.map((line) => [`${line.name}|${line.priceBs}`, line.id]));
+          const shown = { ...quoteShown, studies: quoteShown.studies.map((study) => {
+            const id = idByLine.get(`${study.name}|${study.priceBs}`);
+            return id && turnaroundById.has(id) ? { ...study, turnaroundText: turnaroundById.get(id) } : study;
+          }) };
+          // Si el razonamiento decidió TODO lo que quedaba pendiente, ya no es una cotización parcial.
+          const partial = (analysis.outcome === "AUTO_PARTIAL" && !allDoubtsDecided) || Boolean(analysis.captionQuote);
+          reply = formatQuoteMessage(shown, { partial, instant, ...(analysis.captionQuote ? { title: "Cotización de tu solicitud" } : {}) });
           if (deps.quotePreparations) {
             // Solo los estudios realmente MOSTRADOS al paciente (AUTO parcial puede excluir otros).
-            const visible = new Set(analysis.publicQuote.studies.map((item) => `${item.name}|${item.priceBs}`));
-            const ids = [...new Set((analysis.internal?.quoted.lines ?? analysis.quote?.lines ?? [])
+            const visible = new Set(quoteShown.studies.map((item) => `${item.name}|${item.priceBs}`));
+            const ids = [...new Set(quoteLines
               .filter((item) => visible.has(`${item.name}|${item.priceBs}`))
               .map((item) => item.id))];
             try {
@@ -286,15 +328,58 @@ export function imageProducer(image: IncomingImage, deps: QuoteDeps): TurnProduc
               deps.log("quote_preparation_skipped", { reason: "APPEND_FAILED" });
             }
           }
+          // Lo que la receta pide y no se pudo confirmar, pero el catálogo tiene: debajo, con su precio y fuera del total, para que el paciente confirme (no se rechaza en silencio).
+          const possible = read.offered;
+          const options = formatDoubtfulOptions(possible, true, catalog);
+          if (options) {
+            reply = `${reply}\n\n${options}`;
+            deps.log("quote_possible_studies", { messageId: image.messageId, count: Math.min(possible.length, DOUBTFUL_LIMIT) });
+          }
+          // Lo que se leyó con claridad y el catálogo no tiene se nombra: lo confirma la doctora (antes desaparecía de la respuesta).
+          const unlisted = formatDoctorConfirms(read.unlisted);
+          if (unlisted) reply = `${reply}\n\n${unlisted}`;
+          else if (!options && partial) reply = `${reply}\n\n${MISSING_STUDY_PROMPT}`;
           result = "quoted";
-          deps.turns?.convState?.artifact({ from: image.from, key: image.messageId, kind: "QUOTE", studyIds: readIds });
+          deps.turns?.convState?.artifact({ from: image.from, key: image.messageId, kind: "QUOTE", studyIds: [...readIds, ...chosenStudies.map((study) => study.id)] });
         } else {
-          reply = analysis.reasons.includes("not_a_request")
-            ? NOT_RECIPE_MESSAGE
-            : analysis.reasons.some((reason) => reason.startsWith("catalog_") || reason.startsWith("semantic_") || reason === "package_alternative_unresolved")
-              ? STUDIES_UNRESOLVED_MESSAGE
-              : instant ? NO_QUOTE_MESSAGE_INSTANT : NO_QUOTE_MESSAGE;
-          result = "no_quote";
+          // Solo una imagen que SÍ parece una solicitud de estudios (receta, formulario o manuscrito) merece pedir una mejor foto. Si no es una solicitud, o no se sabe qué es (documento sin clasificar), se calla: casi siempre es una
+          // imagen de una conversación interna (comprobantes, muestras, fotos de otros laboratorios) y el mensaje solo confunde. Un humano la ve en el chat.
+          const { looksLikeRequest, canClarify } = read;
+          // Una receta sin ningún estudio seguro pero con estudios POSIBLES del catálogo (o por confirmar): se le ofrecen con su precio para que elija, en vez de «no pude identificar».
+          // El bloqueo por cero estudios confirmados sigue impidiendo AUTO, pero no una pregunta de confirmación (canClarify).
+          const possible = read.offered;
+          if (chosenStudies.length > 0 && canClarify) {
+            const lines = chosenStudies.map((study) => ({ id: study.id, code: study.code, name: study.name, priceBs: study.priceBs }));
+            const chosenQuote = buildPublicQuote(lines);
+            const turnaroundById = new Map(catalog.map((study) => [study.id, study.turnaroundText ?? null]));
+            const withTurnaround = { ...chosenQuote, studies: chosenQuote.studies.map((study, index) => ({ ...study, turnaroundText: turnaroundById.get(lines[index]!.id) ?? null })) };
+            const remaining = possible;
+            reply = formatQuoteMessage(withTurnaround, { partial: !allDoubtsDecided, instant });
+            if (deps.quotePreparations) {
+              try {
+                reply = await deps.quotePreparations(reply, lines.map((line) => line.id), catalog, ctx);
+              } catch {
+                deps.log("quote_preparation_skipped", { reason: "APPEND_FAILED" });
+              }
+            }
+            const rest = formatDoubtfulOptions(remaining, true, catalog);
+            if (rest) reply = `${reply}\n\n${rest}`;
+            result = "quoted";
+            deps.turns?.convState?.artifact({ from: image.from, key: image.messageId, kind: "QUOTE", studyIds: lines.map((line) => line.id) });
+            deps.log("quote_reasoned_without_sure", { messageId: image.messageId, chosen: lines.length, remaining: remaining.length });
+          } else {
+            const options = formatDoubtfulOptions(possible, false, catalog);
+            const clarification = canClarify && (analysis.unresolvedDisputes?.length > 0 || read.confirmationIds.size > 0)
+              ? "🩺 *PlusMedik*\n\nHay estudios de tu solicitud que necesito confirmar. ¿Me indicas sus nombres completos para cotizarlos, por favor?" : undefined;
+            reply = options ?? clarification ?? (analysis.reasons.includes("not_a_request")
+              ? NOT_RECIPE_MESSAGE
+              : analysis.reasons.some((reason) => reason.startsWith("catalog_") || reason.startsWith("semantic_") || reason === "package_alternative_unresolved")
+                ? STUDIES_UNRESOLVED_MESSAGE
+                : instant ? NO_QUOTE_MESSAGE_INSTANT : NO_QUOTE_MESSAGE);
+            if (options) deps.log("quote_possible_studies", { messageId: image.messageId, count: Math.min(possible.length, DOUBTFUL_LIMIT), withoutQuote: true });
+            result = "no_quote";
+            quiet = analysis.reasons.includes("not_a_request") || !looksLikeRequest;
+          }
         }
       }
     } catch (error) {
@@ -307,9 +392,11 @@ export function imageProducer(image: IncomingImage, deps: QuoteDeps): TurnProduc
       reply = TECHNICAL_ISSUE_MESSAGE;
       result = "technical_issue";
       processingStatus = "FAILED";
+      // No se sabe si era una receta: el aviso técnico no se envía solo (si era una receta, quien atiende la ve en el chat).
+      quiet = true;
     }
     // En modo turnos: una cotización o su pedido de otra foto NUNCA se descartan en silencio; solo el aviso técnico puede quedar obsoleto si el paciente ya escribió de nuevo.
-    return { kind: "reply", body: reply, result, processingStatus, stale: result === "technical_issue" ? "NEWER_TURN" : "NONE" };
+    return { kind: "reply", body: reply, result, processingStatus, stale: result === "technical_issue" ? "NEWER_TURN" : "NONE", ...(quiet ? { quiet: true as const } : {}) };
   };
 }
 

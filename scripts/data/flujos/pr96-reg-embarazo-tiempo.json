@@ -1,0 +1,32 @@
+{
+  "id": "pr96-reg-embarazo-tiempo",
+  "descripcion": "Vigilancia: embarazo directo (Bs 40) y tiempo de entrega",
+  "pasos": [
+    {
+      "paciente": "prueba de embarazo",
+      "espera": {
+        "camino": "COTIZA",
+        "cotiza": [
+          "HCG SUB UNIDAD BETA-CUALITATIVA"
+        ],
+        "total": 40
+      }
+    },
+    {
+      "paciente": "¿cuánto demora?",
+      "espera": {
+        "no_contiene": [
+          "no tengo",
+          "no lo tenemos",
+          "no lo realizamos"
+        ]
+      }
+    },
+    {
+      "paciente": "gracias",
+      "espera": {
+        "sin_respuesta": true
+      }
+    }
+  ]
+}

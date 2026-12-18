@@ -12,6 +12,7 @@ import { createConversationReader, createSupabaseConversationStore, resolveConve
 import { pending } from "../src/conversation-state.js";
 import type { CrmHandoff } from "../src/crm-outbox/types.js";
 import { contactKeyOf, createAttentionRepository } from "../src/human-control.js";
+import { HUMAN_REQUEST_MESSAGE } from "../src/human-request.js";
 import { handleKapsoWebhook, type KapsoWebhookDeps } from "../src/kapso-webhook.js";
 import { createMessageHistory, createSupabaseHistoryStore } from "../src/message-history.js";
 import { resolveQuoteSessionsConfig } from "../src/quote-session-turns.js";
@@ -251,9 +252,33 @@ describe.skipIf(!bin)("piloto del nuevo agente de extremo a extremo contra Postg
       const model = fakeAgentModel({ text: "Claro, aquí estoy para ayudarte." });
       const w = setup({ pilot: { phones: [p.phone], model }, guard: true });
       await switchTo(true);
-      await say(w, p.phone, "hola, buenas");
+      await say(w, p.phone, "hola, buenas, tienen atención hoy");
       expect(w.sends.map((s) => s.body)).toEqual(["Claro, aquí estoy para ayudarte."]);
       expect(w.logs.filter(([event]) => event === "audit_unavailable")).toEqual([]);
+    });
+
+    // 04-dic (Cinthya, 17:27): todas las respuestas libres del agente tenían la firma «AGENT:ANSWER»; con 3 respuestas DISTINTAS en 15 min la guarda la tomó por un bot y dejó sin respuesta sus
+    // siguientes mensajes. La firma ahora lleva una huella del contenido.
+    it("GUARDA: una persona que recibe varias respuestas DISTINTAS seguidas no se toma por un bot", async () => {
+      const p = patient();
+      const answers = ["Atendemos las 24 horas 😊", "Sí, puedes venir mañana sin cita previa.", "Claro, también el lunes.", "Con gusto, te esperamos."];
+      let turn = 0;
+      const model = { ...fakeAgentModel(), async respond() { return { text: answers[turn++ % answers.length]! }; } };
+      const w = setup({ pilot: { phones: [p.phone], model }, guard: true });
+      await switchTo(true);
+      for (const body of ["¿me podrían hacer todo mañana?", "podría estar tipo 7 de la mañana", "o podría ser el lunes?", "¿y el domingo también?"]) await say(w, p.phone, body);
+      expect(w.sends.map((s) => s.body)).toEqual(answers);
+      expect(await db.ok(`select count(*) from public.plusmedik_reply_guard_events where contact_key = '${p.key}'`)).toBe("0");
+    });
+
+    it("GUARDA: si el agente da de verdad la MISMA respuesta una y otra vez (bucle con un bot), se corta tras el tope", async () => {
+      const p = patient();
+      const model = fakeAgentModel({ text: "¡Hola! ¿En qué te puedo ayudar?" });
+      const w = setup({ pilot: { phones: [p.phone], model }, guard: true });
+      await switchTo(true);
+      for (let i = 0; i < 6; i++) await say(w, p.phone, `Mensaje automático de otra empresa número ${i}`);
+      expect(w.sends).toHaveLength(DEFAULT_REPLY_GUARD.repeat.max);
+      expect(await db.ok(`select kind from public.plusmedik_reply_guard_events where contact_key = '${p.key}' order by created_at limit 1`)).toBe("REPEAT_SUSPECTED");
     });
 
     it("MÉTODOS DE PAGO IGNORADOS en un lote: «hola», «quiero cotizar…» y «voy a pagar por QR» → se cotiza y del QR no se dice nada; el modelo ni siquiera recibe el mensaje de pago", async () => {
@@ -320,7 +345,7 @@ describe.skipIf(!bin)("piloto del nuevo agente de extremo a extremo contra Postg
       const model = fakeAgentModel({ text: "Respuesta del agente nuevo. ¿Algo más?" });
       const w = setup({ pilot: { phones: [p.phone], model } });
       await switchTo(true);
-      await say(w, p.phone, "hola buenas, tengo una consulta");
+      await say(w, p.phone, "hola buenas, tienen atención los domingos?");
       expect(w.sends.at(-1)!.body).toBe("Respuesta del agente nuevo. ¿Algo más?");
       await switchTo(false);
       const before = model.plans.length;
@@ -353,7 +378,7 @@ describe.skipIf(!bin)("piloto del nuevo agente de extremo a extremo contra Postg
       const model = fakeAgentModel();
       const w = setup({ pilot: { phones: [p.phone], model } });
       await switchTo(true);
-      const event = textEvent(id("txt"), p.phone, "hola, quiero una cotización");
+      const event = textEvent(id("txt"), p.phone, "hola, tienen atención los domingos?");
       await send(w, event);
       await send(w, event);
       await send(w, event);
@@ -422,16 +447,17 @@ describe.skipIf(!bin)("piloto del nuevo agente de extremo a extremo contra Postg
     it("modelo caído (429 de cuota), verificación fallida (cifra inventada o precio escrito) y plazo vencido: el paciente recibe EXACTAMENTE lo de siempre, una sola vez", async () => {
       const reference = patient();
       const refWorld = setup({ memory: true });
-      await say(refWorld, reference.phone, "quiero cotizar mis estudios");
+      await say(refWorld, reference.phone, "tienen atención los domingos?");
       const expected = refWorld.sends.map((s) => s.body);
       const quota = Object.assign(new Error(`secreto ${SENTINEL}`), { name: "RateLimitError", status: 429, code: "insufficient_quota" });
-      const scripts: Array<[string, Script, number?]> = [["cuota", { fail: quota }], ["cifra inventada", { text: "Te respondemos en 24 horas sin falta." }], ["precio", { text: "El hemograma cuesta Bs 45." }], ["plazo", { hang: true }, 150]];
-      for (const [name, script, deadline] of scripts) {
+      // Texto no verificable: lo de siempre. Fallo del MODELO (cuota, plazo): SILENCIO, nada sale por el número (dueño, 08-dic).
+      const scripts: Array<[string, Script, number?, boolean?]> = [["cuota", { fail: quota }, undefined, true], ["cifra inventada", { text: "Te respondemos en 24 horas sin falta." }], ["precio", { text: "El hemograma cuesta Bs 45." }], ["plazo", { hang: true }, 150, true]];
+      for (const [name, script, deadline, silent] of scripts) {
         const p = patient();
         const w = setup({ pilot: { phones: [p.phone], model: fakeAgentModel(script), ...(deadline ? { deadlineMs: deadline } : {}) } });
         await switchTo(true);
-        await say(w, p.phone, "quiero cotizar mis estudios");
-        expect(w.sends.map((s) => s.body), name).toEqual(expected);
+        await say(w, p.phone, "tienen atención los domingos?");
+        expect(w.sends.map((s) => s.body), name).toEqual(silent ? [] : expected);
         expect(JSON.stringify(w.logs), name).not.toContain(SENTINEL);
       }
     });
@@ -447,8 +473,9 @@ describe.skipIf(!bin)("piloto del nuevo agente de extremo a extremo contra Postg
       await say(w, p.phone, "quiero cotizar mis estudios"); // interruptor apagado: lo de siempre (texto fijo)
       expect(w.sends.map((s) => s.body)).toEqual([DRAFT_TEXTS.send_recipe]);
       await switchTo(true);
-      await say(w, p.phone, "hola?");
-      expect(model.plans[0]!.utterances).toEqual([{ topic: "GREETING", text: "hola?" }]);
+      // (29-nov) Un saludo solo recibe siempre el menú; la continuidad se prueba con un mensaje que trae intención.
+      await say(w, p.phone, "y lo de mi cotizacion?");
+      expect(model.plans[0]!.utterances.map((utterance) => utterance.text)).toEqual(["y lo de mi cotizacion?"]);
       expect(model.plans[0]!.recent).toEqual([{ from: "PATIENT", text: "quiero cotizar mis estudios" }, { from: "ASSISTANT", text: DRAFT_TEXTS.send_recipe }]);
       expect(w.sends.at(-1)!.body).toMatch(/^¡Hola! Sobre tu cotización de antes/);
     });
@@ -488,11 +515,11 @@ describe.skipIf(!bin)("piloto del nuevo agente de extremo a extremo contra Postg
       const w = setup({ pilot: { phones: [p.phone], model } });
       await switchTo(true);
       await say(w, p.phone, "hola, necesito cotizar vitamina b12");
-      await say(w, p.phone, "gracias");
+      await say(w, p.phone, "y también un hemograma");
       const secondPlan = model.plans[1]!;
       expect(secondPlan.recent.map((entry) => entry.from)).toEqual(["PATIENT", "ASSISTANT"]);
       expect(secondPlan.recent[0]!.text).toBe("hola, necesito cotizar vitamina b12");
-      expect(secondPlan.recent.map((entry) => entry.text).join(" ")).not.toContain("gracias");
+      expect(secondPlan.recent.map((entry) => entry.text).join(" ")).not.toContain("también un hemograma");
       expect(called(w, "plusmedik_history_recent")).toBeGreaterThanOrEqual(2);
     });
 
@@ -517,16 +544,18 @@ describe.skipIf(!bin)("piloto del nuevo agente de extremo a extremo contra Postg
       return { submit, crm: { submit, submitSessionReview: async () => [] } as unknown as CrmHandoff };
     };
 
-    it("hoy no hay cola al CRM: el agente nuevo no puede derivar, no promete a una persona y responde el de siempre", async () => {
+    // Camino 5 del menú (dueño, 21-nov): el pedido de una persona recibe SIEMPRE el texto fijo, sin pasar por el modelo; el caso va al CRM si la cola existe (mejor esfuerzo).
+    it("hoy no hay cola al CRM: igual sale el texto fijo que promete a una persona, sin pasar por el modelo", async () => {
       const p = patient();
-      const w = setup({ pilot: { phones: [p.phone], model: fakeAgentModel(humanScript), handoffEnabled: true } });
+      const model = fakeAgentModel(humanScript);
+      const w = setup({ pilot: { phones: [p.phone], model, handoffEnabled: true } });
       await switchTo(true);
       await say(w, p.phone, "quiero hablar con una persona");
-      expect(w.sends.map((s) => s.body)).not.toContain("Claro, te paso con una persona del laboratorio.");
-      expect(pilotLogs(w).at(-1)).toMatchObject({ status: "REJECTED", violations: ["UNREGISTERED_HANDOFF_PROMISE"] });
+      expect(w.sends.map((s) => s.body)).toEqual([HUMAN_REQUEST_MESSAGE]);
+      expect(model.plans).toHaveLength(0);
     });
 
-    it("con la cola al CRM y la derivación habilitada: el caso se registra con el mensaje del lote ANTES de responder, y solo entonces el agente dice que una persona atenderá", async () => {
+    it("con la cola al CRM: el caso se registra con el mensaje del pedido y sale el texto fijo", async () => {
       const p = patient();
       const { submit, crm } = crmOf("REGISTERED");
       const w = setup({ pilot: { phones: [p.phone], model: fakeAgentModel(humanScript), handoffEnabled: true }, crm });
@@ -534,20 +563,17 @@ describe.skipIf(!bin)("piloto del nuevo agente de extremo a extremo contra Postg
       const message = await say(w, p.phone, "quiero hablar con una persona");
       expect(submit).toHaveBeenCalledTimes(1);
       expect(submit.mock.calls[0]![1]).toEqual([{ kapsoMessageId: message, contactPhone: p.phone, kind: "CONVERSATION", reasons: ["HUMAN_REQUEST"] }]);
-      expect(w.sends.map((s) => s.body)).toEqual(["Claro, te paso con una persona del laboratorio."]);
-      expect(pilotLogs(w).at(-1)).toMatchObject({ status: "VERIFIED", handoff: "REGISTERED" });
+      expect(w.sends.map((s) => s.body)).toEqual([HUMAN_REQUEST_MESSAGE]);
     });
 
-    it("si el CRM no registra el caso, NO se promete nada: responde el de siempre", async () => {
+    it("si el CRM no registra el caso, el texto fijo sale igual (decisión del dueño)", async () => {
       const p = patient();
       const { submit, crm } = crmOf("FAILED");
       const w = setup({ pilot: { phones: [p.phone], model: fakeAgentModel(humanScript), handoffEnabled: true }, crm });
       await switchTo(true);
       await say(w, p.phone, "quiero hablar con una persona");
       expect(submit).toHaveBeenCalled();
-      expect(w.sends).toHaveLength(1);
-      expect(w.sends[0]!.body).not.toBe("Claro, te paso con una persona del laboratorio.");
-      expect(pilotLogs(w).at(-1)).toMatchObject({ status: "HANDOFF_FAILED" });
+      expect(w.sends.map((s) => s.body)).toEqual([HUMAN_REQUEST_MESSAGE]);
     });
 
     it("tras la derivación, cuando la recepción escribe el agente se pausa, y al REANUDAR (manual) lo pendiente vuelve a estar a su alcance", async () => {
@@ -591,7 +617,7 @@ describe.skipIf(!bin)("piloto del nuevo agente de extremo a extremo contra Postg
       const w = setup({ pilot: { everyone: {}, model } });
       await switchTo(true);
       const [a, b, c] = [patient(), patient(), patient()];
-      for (const p of [a, b, c]) await say(w, p.phone, "hola, tengo una consulta");
+      for (const p of [a, b, c]) await say(w, p.phone, "hola, tienen atención los domingos?");
       expect(w.sends.map((s) => (s.to === a.phone ? "a" : s.to === b.phone ? "b" : "c") + ":" + s.body).sort()).toEqual(["a:Hola, con gusto te ayudo. ¿Qué necesitas?", "b:Hola, con gusto te ayudo. ¿Qué necesitas?", "c:Hola, con gusto te ayudo. ¿Qué necesitas?"]);
       expect(model.plans).toHaveLength(3);
     });
@@ -606,7 +632,7 @@ describe.skipIf(!bin)("piloto del nuevo agente de extremo a extremo contra Postg
       expect(w.sends.map((s) => s.body)).toEqual(expected);
       expect(model.plans).toEqual([]);
       const included = patient();
-      await say(w, included.phone, "hola, tengo una consulta");
+      await say(w, included.phone, "hola, tienen atención los domingos?");
       expect(w.sends.at(-1)!.body).toBe("RESPUESTA DEL AGENTE NUEVO");
     });
 
@@ -615,8 +641,8 @@ describe.skipIf(!bin)("piloto del nuevo agente de extremo a extremo contra Postg
       const w = setup({ pilot: { everyone: {}, model } });
       const [a, b] = [patient(), patient()];
       await switchTo(true);
-      await say(w, a.phone, "hola, tengo una consulta");
-      await say(w, b.phone, "hola, tengo una consulta");
+      await say(w, a.phone, "hola, tienen atención los domingos?");
+      await say(w, b.phone, "hola, tienen atención los domingos?");
       expect(model.plans).toHaveLength(2);
       await switchTo(false);
       const expected = await reference("quiero cotizar mis estudios");
@@ -627,14 +653,14 @@ describe.skipIf(!bin)("piloto del nuevo agente de extremo a extremo contra Postg
       expect(model.plans).toHaveLength(2);
     });
 
-    it("CAÍDA DEL PROVEEDOR: tras 3 fallos seguidos el corta-circuito deja de esperar al modelo; ningún paciente se queda sin respuesta y todos reciben exactamente lo de siempre", async () => {
-      const expected = await reference("quiero cotizar mis estudios");
+    it("CAÍDA DEL PROVEEDOR: tras 3 fallos seguidos el corta-circuito deja de esperar al modelo; NADIE recibe mensaje (silencio, dueño 08-dic)", async () => {
+      const expected: string[] = [];
       const quota = Object.assign(new Error("x"), { name: "RateLimitError", status: 429, code: "insufficient_quota" });
       const model = fakeAgentModel({ fail: quota });
       const w = setup({ pilot: { everyone: {}, model } });
       await switchTo(true);
       const patients = [patient(), patient(), patient(), patient(), patient()];
-      for (const p of patients) await say(w, p.phone, "quiero cotizar mis estudios");
+      for (const p of patients) await say(w, p.phone, "tienen atención los domingos?");
       for (const p of patients) expect(w.sends.filter((s) => s.to === p.phone).map((s) => s.body)).toEqual(expected);
       expect(model.plans).toHaveLength(3);
       expect(w.logs.some(([event, data]) => event === "agent_pilot_breaker" && data.open === true)).toBe(true);

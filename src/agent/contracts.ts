@@ -6,7 +6,9 @@ import type { ProviderErrorInfo } from "../provider-error.js";
 
 // ───────────────────────────── hechos (lo único que el agente puede afirmar) ─────────────────────────────
 
-export type FactSource = "LAB_INFO" | "CATALOG" | "CONVERSATION_STATE" | "QUOTE_ENGINE";
+// GENERAL_GUIDANCE: instrucción del sistema para dar orientación general (preparación, valores de referencia) cuando el laboratorio no tiene el dato cargado (src/agent/clinical-guidance.ts).
+// REFERENCE_RANGE: valores de referencia del propio laboratorio (cuando se carguen).
+export type FactSource = "LAB_INFO" | "CATALOG" | "CONVERSATION_STATE" | "QUOTE_ENGINE" | "GENERAL_GUIDANCE" | "REFERENCE_RANGE";
 
 export interface Fact {
   // Único dentro del turno (lo asigna la herramienta): `${tool}:${n}`. Solo para el registro técnico.
@@ -16,6 +18,9 @@ export interface Fact {
   text: string;
   // Registros que respaldan el hecho (id, versión, hash): para auditar de dónde salió. Nunca texto de pacientes.
   refs: string[];
+  // HOURS: el horario general que el redactor tiene siempre (04-dic). Sus cifras («24 horas», «365 días») solo respaldan una oración sobre la atención, nunca una sobre resultados, entregas o plazos
+  // («tus resultados estarán en 24 horas» sigue rechazada).
+  scope?: "HOURS";
 }
 
 // ───────────────────────────── el mensaje y las capacidades ─────────────────────────────
@@ -26,7 +31,9 @@ export interface Utterance {
   topic: string;
 }
 
-export type HandoffReason = "HUMAN_REQUEST" | "MEDICAL" | "OUT_OF_SCOPE";
+// ALLIED_LAB: convenio o laboratorio aliado (solo humano: se registra el caso y el agente CALLA). HOME_VISIT: pide un estudio a domicilio (se registra y se responde con el aviso aprobado).
+// STUDY_TO_CONFIRM: la cotización dice que la doctora confirma estudios que no están en el catálogo (aviso al CRM; no cambia la respuesta).
+export type HandoffReason = "HUMAN_REQUEST" | "MEDICAL" | "OUT_OF_SCOPE" | "ALLIED_LAB" | "HOME_VISIT" | "STUDY_TO_CONFIRM";
 
 export interface ToolCall { tool: string; input: unknown }
 
@@ -61,7 +68,8 @@ export interface ToolDef {
 
 // ───────────────────────────── el modelo (puerto) ─────────────────────────────
 
-export interface RecentEntry { from: "PATIENT" | "ASSISTANT" | "STAFF"; text: string }
+// `at`: hora del mensaje (ISO) cuando el historial la trae (para saber qué veía el paciente al escribir).
+export interface RecentEntry { from: "PATIENT" | "ASSISTANT" | "STAFF"; text: string; at?: string }
 
 export interface ModelUsage { inputTokens: number; outputTokens: number; reasoningTokens: number; calls: number }
 
@@ -106,7 +114,7 @@ export interface AgentModel {
 
 // ───────────────────────────── resultado de un turno (rastro de decisión) ─────────────────────────────
 
-export type ViolationCode = "UNGROUNDED_FIGURE" | "PRICE_OUTSIDE_QUOTE" | "UNREGISTERED_HANDOFF_PROMISE" | "EMPTY_REPLY" | "REPLY_TOO_LONG";
+export type ViolationCode = "UNGROUNDED_FIGURE" | "PRICE_OUTSIDE_QUOTE" | "UNREGISTERED_HANDOFF_PROMISE" | "EMPTY_REPLY" | "REPLY_TOO_LONG" | "VOSEO";
 
 export interface Violation { code: ViolationCode; detail?: string }
 
@@ -135,6 +143,8 @@ export interface AgentDecision {
   // Código de por qué la salida del plan no se pudo leer (se respondió sin herramientas).
   planFallback?: string;
   usage?: ModelUsage;
+  // Orientación general que se usó en la respuesta (preparación, valores de referencia): para que la Dra revise esas respuestas.
+  guidance?: Array<"PREPARATION" | "REFERENCE">;
   // 1 si hizo falta un segundo intento tras un rechazo (con o sin éxito), y qué rechazó el primero.
   repairs?: number;
   firstViolations?: Violation[];

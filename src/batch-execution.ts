@@ -9,7 +9,7 @@ import {
 } from "./quote-session.js";
 import { namesOf, needs, SessionUnavailableError, withSession } from "./quote-session-turns.js";
 import { looksAutomated, looksLikeOwnReply } from "./reply-guard.js";
-import { DRAFT_TEXTS } from "./text-handler.js";
+import { asksForPrice, DRAFT_TEXTS } from "./text-handler.js";
 import type { CatalogStudy } from "./types.js";
 import { maskPhone, TECHNICAL_ISSUE_MESSAGE, type QuoteDeps } from "./whatsapp-quote.js";
 
@@ -101,12 +101,23 @@ export async function runBatchTurn(input: BatchTurnInput): Promise<{ produced: P
   let delegationsDone = false;
 
   // Atiende lo delegado (urgencias, atención humana, preguntas) UNA vez. Un fallo del manejador no deja al paciente sin su aviso de seguridad.
-  const delegateAll = async (plan: ReplyPlan): Promise<void> => {
+  // (04-dic) Una pregunta partida entre mensajes («¿qué tipo de muestra se necesita?» + «para gonorrea igg igm», caso real) se delega CON los mensajes del lote que nombran estudios: son el sujeto de la
+  // pregunta. Antes el manejador veía solo la pregunta y pedía «el nombre del estudio» que el paciente ya había escrito. Van en el orden en que el paciente los escribió.
+  const questionIds = (plan: ReplyPlan, understood?: BatchUnderstanding): string[] => {
+    if (plan.delegatedQuestionIds.length === 0) return [];
+    // Un mensaje que pide precio («cotízame el hemograma») no se suma: llevaría la pregunta al camino de cotización en vez de a los datos del estudio. La cotización la arma el motor igual.
+    const textOf = new Map(fragments.map((fragment) => [fragment.id, fragment.text]));
+    const subject = new Set((understood?.groups ?? []).filter((group) => group.kind !== "TALK").flatMap((group) => group.fragmentIds).filter((id) => !asksForPrice(textOf.get(id) ?? "")));
+    const wanted = new Set([...plan.delegatedQuestionIds, ...subject]);
+    return fragments.map((fragment) => fragment.id).filter((id) => wanted.has(id));
+  };
+  const delegateAll = async (plan: ReplyPlan, understood?: BatchUnderstanding): Promise<void> => {
     if (delegationsDone) return;
     delegationsDone = true;
+    const asked = questionIds(plan, understood);
     const requests: DelegationRequest[] = [
       ...plan.safety.map((block): DelegationRequest => ({ kind: block.kind, fragmentIds: block.fragmentIds })),
-      ...(plan.delegatedQuestionIds.length > 0 ? [{ kind: "QUESTION" as const, fragmentIds: plan.delegatedQuestionIds }] : [])
+      ...(asked.length > 0 ? [{ kind: "QUESTION" as const, fragmentIds: asked }] : [])
     ];
     for (const request of requests) await delegateOne(request);
   };
@@ -157,7 +168,7 @@ export async function runBatchTurn(input: BatchTurnInput): Promise<{ produced: P
     });
 
     // 3. Lo delegado se atiende ANTES de tocar nada más: la seguridad no depende de que la sesión o el cierre funcionen.
-    await delegateAll(plan);
+    await delegateAll(plan, understanding);
     if (input.delegatePrompts && plan.core.kind === "PROMPT") {
       // Lo genérico lo contesta el manejador de siempre sobre el texto del lote; el bloque principal queda vacío para no repetirlo.
       await delegateOne({ kind: "QUESTION", fragmentIds: fragments.map((fragment) => fragment.id) });
@@ -274,7 +285,7 @@ export function previewPlan(state: PreviewState, photos: readonly PhotoOutcome[]
 }
 
 function composeWith(plan: ReplyPlan, facts: Omit<Parameters<typeof composeReply>[1], "namesOf" | "optionsOf">, texts: Parameters<typeof composeReply>[2], catalog: readonly CatalogStudy[]): ComposedReply | undefined {
-  return composeReply(plan, { ...facts, namesOf: (ids) => namesOf(ids, catalog), optionsOf: (ids) => optionsOf(ids, catalog).map((option) => option.name) }, texts);
+  return composeReply(plan, { ...facts, namesOf: (ids) => namesOf(ids, catalog), optionsOf: (ids) => optionsOf(ids, catalog).map((option) => option.label) }, texts);
 }
 
 // ───────────────────────────── sesión ─────────────────────────────
@@ -301,10 +312,17 @@ async function hadRecentQuote(ctx: TurnContext, deps: QuoteDeps): Promise<boolea
 
 async function replayOverride(read: Extract<Settled, { state: "replay" }>, deps: QuoteDeps, ctx: TurnContext, texts: QuoteTexts): Promise<CoreOverride> {
   if (read.outcome === "QUOTED" && read.lines && read.lines.length > 0) {
-    let body = formatSessionQuote(read.lines, 0, texts);
-    if (deps.quotePreparations) {
+    // Los precios salen de las líneas guardadas (nunca se recalculan); el catálogo solo aporta el tiempo de entrega, igual que en el primer envío. Si no carga, la cotización sale igual, sin ese dato.
+    let catalog: readonly CatalogStudy[] | undefined;
+    try {
+      catalog = await deps.loadCatalog();
+    } catch {
+      deps.log("quote_replay_catalog_unavailable", {});
+    }
+    let body = formatSessionQuote(read.lines, 0, texts, catalog ? { catalog } : {});
+    if (deps.quotePreparations && catalog) {
       try {
-        body = await deps.quotePreparations(body, read.lines.map((line) => line.studyId), await deps.loadCatalog(), ctx);
+        body = await deps.quotePreparations(body, read.lines.map((line) => line.studyId), catalog, ctx);
       } catch {
         deps.log("quote_preparation_skipped", { reason: "APPEND_FAILED" });
       }
@@ -397,7 +415,7 @@ async function closeAndRender(args: { ctx: TurnContext; deps: QuoteDeps; config:
 
   if (evaluation.kind === "QUOTE") {
     deps.turns?.convState?.artifact({ from: args.from, key: read.sessionId, kind: "QUOTE", studyIds: evaluation.lines.map((line) => line.studyId) });
-    let body = formatSessionQuote(evaluation.lines, evaluation.duplicates, texts);
+    let body = formatSessionQuote(evaluation.lines, evaluation.duplicates, texts, { catalog });
     if (deps.quotePreparations) {
       try {
         body = await deps.quotePreparations(body, evaluation.lines.map((line) => line.studyId), catalog, ctx);

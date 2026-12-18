@@ -111,7 +111,7 @@ function renderQuestions(questions: readonly Question[], names: readonly string[
   const options = questions.find((question): question is Extract<Question, { kind: "OPTIONS" }> => question.kind === "OPTIONS");
   const needsName = questions.some((question) => question.kind === "NAME");
   const doubt: TextDoubt = options ? "OPTIONS" : "UNRESOLVED";
-  const body = formatTextReply({ texts: texts.quote, head: options?.invalidChoice ? texts.quote.choose_invalid : texts.quote.added_text, names, options: options ? facts.optionsOf(options.candidateIds) : [], doubt, repeated, ...(note ? { note } : {}) });
+  const body = formatTextReply({ texts: texts.quote, head: options?.invalidChoice ? texts.quote.choose_invalid : texts.quote.added_text, names, options: options ? facts.optionsOf(options.candidateIds) : [], doubt, repeated, remainingGroups: options?.remainingGroups ?? 0, ...(note ? { note } : {}) });
   // Con una duda de opciones Y algo sin identificar se preguntan las dos cosas, una vez cada una.
   return options && needsName ? `${body}\n${texts.quote.ask_unresolved}` : body;
 }
@@ -161,15 +161,18 @@ export function composeReply(plan: ReplyPlan, facts: ComposeFacts, texts: Compos
   const delegated = facts.delegated ?? [];
   for (const reply of delegated) if (reply.body.trim() !== "") parts.push(reply.body.trim());
   for (const line of facts.leading ?? []) if (line.trim() !== "") parts.push(line.trim());
+  // El aviso técnico no se mezcla con lo demás (dueño, 08-dic: silencio ante fallos técnicos); solo queda si no hay nada más, y entonces el envío lo silencia.
   for (const notice of plan.notices) {
+    if (notice.kind === "TECHNICAL_ERROR") continue;
     const text = renderNotice(notice, texts);
     if (text.trim() !== "") parts.push(text.trim());
   }
   const rendered = facts.override ? { body: facts.override.body, result: facts.override.result } : renderCore(plan.core, facts, texts);
   if (rendered.body && rendered.body.trim() !== "") parts.push(rendered.body.trim());
+  const technical = plan.notices.some((notice) => notice.kind === "TECHNICAL_ERROR");
+  if (parts.length === 0 && technical) parts.push(texts.technicalIssue);
   if (parts.length === 0) return undefined;
 
-  const technical = plan.notices.some((notice) => notice.kind === "TECHNICAL_ERROR");
   const onlyTechnical = technical && delegated.length === 0 && !(rendered.body && rendered.body.trim() !== "") && plan.notices.every((notice) => notice.kind === "TECHNICAL_ERROR");
   const result: ComposedReply["result"] = onlyTechnical ? "technical_issue" : rendered.body ? rendered.result : "conversation";
   // Una cotización o una salida «plana» no se descarta por obsoleta; lo conversacional sí, salvo que un manejador (p. ej. una derivación ya registrada) lo pida.

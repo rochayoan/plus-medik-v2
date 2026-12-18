@@ -1,4 +1,5 @@
 import { resolveTextPilotGate } from "../../src/text-pilot-gate.js";
+import { resolveMedicalReasoning } from "../../src/medical-reasoning-openai.js";
 import { WhatsAppClient } from "@kapso/whatsapp-cloud-api";
 import { waitUntil } from "@vercel/functions";
 import { analyzeImage } from "../../src/analyze.js";
@@ -13,17 +14,38 @@ import { contactKeyOf, createAttentionRepository, type AttentionRepository } fro
 import { handleKapsoWebhook } from "../../src/kapso-webhook.js";
 import { createSupabaseKnowledgeStore, KnowledgeService } from "../../src/knowledge/index.js";
 import { ANSWER_TEXTS, answerFromKnowledge, detectTopics, lazyKnowledge, ttlCache } from "../../src/knowledge-answers.js";
-import { resolveAgentSettings } from "../../src/agent/openai.js";
+import { createOpenAiAgentClient, resolveAgentSettings } from "../../src/agent/openai.js";
+import { createIntentRouterRunner } from "../../src/agent/intent-handlers.js";
+import { resolveIntentRouterMode } from "../../src/intent-router-config.js";
 import { createAgentPilot, createPilotSwitch, createRecentProvider } from "../../src/agent/pilot.js";
+import { createSupabaseTraceSink, resolveDebugTracesEnabled } from "../../src/trace.js";
 import { resolveAgentMode } from "../../src/agent/pipeline.js";
+import { GREETING_WAIT_MS, isMenuMessage, lastAssistantMessage, menuChoiceDecision } from "../../src/greeting-menu.js";
+import { createPendingInboundCheck } from "../../src/kapso-pending.js";
+import { createHumanReplyCheck } from "../../src/kapso-human-reply.js";
+import { resultsStageOf } from "../../src/results-silence.js";
+import { homeVisitStageOf } from "../../src/home-visit.js";
+import { waitingForPerson } from "../../src/human-request.js";
+import { correctionAcked } from "../../src/result-correction.js";
+import { createMenuEventRecorder } from "../../src/menu-events.js";
 import { createConversationReader, createSupabaseConversationStore, resolveConversationState } from "../../src/conversation-state-store.js";
 import { resolveDailyReplyCap } from "../../src/daily-reply-cap.js";
 import { resolveMessageHistory } from "../../src/message-history.js";
+import { createPauseExpiry, resolvePauseExpiryHours } from "../../src/pause-expiry.js";
+import { createNewerTurnCheck, resolvePhotoContextWaitMs } from "../../src/photo-context-wait.js";
+import { createMediaRunsReader } from "../../src/photo-in-progress.js";
+import { onlyAsksWhatThePhotoAnswers } from "../../src/agent/photo-followup.js";
+import { studiesNamedIn } from "../../src/agent/tools.js";
+import { fold } from "../../src/text-normalize.js";
 import { resolveStudyInterpreter } from "../../src/study-interpreter-openai.js";
 import { resolveCrmOutbox } from "../../src/crm-outbox/config.js";
 import { createCrmHandoffSink } from "../../src/crm-outbox/handoff-sink.js";
 import { QUOTE_TEXTS } from "../../src/quote-session.js";
 import { appendApprovedQuotePreparations } from "../../src/quote-preparation.js";
+import { answerFromBusinessData } from "../../src/business-answers.js";
+import { createLocationPhotoSender, type LocationPhotoSender } from "../../src/location-photo.js";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { appendApprovedQuoteStudyDetails } from "../../src/quote-study-details.js";
 import { createSupabaseStudyFactsStore, StudyFactsService } from "../../src/study-facts/index.js";
 import { resolveQuoteSessionsConfig } from "../../src/quote-session-turns.js";
@@ -40,6 +62,10 @@ import type { IncomingImage, QuoteDeps } from "../../src/whatsapp-quote.js";
 // solo las imágenes pasan por la coordinación; el texto y los demás mensajes se siguen ignorando.
 const on = (name: string) => process.env[name]?.trim().toLowerCase() === "on";
 const humanControlEnabled = on("PLUSMEDIK_HUMAN_CONTROL");
+// Pausa AUTOMÁTICA cuando recepción escribe desde WhatsApp Business: ENCENDIDA (dueño, 06-dic). La foto que el agente ya estaba cotizando cuando la persona escribió termina y se
+// envía; después el agente se calla (migración 20261206000000_plusmedik_photo_in_progress.sql). PLUSMEDIK_HUMAN_AUTO_PAUSE=off la apaga (solo para pruebas). La pausa manual
+// del CRM («pausar al agente») funciona igual en los dos casos.
+const humanAutoPause = humanControlEnabled && process.env.PLUSMEDIK_HUMAN_AUTO_PAUSE?.trim().toLowerCase() !== "off";
 // La puerta opt-in impide activar G2/G4 sobre teléfonos fuera del piloto.
 // Si no coincide con la lista de control del CRM, se conserva el flujo de imágenes anterior.
 const textPilotGate = resolveTextPilotGate(process.env);
@@ -98,7 +124,7 @@ const batchEngineMode = quoteSessionsEnabled && !replyGuardInvalid ? batchEngine
 if (batchEngineResolution.mode && !batchEngineMode) logLine("batch_engine_inactive", { reason: "QUOTE_SESSIONS_REQUIRED" });
 // Alcance real del agente, sin números de teléfono: permite comprobar en los registros de Vercel, tras cada cambio de variables, quién usa la ruta de turnos y si el tope cubre a todos.
 const allContactsOnTurns = turnsEnabled && !textPilotGate.enabled;
-logLine("agent_scope", { turns: turnsEnabled, textHandler: textHandlerEnabled, pilotGate: textPilotGate.enabled, allContactsOnTurns, allowedPhonesRestricted: Boolean(process.env.ALLOWED_PHONES?.trim()), dailyCap: dailyReplyCap !== undefined, instantPhotoQuotes: instantPhotoQuotesEnabled, humanControl: humanControlEnabled, batchEngine: batchEngineMode ?? "off" });
+logLine("agent_scope", { turns: turnsEnabled, textHandler: textHandlerEnabled, pilotGate: textPilotGate.enabled, allContactsOnTurns, allowedPhonesRestricted: Boolean(process.env.ALLOWED_PHONES?.trim()), dailyCap: dailyReplyCap !== undefined, instantPhotoQuotes: instantPhotoQuotesEnabled, humanControl: humanControlEnabled, humanAutoPause, batchEngine: batchEngineMode ?? "off" });
 // Con la puerta del piloto encendida, los demás contactos siguen por la ruta anterior de fotos, que no pasa por los turnos y por tanto NO tiene el tope: el tope no cubre a todos.
 if (dailyReplyCap && textPilotGate.enabled) logLine("daily_cap_partial_scope", { reason: "PILOT_GATE_ON" });
 // Intérprete de estudios escritos (APAGADO por defecto; ver .env.example y src/study-interpreter.ts): errores de ortografía, abreviaturas y pedidos en lenguaje natural; el backend valida todo contra el catálogo.
@@ -113,6 +139,37 @@ if (attentionFilter.enabled && "error" in attentionFilter) logLine("attention_fi
 // Control acotado a una lista explícita de contactos (APAGADO por defecto): con PLUSMEDIK_AGENT_CONTROL=on y PLUSMEDIK_AGENT_CONTROL_PHONES (y SIN PLUSMEDIK_HUMAN_CONTROL), solo esos números se reclaman con su clave
 // de contacto y respetan la pausa manual del CRM; los demás pacientes siguen el flujo de siempre. No toca la pausa automática por mensajes humanos (eso es PLUSMEDIK_HUMAN_CONTROL) ni ALLOWED_PHONES.
 const scopedContactControl = humanControlEnabled ? undefined : resolveScopedContactControl(process.env);
+// La pausa por atención humana vence tras N horas sin actividad humana (12 por defecto; PLUSMEDIK_PAUSE_EXPIRY_HOURS=off la desactiva). Ver src/pause-expiry.ts.
+const pauseExpiryHours = resolvePauseExpiryHours(process.env);
+let pauseExpiryFn: ((contactKey: string) => Promise<unknown>) | undefined;
+const pauseExpiry = pauseExpiryHours === undefined ? undefined : (contactKey: string) => (pauseExpiryFn ??= createPauseExpiry({ hours: pauseExpiryHours, attention: { resume: (...args) => attentionProxy.resume(...args) }, log: (event, fields) => logLine(event, fields) }))(contactKey);
+// Tras pedir el nombre/comprobante de un resultado el agente calla ante el dato que llega (hasta 6 h); y una foto dudosa espera N segundos (45 por defecto) a que llegue el texto del paciente.
+const photoWaitMs = resolvePhotoContextWaitMs(process.env);
+// (05-dic) La respuesta de una foto dudosa solo se descarta si lo que el paciente escribió DESPUÉS nombra estudios; «1», «¿cuánto sale?», «¿solo es de sangre?» no la descartan. Lee el historial reciente
+// (ya existe) y el catálogo; ante cualquier error responde «sí nombra» (= el comportamiento de antes).
+const SAMPLE_WORDS = /\b(?:sangre|orina|heces|suero|plasma|hisopado|muestra|muestras|ayuno|ayunas|sangre venosa)\b/g;
+const newerNamesStudies = async (from: string, afterSeconds: number): Promise<boolean> => {
+  const contactKey = contactKeyFor(from);
+  if (!contactKey) return true;
+  const recent = await createRecentProvider({ withTimes: true })({ from, messageId: "", contactKey, excludeIds: [] });
+  const written = recent.filter((entry) => entry.from === "PATIENT" && entry.at !== undefined && Date.parse(entry.at) > afterSeconds * 1000).map((entry) => fold(entry.text).replace(SAMPLE_WORDS, " ")).join("\n");
+  if (written.trim() === "") return false;
+  return studiesNamedIn(written, await loadActiveCatalog()).length > 0;
+};
+const photoContextWait = photoWaitMs > 0 ? { waitMs: photoWaitMs, newerTurn: createNewerTurnCheck(), newerNamesStudies } : undefined;
+// (05-dic) Un texto que llega mientras una foto del mismo contacto se está leyendo la espera (src/photo-in-progress.ts). Solo lectura de la base.
+const photoInProgress = { reader: createMediaRunsReader(), onlyAsksWhatThePhotoAnswers };
+// Menú del saludo: espera FIJA (src/greeting-menu.ts, sin variable) antes de enviarlo por si el paciente sigue escribiendo. Se suma a la agrupación de mensajes de Kapso.
+// Antes de enviarlo se pregunta también a Kapso por lo que el paciente ya escribió y Kapso todavía retiene (src/kapso-pending.ts).
+const greetingWait = {
+  waitMs: GREETING_WAIT_MS,
+  newerTurn: createNewerTurnCheck(),
+  pendingInbound: createPendingInboundCheck({ query: (input) => kapsoClient().messages.query(input) as Promise<{ data?: unknown[] }>, phoneNumberId: () => phoneNumberId(), log: (event, data) => logLine(event, data) })
+};
+// Respuestas duplicadas (04-dic): antes de enviar una respuesta del agente se pregunta a Kapso si el paciente ya escribió otro texto o audio que todavía retiene; si es así, contesta la tanda siguiente.
+const replyDefer = {
+  pendingInbound: createPendingInboundCheck({ query: (input) => kapsoClient().messages.query(input) as Promise<{ data?: unknown[] }>, phoneNumberId: () => phoneNumberId(), log: (event, data) => logLine(event, data), kinds: ["text", "audio"] })
+};
 const contactKeyFor = (phone: string) => contactKeyOf({ hmacKey: process.env.PLUSMEDIK_CONTACT_HMAC_KEY, labPhoneNumberId: process.env.KAPSO_PHONE_NUMBER_ID, contactPhone: phone });
 // Historial de TODOS los mensajes (ENCENDIDO por defecto, sin variables nuevas; ver docs/g6/05-historial-de-mensajes.md y src/message-history.ts): guarda en Supabase lo que escriben los pacientes, las respuestas del agente
 // y los mensajes de la recepción humana, para conservarlos y usarlos desde otros proyectos. Exige las migraciones 21 y 22 aplicadas (sin ellas la escritura falla sin afectar al agente), PLUSMEDIK_CONTACT_HMAC_KEY y
@@ -132,6 +189,26 @@ function kapsoClient(): WhatsAppClient {
   if (!kapsoApiKey) throw new Error("Missing KAPSO_API_KEY");
   return new WhatsAppClient({ baseUrl: "https://api.kapso.ai/meta/whatsapp", kapsoApiKey });
 }
+
+// PLUSMEDIK_LOCATION_PHOTO=off la apaga; por defecto está encendida. La foto vive en assets/ubicacion-plusmedik.png (se puede cambiar con PLUSMEDIK_LOCATION_PHOTO_PATH).
+const locationPhotoEnabled = (process.env.PLUSMEDIK_LOCATION_PHOTO ?? "on").trim().toLowerCase() !== "off";
+const locationPhoto: LocationPhotoSender = locationPhotoEnabled
+  ? createLocationPhotoSender({
+      readPhoto: async () => {
+        try {
+          return new Uint8Array(await readFile(process.env.PLUSMEDIK_LOCATION_PHOTO_PATH ?? join(process.cwd(), "assets", "ubicacion-plusmedik.png")));
+        } catch {
+          return undefined;
+        }
+      },
+      upload: async (bytes) => (await kapsoClient().media.upload({ phoneNumberId: phoneNumberId(), type: "image/png", file: bytes, fileName: "ubicacion-plusmedik.png" })).id,
+      sendImage: async (to, mediaId, caption) => {
+        const response = await kapsoClient().messages.sendImage({ phoneNumberId: phoneNumberId(), to, image: { id: mediaId, caption } });
+        return { providerMessageId: response.messages[0]?.id };
+      },
+      log: (event, data) => console.log(JSON.stringify({ event, ...data }))
+    })
+  : async () => undefined;
 
 function phoneNumberId(): string {
   const id = process.env.KAPSO_PHONE_NUMBER_ID;
@@ -192,29 +269,103 @@ const knowledgeOptions = knowledgeAnswersEnabled
 // INTERRUPTOR DE EMERGENCIA: select plusmedik_agent_pilot_set(false, 'motivo') (migración 25) lo apaga en segundos sin redesplegar; nace apagado y falla cerrado. Apagado, o si el modelo no puede responder, atiende el
 // MODO ESENCIAL (textos fijos, catálogo, cotización y derivación deterministas): el funcionamiento básico no se pierde.
 const agentSettings = resolveAgentSettings(process.env, logLine);
+// Razonamiento médico antes de preguntar (APAGADO por defecto; PLUSMEDIK_MEDICAL_REASONING=shadow|on, ver src/medical-reasoning-openai.ts). Lo usan la cotización por texto y la de fotos.
+const medicalReasoning = resolveMedicalReasoning(process.env, logLine);
+logLine("agent_webhook_config", {
+  agentSettingsAvailable: Boolean(agentSettings),
+  agentModelAvailable: Boolean(agentSettings?.model),
+  turnsEnabled,
+  textHandlerEnabled,
+  llmEnabled: process.env.PLUSMEDIK_LLM_CONVERSATION?.trim().toLowerCase() === "on"
+});
 if (agentSettings && !(turnsEnabled && textHandlerEnabled)) logLine("agent_config_invalid", { error: "TURNS_AND_TEXT_HANDLER_REQUIRED" });
+// Un número suelto justo después del menú («2») es la elección de esa opción: se lee el último mensaje del asistente en el historial (solo ante un número).
+const recentForMenu = createRecentProvider({ withTimes: true });
+// Con la hora del mensaje se lee lo que el paciente VEÍA al escribir: un «1» escrito mirando el menú es la opción 1 aunque justo después saliera otra respuesta; si esa respuesta ya la atiende, no se repite.
+const menuChoice = async ({ from, messageId, text, excludeIds, sentAt }: { from: string; text: string; messageId: string; excludeIds: readonly string[]; sentAt?: number }) => {
+  const contactKey = contactKeyFor(from);
+  if (!contactKey) return undefined;
+  const decision = menuChoiceDecision(text, await recentForMenu({ from, messageId, contactKey, excludeIds }), sentAt === undefined ? undefined : sentAt * 1000);
+  if (!decision) return undefined;
+  return decision.alreadyAnswered ? { canonical: decision.option.canonical, alreadyAnswered: true as const } : decision.option.canonical;
+};
+// ¿El último mensaje del asistente fue el menú? (solo para medir una elección de «resultados» escrita con palabras).
+const afterMenu = async ({ from, messageId, excludeIds }: { from: string; messageId: string; excludeIds: readonly string[] }): Promise<boolean> => {
+  const contactKey = contactKeyFor(from);
+  if (!contactKey) return false;
+  const last = lastAssistantMessage(await recentForMenu({ from, messageId, contactKey, excludeIds }));
+  return last !== undefined && isMenuMessage(last);
+};
+// Camino 2 «Consultar resultados»: en qué paso está el contacto (pidió los datos, pidió el nombre completo, ya agradeció), leyendo los mensajes recientes del asistente (src/results-silence.ts).
+const resultsStage = async ({ from, messageId, excludeIds }: { from: string; messageId: string; excludeIds: readonly string[] }) => {
+  const contactKey = contactKeyFor(from);
+  if (!contactKey) return undefined;
+  return resultsStageOf(await recentForMenu({ from, messageId, contactKey, excludeIds }));
+};
+// Camino 4 «Estudios a domicilio»: igual, ¿ya se envió el texto fijo o ya se agradecieron los datos? (src/home-visit.ts).
+const homeVisitStage = async ({ from, messageId, excludeIds }: { from: string; messageId: string; excludeIds: readonly string[] }) => {
+  const contactKey = contactKeyFor(from);
+  if (!contactKey) return undefined;
+  return homeVisitStageOf(await recentForMenu({ from, messageId, contactKey, excludeIds }));
+};
+// Camino 5 «Hablar con una persona»: ¿ya se le prometió una persona en las últimas 24 h? (src/human-request.ts).
+const waitingForPersonCheck = async ({ from, messageId, excludeIds }: { from: string; messageId: string; excludeIds: readonly string[] }) => {
+  const contactKey = contactKeyFor(from);
+  if (!contactKey) return false;
+  return waitingForPerson(await recentForMenu({ from, messageId, contactKey, excludeIds }));
+};
+// Corrección de un dato del resultado: ¿ya se le respondió con el texto fijo en las últimas 24 h? (src/result-correction.ts).
+const correctionAckedCheck = async ({ from, messageId, excludeIds }: { from: string; messageId: string; excludeIds: readonly string[] }) => {
+  const contactKey = contactKeyFor(from);
+  if (!contactKey) return false;
+  return correctionAcked(await recentForMenu({ from, messageId, contactKey, excludeIds }));
+};
+// Medición del menú (migración 26). Sin la migración solo se registra un código; el paciente no nota nada.
+const menuEvents = createMenuEventRecorder({ log: logLine });
+const traceSink = resolveDebugTracesEnabled(process.env) ? createSupabaseTraceSink() : undefined;
+const agentContextOptions = {
+  loadCatalog: ttlCache(() => loadActiveCatalog(), 60_000),
+  // Ubicación y horario general: primero los datos comerciales de Git (BUSINESS_DATA); lo demás, el conocimiento aprobado de siempre.
+  answer: async (question: string) => answerFromBusinessData(question) ?? (knowledgeOptions ? answerFromKnowledge(question, knowledgeOptions) : undefined),
+  ...(convState ? { reader: createConversationReader({ store: createSupabaseConversationStore() }) } : {}),
+  contactKeyFor,
+  recent: createRecentProvider({ withTimes: true }),
+  capabilities: { handoff: false, quote: true },
+  ...(medicalReasoning ? { medicalReasoning } : {})
+};
+const intentRouterMode = resolveIntentRouterMode(process.env);
+const routerModelName = process.env.OPENAI_CONVERSATION_MODEL?.trim();
+const routerApiKey = process.env.OPENAI_API_KEY?.trim();
+const rawRouterSettleMs = Number(process.env.PLUSMEDIK_ROUTER_SETTLE_MS ?? "3000");
+const routerSettleMs = Number.isFinite(rawRouterSettleMs) ? Math.max(0, Math.min(15_000, Math.trunc(rawRouterSettleMs))) : 3000;
+const intentRouter = intentRouterMode !== "off" && turnsEnabled && textHandlerEnabled && routerModelName && routerApiKey
+  ? createIntentRouterRunner({
+      mode: intentRouterMode,
+      client: createOpenAiAgentClient({ apiKey: routerApiKey, model: routerModelName, reasoningEffort: "low" }),
+      modelName: routerModelName,
+      context: agentContextOptions,
+      settleMs: routerSettleMs
+    })
+  : undefined;
+if (intentRouter) logLine("intent_router_scope", { mode: intentRouter.mode, model: intentRouter.modelName, settleMs: intentRouter.settleMs });
+
 const agentPilot = agentSettings && turnsEnabled && textHandlerEnabled
   ? createAgentPilot({
       model: agentSettings.model,
       modelName: agentSettings.modelName,
       everyone: { exclude: new Set<string>(), contactKeyFor },
-      switch: createPilotSwitch({ log: logLine }),
+      // Interruptor de emergencia en la base (migración 25). SOLO para desarrollo local sin esa migración: PLUSMEDIK_AGENT_SWITCH_LOCAL=on lo reemplaza. Nunca en producción.
+      switch: process.env.PLUSMEDIK_AGENT_SWITCH_LOCAL?.trim().toLowerCase() === "on" ? { enabled: async () => true } : createPilotSwitch({ log: logLine }),
       // La derivación a una persona usa la cola al CRM de siempre: solo existe si esa cola está configurada y encendida (PLUSMEDIK_CRM_HANDOFF).
       handoffEnabled: crmOutbox !== undefined,
-      context: {
-        loadCatalog: ttlCache(() => loadActiveCatalog(), 60_000),
-        ...(knowledgeOptions ? { answer: (question: string) => answerFromKnowledge(question, knowledgeOptions) } : {}),
-        ...(convState ? { reader: createConversationReader({ store: createSupabaseConversationStore() }) } : {}),
-        contactKeyFor,
-        recent: createRecentProvider({}),
-        capabilities: { handoff: false, quote: true }
-      },
+      context: agentContextOptions,
       log: logLine
     })
   : undefined;
 if (agentPilot) logLine("agent_scope", { mode: agentPilot.mode, model: agentSettings!.modelName, everyone: true, handoff: crmOutbox !== undefined, memory: convState !== undefined });
 
 const realDeps: QuoteDeps = {
+  ...(medicalReasoning ? { medicalReasoning } : {}),
   async downloadImage(image: IncomingImage) {
     const client = kapsoClient();
     if (image.mediaUrl) {
@@ -229,8 +380,8 @@ const realDeps: QuoteDeps = {
   },
   loadCatalog: () => loadActiveCatalog(),
   // Motor actual de PlusMedik, con las banderas ya validadas pasadas por argumento (no se modifica el AUTO MATCH).
-  analyze: ({ imageBase64, mimeType, catalog }) =>
-    analyzeImage({ imageBase64, mimeType, catalog, ...ENGINE_FLAGS }),
+  analyze: ({ imageBase64, mimeType, catalog, caption }) =>
+    analyzeImage({ imageBase64, mimeType, catalog, ...(caption ? { caption } : {}), ...ENGINE_FLAGS }),
   quotePreparations: quotePreparationsEnabled
     ? async (quote, studyIds, catalog, ctx) => {
         const prepared = await appendApprovedQuotePreparations({
@@ -244,6 +395,7 @@ const realDeps: QuoteDeps = {
             }
           })
         });
+        // El tiempo de entrega ya va en cada línea, junto al precio (formatQuoteMessage, 20-nov): aquí ya no se agrega como sección aparte.
         if (!quoteStudyDetailsEnabled) return prepared;
         return appendApprovedQuoteStudyDetails({
           quote: prepared,
@@ -259,6 +411,9 @@ const realDeps: QuoteDeps = {
       }
     : undefined,
   async sendText(to, body) {
+    // Si la respuesta lleva el link de Maps del laboratorio, sale la foto de ubicación con el texto como pie (un solo mensaje). Si algo falla, sale el texto de siempre.
+    const withPhoto = await locationPhoto(to, body);
+    if (withPhoto) return withPhoto;
     const response = await kapsoClient().messages.sendText({ phoneNumberId: phoneNumberId(), to, body });
     return { providerMessageId: response.messages[0]?.id };
   },
@@ -286,9 +441,20 @@ const realDeps: QuoteDeps = {
   log: logLine,
   ...(messageHistory ? { history: messageHistory } : {}),
   requireAuditGuard: humanControlEnabled || turnsEnabled || on("REQUIRE_AUDIT_GUARD"),
-  humanControl: humanControlEnabled ? { contactKeyFor } : undefined,
+  humanControl: humanControlEnabled ? { contactKeyFor, ...(pauseExpiry ? { pauseExpiry } : {}) } : undefined,
+  // Con la pausa automática encendida: antes de enviar se le pregunta a Kapso si la recepción ya escribió (su eco tarda 1-2 s en llegar); si sí, se pausa y no se envía (src/kapso-human-reply.ts).
+  ...(humanAutoPause
+    ? {
+        humanReplyCheck: createHumanReplyCheck({
+          query: (input) => kapsoClient().messages.query(input) as Promise<{ data?: unknown[] }>,
+          phoneNumberId: () => phoneNumberId(),
+          attention: { registerHumanMessage: (...args) => attention().registerHumanMessage(...args) },
+          log: (event, data) => logLine(event, data)
+        })
+      }
+    : {}),
   scopedControl: scopedContactControl ? { contactKeyFor, covers: scopedContactControl.covers } : undefined,
-  turns: turnsEnabled ? { contactKeyFor, replyGuard: replyGuardConfig, attention: attentionConfig, instantPhotoQuotes: instantPhotoQuotesEnabled, dailyCap: dailyReplyCap, ...(convState ? { convState } : {}), ...(agentPilot ? { agentPilot } : {}),
+  turns: turnsEnabled ? { contactKeyFor, ...(pauseExpiry ? { pauseExpiry } : {}), resultsStage, homeVisitStage, waitingForPerson: waitingForPersonCheck, correctionAcked: correctionAckedCheck, ...(photoContextWait ? { photoContextWait } : {}), replyGuard: replyGuardConfig, attention: attentionConfig, instantPhotoQuotes: instantPhotoQuotesEnabled, dailyCap: dailyReplyCap, ...(convState ? { convState } : {}), ...(agentPilot ? { agentPilot } : {}), ...(traceSink ? { traceSink } : {}), ...(intentRouter ? { intentRouter } : {}), ...(agentPilot ? { menuChoice, afterMenu, menuEvents } : {}), ...((agentPilot || intentRouter) && greetingWait ? { greetingWait } : {}), ...(agentPilot || intentRouter ? { replyDefer, photoInProgress } : {}),
     crmHandoff: crmOutbox,
     // Métodos de pago ignorados hasta que se implementen (decisión del dueño): ni agente de siempre ni agente nuevo dicen nada de pagos; el resto del mensaje se atiende.
     ignorePayment: true,
@@ -330,7 +496,7 @@ export async function POSTWithScheduler(request: Request, schedule: (task: Promi
     schedule,
     ...(messageHistory ? { history: messageHistory } : {}),
     ...(convState ? { convState } : {}),
-    humanControl: humanControlEnabled ? { labPhoneNumberId: process.env.KAPSO_PHONE_NUMBER_ID, contactKeyFor, attention: attentionProxy } : undefined,
+    humanControl: humanControlEnabled ? { labPhoneNumberId: process.env.KAPSO_PHONE_NUMBER_ID, contactKeyFor, attention: attentionProxy, autoPause: humanAutoPause } : undefined,
     log: realDeps.log
   });
 }

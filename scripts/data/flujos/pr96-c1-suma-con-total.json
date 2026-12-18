@@ -1,0 +1,28 @@
+{
+  "id": "pr96-c1-suma-con-total",
+  "descripcion": "C1: «también» y «en total» sí significan agregar; total 170",
+  "pasos": [
+    {
+      "paciente": "prueba de embarazo",
+      "espera": {
+        "camino": "COTIZA",
+        "cotiza": [
+          "HCG SUB UNIDAD BETA-CUALITATIVA"
+        ],
+        "total": 40
+      }
+    },
+    {
+      "paciente": "la cuantitativa también, ¿cuánto sale en total?",
+      "espera": {
+        "total": 170
+      }
+    },
+    {
+      "paciente": "gracias",
+      "espera": {
+        "sin_respuesta": true
+      }
+    }
+  ]
+}

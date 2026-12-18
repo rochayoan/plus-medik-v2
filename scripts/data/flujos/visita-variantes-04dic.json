@@ -1,0 +1,35 @@
+{
+  "id": "visita-variantes-04dic",
+  "descripcion": "Variantes NO usadas al diseñar: sábado temprano, medianoche y aviso de visita sin cotización previa",
+  "pasos": [
+    {
+      "paciente": "hola, el sábado temprano me pueden atender?",
+      "espera": {
+        "contiene": [
+          "24 horas"
+        ],
+        "no_contiene": [
+          "/no (tengo|pude|puedo) (confirm|verific)/i"
+        ]
+      }
+    },
+    {
+      "paciente": "y si llego a medianoche?",
+      "espera": {
+        "contiene": [
+          "/s[ií]/i"
+        ],
+        "no_contiene": [
+          "/no (tengo|pude|puedo) (confirm|verific)/i",
+          "/llam(ar|a|es)/i"
+        ]
+      }
+    },
+    {
+      "paciente": "gracias",
+      "espera": {
+        "sin_respuesta": true
+      }
+    }
+  ]
+}

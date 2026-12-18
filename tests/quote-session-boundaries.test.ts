@@ -24,7 +24,8 @@ describe("G4.0: dónde pueden aparecer las sesiones de cotización", () => {
   it("solo las propias sesiones, la elección de productor (turns), la configuración (guarded-turn), el repositorio (audit) y el cableado de Vercel las nombran", () => {
     // src/batch-understanding.ts y src/batch-policy.ts: Fase 1 del rediseño del lote (puros y sin conectar; ver el bloque que los acota más abajo).
     // src/text-fragments.ts: reconstruye nombres de estudios partidos entre mensajes de un lote de Kapso; solo reutiliza funciones PURAS del módulo de sesiones (interpretar y reconocer comandos) y únicamente lo conecta turns.ts.
-    const allowed = new Set(["src/quote-session.ts", "src/quote-session-turns.ts", "src/turns.ts", "src/guarded-turn.ts", "src/audit.ts", "api/kapso/webhook.ts", "src/study-interpreter.ts", "src/study-interpreter-openai.ts", "src/text-fragments.ts", "src/conversation-state-store.ts", "src/agent/tools.ts", "src/batch-understanding.ts", "src/batch-policy.ts", "src/batch-compose.ts", "src/batch-execution.ts", "src/batch-shadow.ts", "src/batch-engine.ts", "src/audio-turns.ts"]);
+    // src/study-choice.ts: reglas de elección de versión que comparten la cotización por texto y la de fotos; usa funciones PURAS del motor (extraer, método y muestra preferidos).
+    const allowed = new Set(["src/quote-session.ts", "src/quote-session-turns.ts", "src/turns.ts", "src/guarded-turn.ts", "src/audit.ts", "api/kapso/webhook.ts", "src/study-interpreter.ts", "src/study-interpreter-openai.ts", "src/text-fragments.ts", "src/conversation-state-store.ts", "src/agent/tools.ts", "src/study-choice.ts", "src/batch-understanding.ts", "src/batch-policy.ts", "src/batch-compose.ts", "src/batch-execution.ts", "src/batch-shadow.ts", "src/batch-engine.ts", "src/audio-turns.ts"]);
     for (const path of files) {
       // G5.0: la cola de salida hacia el CRM lee los mensajes dudosos de una solicitud cerrada en revisión (plusmedik_quote_review_targets)
       if (allowed.has(rel(path)) || rel(path).startsWith("src/crm-outbox/")) continue;
@@ -87,7 +88,7 @@ describe("G4.0: dónde pueden aparecer las sesiones de cotización", () => {
       expect(source(POLICY)).not.toMatch(/^import\s+(?!type\b)/m);
       // de las sesiones toman únicamente funciones puras de interpretar y reconocer comandos: nada que abra, anote, cierre o lea una sesión
       const fromSessions = /import\s*\{([^}]*)\}\s*from\s*"\.\/quote-session\.js"/.exec(source(UNDERSTANDING))?.[1]?.split(",").map((name) => name.replace(/\btype\b/, "").trim()).filter(Boolean).sort();
-      expect(fromSessions).toEqual(["ItemResult", "StudyInterpreter", "TextExtraction", "InterpretedStudyRequest", "cleanMention", "extractStudyRequests", "isGeneralQuestion", "mergeInterpretation", "optionsOf", "parseSessionCommand", "parseSessionReply", "wantsQuoteNow"].sort());
+      expect(fromSessions).toEqual(["ItemResult", "StudyInterpreter", "TextExtraction", "InterpretationNotes", "InterpretedStudyRequest", "cleanMention", "extractStudyRequests", "extractWithNotes", "isAddingMore", "isOnlyFiller", "isSectionHeading", "matchOptionReply", "isGeneralQuestion", "mergeInterpretation", "optionsOf", "parseSessionCommand", "parseSessionReply", "wantsQuoteNow"].sort());
     });
 
     it("no hacen E/S ni tocan estado: ni red, ni base, ni entorno, ni auditoría, reservas, leases, reclamos, envíos o escritura de sesión; y son deterministas", () => {
@@ -283,7 +284,7 @@ describe("G4.0: dónde pueden aparecer las sesiones de cotización", () => {
   });
 
   it("el módulo puro no toca la red ni la base: solo catálogo, normalización, formato de cotización y clasificación de texto", () => {
-    expect(importsOf(join(root, "src/quote-session.ts")).sort()).toEqual(["./catalog.js", "./consensus.js", "./partial-auto.js", "./study-synonyms.js", "./text-handler.js", "./text-normalize.js", "./types.js", "./whatsapp-quote.js"].sort());
+    expect(importsOf(join(root, "src/quote-session.ts")).sort()).toEqual(["./catalog-search.js", "./catalog.js", "./consensus.js", "./partial-auto.js", "./study-synonyms.js", "./study-topics.js", "./text-handler.js", "./text-normalize.js", "./types.js", "./whatsapp-quote.js"].sort());
     expect(code(join(root, "src/quote-session.ts"))).not.toMatch(/\bfetch\s*\(|process\.env|supabase|createClient/i);
   });
 
@@ -308,7 +309,8 @@ describe("G4.0: dónde pueden aparecer las sesiones de cotización", () => {
     expect(importsOf(join(root, "src/study-synonyms.ts"))).toEqual(["./consensus.js"]);
     const synonyms = code(join(root, "src/study-synonyms.ts"));
     expect(synonyms).not.toMatch(/\bfetch\s*\(|process\.env|supabase|openai|priceBs|CatalogStudy|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
-    for (const path of files) if (/study-synonyms/.test(source(path)) && rel(path) !== "src/study-synonyms.ts") expect(["src/quote-session.ts", "src/catalog-search.ts"]).toContain(rel(path));
+    // study-choice.ts (05-dic): la regla de versiones de la foto prueba la línea con sus sinónimos («CMV IgG» → «citomegalovirus igg») solo para elegir ENTRE las opciones que el modelo ya sacó del catálogo.
+    for (const path of files) if (/study-synonyms/.test(source(path)) && rel(path) !== "src/study-synonyms.ts") expect(["src/quote-session.ts", "src/catalog-search.ts", "src/study-choice.ts"]).toContain(rel(path));
     // el resolvedor exacto del catálogo es quien acepta o rechaza cada frase
     expect(code(join(root, "src/quote-session.ts"))).toMatch(/for \(const other of synonymsOf\(key\)\) \{\s*\n\s*const resolution = resolver\.resolve\(observation\(other\)\);/);
   });

@@ -1,0 +1,26 @@
+{
+    "descripcion":  "vigilancia: ¿la glucosa necesita ayuno? sigue igual",
+    "id":  "hor-no-visita",
+    "pasos":  [
+                  {
+                      "espera":  {
+                                     "camino":  "COTIZA"
+                                 },
+                      "paciente":  "glucosa"
+                  },
+                  {
+                      "espera":  {
+                                     "contiene":  [
+                                                      "/8 (a|y) 12/"
+                                                  ]
+                                 },
+                      "paciente":  "¿la glucosa necesita ayuno?"
+                  },
+                  {
+                      "espera":  {
+
+                                 },
+                      "paciente":  "gracias"
+                  }
+              ]
+}

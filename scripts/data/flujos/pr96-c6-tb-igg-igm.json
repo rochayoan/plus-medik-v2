@@ -1,0 +1,32 @@
+{
+  "id": "pr96-c6-tb-igg-igm",
+  "descripcion": "C6: «solo la tb IgG y IgM» = tuberculosis IgG + IgM (antes iba a la doctora)",
+  "pasos": [
+    {
+      "paciente": "solo la tb IgG y IgM",
+      "espera": {
+        "camino": "COTIZA",
+        "contiene": [
+          "TUBERCULOSIS IgG",
+          "TUBERCULOSIS IgM"
+        ]
+      }
+    },
+    {
+      "paciente": "¿cuánto demora?",
+      "espera": {
+        "no_contiene": [
+          "no tengo",
+          "no lo tenemos",
+          "no lo realizamos"
+        ]
+      }
+    },
+    {
+      "paciente": "gracias",
+      "espera": {
+        "sin_respuesta": true
+      }
+    }
+  ]
+}

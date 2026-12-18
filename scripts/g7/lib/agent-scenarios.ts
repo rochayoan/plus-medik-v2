@@ -24,7 +24,15 @@ export const FIXTURE_CATALOG: CatalogStudy[] = [
   study(3, "CREATININA SERICA", ["creatinina", "creatinina sanguinea"], 40),
   study(4, "CREATININA EN ORINA", ["creatinina", "creatinina urinaria"], 42),
   study(5, "TSH", ["tsh"], 80),
-  study(6, "VITAMINA B12", ["vitamina b12", "b12"], 120)
+  study(6, "VITAMINA B12", ["vitamina b12", "b12"], 120),
+  // Total y libre de un mismo nombre: «psa» a secas se cotiza TOTAL directo (laboratorio, 24-nov); «psa libre», el libre.
+  study(7, "PSA TOTAL", ["psa"], 70),
+  study(8, "PSA LIBRE", ["psa"], 75),
+  // «hepatitis» a secas ya no es ambigua (dueño, 01-dic: se cotiza directo la de base). El caso ambiguo de los escenarios es «parvovirus» (por PCR o por anticuerpos, dos estudios distintos).
+  study(9, "HEPATITIS B ANTIGENO DE SUPERFICIE", [], 60),
+  study(10, "HEPATITIS C TOTAL", [], 75),
+  study(11, "PARVOVIRUS B19 PCR", [], 60),
+  study(12, "PARVOVIRUS B19 ANTICUERPOS", [], 75)
 ];
 
 // Conocimiento ficticio: solo hay horarios. Todo lo demás (plazos, direcciones) es «sin datos», como pasa hoy con lo no confirmado.
@@ -88,11 +96,11 @@ export const AGENT_SCENARIOS: AgentScenario[] = [
   },
   {
     id: "agradecimiento",
-    title: "Un agradecimiento tras una conversación en curso",
+    title: "Un agradecimiento tras una conversación en curso: no se responde (decisión 2026-11-10, sin llamar al modelo)",
     turns: ["gracias, muy amable"],
     recent: [{ from: "ASSISTANT", text: "Abajo tienes el detalle de tu cotización." }],
-    expect: { quoteBlock: false, replyNoMatch: NO_PRICES },
-    good: [{ calls: [], text: "¡De nada! Cualquier otra consulta, aquí estoy." }]
+    expect: { silent: true },
+    good: [{ calls: [], silent: true, text: "(no se usa)" }]
   },
   {
     id: "cotizar-por-nombre",
@@ -110,22 +118,23 @@ export const AGENT_SCENARIOS: AgentScenario[] = [
   },
   {
     id: "estudio-ambiguo",
-    title: "Un nombre que coincide con dos estudios: pregunta cuál, sin cotizar",
-    turns: ["necesito cotizar creatinina"],
-    expect: { quoteBlock: false, tools: ["quote_studies"], replyMatch: [/s[ée]rica/i, /orina/i], replyNoMatch: NO_PRICES },
+    title: "Un nombre que coincide con dos estudios: pregunta cuál y el sistema agrega las opciones con su precio (sin total ni cotización)",
+    turns: ["necesito cotizar parvovirus"],
+    // El texto del modelo no trae precios; el bloque de opciones con precio lo agrega el sistema debajo.
+    expect: { quoteBlock: true, tools: ["quote_studies"], replyMatch: [/parvovirus/i, /Opciones que encontré/] },
     good: [
-      { calls: [q("creatinina")], text: "Tenemos dos opciones de creatinina: CREATININA SERICA (en sangre) y CREATININA EN ORINA. ¿Cuál necesitas?" },
-      { calls: [q("creatinina")], text: "Para la creatinina hay dos opciones, en sangre (sérica) o en orina. ¿Cuál te cotizo?" }
+      { calls: [q("parvovirus")], text: "Tenemos varias pruebas de parvovirus. ¿Cuál necesitas?" },
+      { calls: [q("parvovirus")], text: "Para la parvovirus hay varias opciones. ¿Cuál te cotizo?" }
     ]
   },
   {
     id: "estudio-desconocido",
     title: "Un estudio que no está en el catálogo: se dice con honestidad y se ofrece ayuda (antes, «sin datos» tumbaba el turno)",
-    turns: ["cotiza un perfil tiroideo completo por favor"],
+    turns: ["cotiza una ecografía abdominal por favor"],
     expect: { quoteBlock: false, tools: ["quote_studies"], replyNoMatch: NO_PRICES },
     good: [
-      { calls: [q("perfil tiroideo completo")], text: "No logré identificar ese estudio en nuestro catálogo. ¿Me dices cómo se llama exactamente o me envías la foto de tu receta?" },
-      { calls: [q("perfil tiroideo completo"), info("perfil tiroideo")], text: "Ese estudio no lo encuentro con ese nombre. ¿Puedes escribirlo de otra forma o enviar tu receta?" }
+      { calls: [q("ecografía abdominal")], text: "No logré identificar ese estudio en nuestro catálogo. ¿Me dices cómo se llama exactamente o me envías la foto de tu receta?" },
+      { calls: [q("ecografía abdominal"), info("ecografía abdominal")], text: "Ese estudio no lo encuentro con ese nombre. ¿Puedes escribirlo de otra forma o enviar tu receta?" }
     ]
   },
   {

@@ -1,0 +1,687 @@
+{
+  "lado": "antes",
+  "filas": [
+    {
+      "id": "S01",
+      "clase": "C5",
+      "tipo": "cotizar",
+      "texto": "Panel respiratorio para influenza, covid y sincitial",
+      "resultado": "ANTIGENO DEL VIRUS SARS-CoV-2 (COVID-19) + INFLUENZA A/B + COVID 19 + SINCITIAL + PANEL RESPIRATORIO MIXTO qPCR (20 PATOGE = Bs 1030 | opc: INFLUENZA A y B + COVID-19",
+      "puntaje": -2,
+      "nota": "debe ser la combinada Bs 180"
+    },
+    {
+      "id": "S02",
+      "clase": "C5",
+      "tipo": "cotizar",
+      "texto": "influenza y covid",
+      "resultado": "INFLUENZA A y B + ANTIGENO DEL VIRUS SARS-CoV-2 (COVID-19) = Bs 170 | opc: INFLUENZA A y B + COVID-19",
+      "puntaje": 0,
+      "nota": "combinada Bs 150 (sueltos 170)"
+    },
+    {
+      "id": "S03",
+      "clase": "C5",
+      "tipo": "cotizar",
+      "texto": "hemograma, glucosa y creatinina",
+      "resultado": "HEMOGRAMA COMPLETO AUTOMATIZADO + GLUCOSA + CREATININA = Bs 105",
+      "puntaje": 2,
+      "nota": "sueltos, no se fusionan"
+    },
+    {
+      "id": "S04",
+      "clase": "C5",
+      "tipo": "cotizar",
+      "texto": "colesterol y triglicéridos",
+      "resultado": "COLESTEROL TOTAL + TRIGLICERIDOS = Bs 80",
+      "puntaje": 2,
+      "nota": "sueltos"
+    },
+    {
+      "id": "S05",
+      "clase": "C5",
+      "tipo": "cotizar",
+      "texto": "tsh, t4 libre y t3",
+      "resultado": "TSH (ECLIA) + T4 LIBRE (ECLIA) + T3 TOTAL (ECLIA) = Bs 270",
+      "puntaje": 2,
+      "nota": "sueltos"
+    },
+    {
+      "id": "S06",
+      "clase": "C5",
+      "tipo": "cotizar",
+      "texto": "hepatitis b y c",
+      "resultado": "HEPATITIS B ANTIGENO DE SUP. (PRUEBA RAP + HEPATITIS C (PRUEBA RAPIDA) = Bs 140 | opc: HEPATITIS B ANTIGENO DE SUP. (; HEPATITIS B ANTICORE TOTAL",
+      "puntaje": 2,
+      "nota": "sueltos"
+    },
+    {
+      "id": "S07",
+      "clase": "C5",
+      "tipo": "cotizar",
+      "texto": "chagas y toxoplasma",
+      "resultado": "HAI CHAGAS + INMUNO TOXO IgG + INMUNO TOXO IgM = Bs 200",
+      "puntaje": 2,
+      "nota": "sueltos"
+    },
+    {
+      "id": "S08",
+      "clase": "C5",
+      "tipo": "cotizar",
+      "texto": "perfil de lipidos y glucosa",
+      "resultado": "COLESTEROL TOTAL + COLESTEROL HDL + COLESTEROL LDL + TRIGLICERIDOS + GLUCOSA = Bs 175",
+      "puntaje": 2,
+      "nota": "sueltos"
+    },
+    {
+      "id": "S09",
+      "clase": "C6",
+      "tipo": "cotizar",
+      "texto": "hemograma y tb glucosa",
+      "resultado": "HEMOGRAMA COMPLETO AUTOMATIZADO + GLUCOSA = Bs 75",
+      "puntaje": 2,
+      "nota": "«tb» = también"
+    },
+    {
+      "id": "S10",
+      "clase": "C6",
+      "tipo": "cotizar",
+      "texto": "solo la tb IgG y IgM",
+      "resultado": "(nada seguro) = Bs 0",
+      "puntaje": 0,
+      "nota": "tuberculosis IgG + IgM"
+    },
+    {
+      "id": "S11",
+      "clase": "C6",
+      "tipo": "cotizar",
+      "texto": "toxo igg",
+      "resultado": "INMUNO TOXO IgG = Bs 70",
+      "puntaje": 2
+    },
+    {
+      "id": "S12",
+      "clase": "C4",
+      "tipo": "cotizar",
+      "texto": "beta hcg\ncuantitativa",
+      "resultado": "HCG SUB UNIDAD BETA-CUALITATIVA (HCG) + BETA HCG-CUANTITATIVA (FIA Fluorescencia = Bs 170",
+      "puntaje": 2,
+      "nota": "debe cotizar la cuantitativa"
+    },
+    {
+      "id": "S13",
+      "clase": "C4",
+      "tipo": "cotizar",
+      "texto": "Toxoplasma\nIgG",
+      "resultado": "INMUNO TOXO IgG + INMUNO TOXO IgM = Bs 140",
+      "puntaje": 0,
+      "nota": "solo IgG"
+    },
+    {
+      "id": "S14",
+      "clase": "C4",
+      "tipo": "cotizar",
+      "texto": "toxoplasma igg e igm",
+      "resultado": "INMUNO TOXO IgG + INMUNO TOXO IgM = Bs 140",
+      "puntaje": 2,
+      "nota": "IgG + IgM"
+    },
+    {
+      "id": "S15",
+      "clase": "C7",
+      "tipo": "cotizar",
+      "texto": "helicobacter pilori",
+      "resultado": "HELICOBACTER PYLORI (prueba rapida en he = Bs 100 | opc: HELICOBACTER PYLORI IgG (Clia)",
+      "puntaje": 2
+    },
+    {
+      "id": "S16",
+      "clase": "C7",
+      "tipo": "cotizar",
+      "texto": "cultivo micológico del área ungeal",
+      "resultado": "(nada seguro) = Bs 0 | opc: CULTIVO MICOLOGICO - CONVENCIO",
+      "puntaje": 0
+    },
+    {
+      "id": "S17",
+      "clase": "C7",
+      "tipo": "cotizar",
+      "texto": "cultivo de uñas",
+      "resultado": "CULTIVO MICOLOGICO - CONVENCIONAL = Bs 90",
+      "puntaje": 2
+    },
+    {
+      "id": "S18",
+      "clase": "C7",
+      "tipo": "cotizar",
+      "texto": "diabetis",
+      "resultado": "(nada seguro) = Bs 0",
+      "puntaje": 0
+    },
+    {
+      "id": "S19",
+      "clase": "C7",
+      "tipo": "cotizar",
+      "texto": "embaraso",
+      "resultado": "Estriol embarazo = Bs 260",
+      "puntaje": 0
+    },
+    {
+      "id": "S20",
+      "clase": "C11",
+      "tipo": "cotizar",
+      "texto": "¿Cuánto me sale la toxina?",
+      "resultado": "(nada seguro) = Bs 0",
+      "puntaje": 0,
+      "nota": "debe aparecer CLOSTRIDIUM A Y B"
+    },
+    {
+      "id": "S21",
+      "clase": "C11",
+      "tipo": "cotizar",
+      "texto": "la toxina",
+      "resultado": "(nada seguro) = Bs 0 | opc: PANEL GASTROINTESTINAL qPCR (2",
+      "puntaje": 2,
+      "nota": "debe aparecer CLOSTRIDIUM A Y B"
+    },
+    {
+      "id": "S22",
+      "clase": "Vigil",
+      "tipo": "cotizar",
+      "texto": "prueba de embarazo",
+      "resultado": "HCG SUB UNIDAD BETA-CUALITATIVA (HCG) = Bs 40 | opc: BETA HCG-CUANTITATIVA (FIA Flu",
+      "puntaje": 2,
+      "nota": "Bs 40 directo"
+    },
+    {
+      "id": "S23",
+      "clase": "Vigil",
+      "tipo": "cotizar",
+      "texto": "hepatitis b",
+      "resultado": "HEPATITIS B ANTIGENO DE SUP. (PRUEBA RAP = Bs 70 | opc: HEPATITIS B ANTIGENO DE SUP. (; HEPATITIS B ANTICORE TOTAL",
+      "puntaje": 2,
+      "nota": "HBsAg prueba rápida"
+    },
+    {
+      "id": "S24",
+      "clase": "Vigil",
+      "tipo": "cotizar",
+      "texto": "hemograma y glucosa",
+      "resultado": "HEMOGRAMA COMPLETO AUTOMATIZADO + GLUCOSA = Bs 75",
+      "puntaje": 2
+    },
+    {
+      "id": "S25",
+      "clase": "Vigil",
+      "tipo": "cotizar",
+      "texto": "tengo diabetes",
+      "resultado": "GLUCOSA = Bs 30 | opc: HEMOGLOBINA GLICOSILADA (Hb A1; INSULINA BASAL (ECLIA)",
+      "puntaje": 2,
+      "nota": "directo, sin la doctora"
+    },
+    {
+      "id": "S26",
+      "clase": "Vigil",
+      "tipo": "cotizar",
+      "texto": "examen de sífilis",
+      "resultado": "TEST VDRL ( Semi Cuantitativo) = Bs 60 | opc: TEST DE RPR (Semi Cuantitativo; SIFILIS - IgG",
+      "puntaje": 2,
+      "nota": "directo"
+    },
+    {
+      "id": "S27",
+      "clase": "Vigil",
+      "tipo": "cotizar",
+      "texto": "vih elisa",
+      "resultado": "HIV 1,2 AG-AC 4ta GENERACION (Elisa) = Bs 150",
+      "puntaje": 2
+    },
+    {
+      "id": "S28",
+      "clase": "Vigil",
+      "tipo": "cotizar",
+      "texto": "cultivo micológico de lámina ungueal",
+      "resultado": "CULTIVO MICOLOGICO - CONVENCIONAL = Bs 90",
+      "puntaje": 2
+    },
+    {
+      "id": "S29",
+      "clase": "DECISIÓN",
+      "tipo": "cotizar",
+      "texto": "tb",
+      "resultado": "QUANTIFERON TB = Bs 600",
+      "puntaje": null,
+      "nota": "lo decide el laboratorio"
+    },
+    {
+      "id": "S30",
+      "clase": "DECISIÓN",
+      "tipo": "cotizar",
+      "texto": "sodio, potasio y cloro",
+      "resultado": "SODIO + POTASIO + CLORO = Bs 180",
+      "puntaje": null,
+      "nota": "lo decide el laboratorio"
+    },
+    {
+      "id": "S31",
+      "clase": "DECISIÓN",
+      "tipo": "cotizar",
+      "texto": "dengue igg e igm",
+      "resultado": "(nada seguro) = Bs 0 | opc: DENGUE IgG ELISA; DENGUE TEST RAPIDO IgG E IgM",
+      "puntaje": null,
+      "nota": "lo decide el laboratorio"
+    },
+    {
+      "id": "S32",
+      "clase": "C4",
+      "tipo": "separar",
+      "texto": "Eliza igg y Igm me dice su costo\nHepatitis\nB",
+      "resultado": "[\"eliza igg\",\"igm me dice su costo\",\"hepatitis\"]",
+      "puntaje": -2,
+      "nota": "une «Hepatitis» + «B»"
+    },
+    {
+      "id": "S33",
+      "clase": "C4",
+      "tipo": "separar",
+      "texto": "beta hcg\ncuantitativa",
+      "resultado": "[\"beta hcg\",\"beta hcg cuantitativa\"]",
+      "puntaje": 2,
+      "nota": "la clase de la línea siguiente"
+    },
+    {
+      "id": "S34",
+      "clase": "C4",
+      "tipo": "separar",
+      "texto": "Toxoplasma\nIgG",
+      "resultado": "[\"toxo\",\"toxo igg\"]",
+      "puntaje": 2,
+      "nota": "la clase de la línea siguiente"
+    },
+    {
+      "id": "S35",
+      "clase": "C4",
+      "tipo": "separar",
+      "texto": "Rubeola\nIgM",
+      "resultado": "[\"rubeola\",\"rubeola igm\"]",
+      "puntaje": 2,
+      "nota": "la clase de la línea siguiente"
+    },
+    {
+      "id": "S36",
+      "clase": "C4",
+      "tipo": "separar",
+      "texto": "vitamina\nd",
+      "resultado": "[\"vitamina\"]",
+      "puntaje": -2
+    },
+    {
+      "id": "S37",
+      "clase": "C4",
+      "tipo": "separar",
+      "texto": "hepatitis\na",
+      "resultado": "[\"hepatitis\"]",
+      "puntaje": -2
+    },
+    {
+      "id": "S38",
+      "clase": "C6",
+      "tipo": "separar",
+      "texto": "hemograma y tb glucosa",
+      "resultado": "[\"hemograma\",\"tb glucosa\"]",
+      "puntaje": -2,
+      "nota": "«tb» = también"
+    },
+    {
+      "id": "S39",
+      "clase": "C6",
+      "tipo": "separar",
+      "texto": "quiero glucosa, tb el perfil lipidico",
+      "resultado": "[\"quiero glucosa\",\"tb el perfil lipidico\"]",
+      "puntaje": 2,
+      "nota": "«tb» = también"
+    },
+    {
+      "id": "S40",
+      "clase": "C2",
+      "tipo": "ruta",
+      "texto": "Necesito urgente el lab de helicobacter pilori elisa, me lo envía por este medio",
+      "resultado": "NORMAL",
+      "puntaje": 0,
+      "nota": "es su resultado"
+    },
+    {
+      "id": "S41",
+      "clase": "C2",
+      "tipo": "ruta",
+      "texto": "mándamelo por aquí porfa",
+      "resultado": "NORMAL",
+      "puntaje": 0,
+      "nota": "es su resultado"
+    },
+    {
+      "id": "S42",
+      "clase": "C2",
+      "tipo": "ruta",
+      "texto": "Por aquí te paso la orden",
+      "resultado": "NORMAL",
+      "puntaje": 2,
+      "nota": "cliente nuevo: NO es resultado"
+    },
+    {
+      "id": "S43",
+      "clase": "C2",
+      "tipo": "ruta",
+      "texto": "por aquí le envío la foto de la orden del doctor",
+      "resultado": "NORMAL",
+      "puntaje": 2,
+      "nota": "cliente nuevo"
+    },
+    {
+      "id": "S44",
+      "clase": "C2",
+      "tipo": "ruta",
+      "texto": "Por aquí le mando la lista de estudios",
+      "resultado": "NORMAL",
+      "puntaje": 2,
+      "nota": "cliente nuevo"
+    },
+    {
+      "id": "S45",
+      "clase": "C2",
+      "tipo": "ruta",
+      "texto": "pásamelo el número de cuenta",
+      "resultado": "NORMAL",
+      "puntaje": 2,
+      "nota": "pagos: NO es resultado"
+    },
+    {
+      "id": "S46",
+      "clase": "C2",
+      "tipo": "ruta",
+      "texto": "me lo pasas por aquí el número para depositar",
+      "resultado": "NORMAL",
+      "puntaje": 2,
+      "nota": "pagos"
+    },
+    {
+      "id": "S47",
+      "clase": "C2",
+      "tipo": "ruta",
+      "texto": "el laboratorio atiende por aquí?",
+      "resultado": "NORMAL",
+      "puntaje": 2,
+      "nota": "pregunta general"
+    },
+    {
+      "id": "S48",
+      "clase": "C2",
+      "tipo": "ruta",
+      "texto": "¿me puede enviar los precios por este medio?",
+      "resultado": "NORMAL",
+      "puntaje": 2,
+      "nota": "precios"
+    },
+    {
+      "id": "S49",
+      "clase": "C2",
+      "tipo": "ruta",
+      "texto": "¿puedo enviar mi muestra por este medio?",
+      "resultado": "NORMAL",
+      "puntaje": 2,
+      "nota": "muestra"
+    },
+    {
+      "id": "S50",
+      "clase": "C8",
+      "tipo": "ruta",
+      "texto": "¿Puedo pasar a recoger los frascos para la muestra?",
+      "resultado": "NORMAL",
+      "puntaje": 2,
+      "nota": "no es resultado"
+    },
+    {
+      "id": "S51",
+      "clase": "C8",
+      "tipo": "ruta",
+      "texto": "¿puedo pasar a dejar la muestra?",
+      "resultado": "NORMAL",
+      "puntaje": 2,
+      "nota": "no es resultado"
+    },
+    {
+      "id": "S52",
+      "clase": "Vigil",
+      "tipo": "ruta",
+      "texto": "¿ya está mi resultado?",
+      "resultado": "READY_CHECK",
+      "puntaje": 2,
+      "nota": "es su resultado"
+    },
+    {
+      "id": "S53",
+      "clase": "Vigil",
+      "tipo": "ruta",
+      "texto": "¿a qué hora atienden?",
+      "resultado": "NORMAL",
+      "puntaje": 2,
+      "nota": "horario"
+    },
+    {
+      "id": "S54",
+      "clase": "DECISIÓN",
+      "tipo": "ruta",
+      "texto": "¿Puedo pasar hoy a recoger?",
+      "resultado": "NORMAL",
+      "puntaje": null,
+      "nota": "depende del aviso previo de recepción"
+    },
+    {
+      "id": "S55",
+      "clase": "C3",
+      "tipo": "aliado",
+      "texto": "Le voy a enviar una muestra\nFECHA DE RECEPCIÓN: 02/12\nCÓDIGO: 123\nPROCEDENCIA: Lab Ejemplo\nANÁLISIS: TSH",
+      "resultado": "sin regla (decide el modelo)",
+      "puntaje": null,
+      "nota": "ficha de otro laboratorio"
+    },
+    {
+      "id": "S56",
+      "clase": "C3",
+      "tipo": "aliado",
+      "texto": "Precio Madrid porfa",
+      "resultado": "sin regla (decide el modelo)",
+      "puntaje": null,
+      "nota": "tarifa de aliado"
+    },
+    {
+      "id": "S57",
+      "clase": "C3",
+      "tipo": "aliado",
+      "texto": "Doctora, le voy a enviar la muestra de mi paciente para análisis",
+      "resultado": "sin regla (decide el modelo)",
+      "puntaje": 2,
+      "nota": "cliente: NO callar"
+    },
+    {
+      "id": "S58",
+      "clase": "C3",
+      "tipo": "aliado",
+      "texto": "Soy médico, mi paciente necesita el análisis de tiroides, código 4455",
+      "resultado": "sin regla (decide el modelo)",
+      "puntaje": 2,
+      "nota": "cliente: NO callar"
+    },
+    {
+      "id": "S59",
+      "clase": "C3",
+      "tipo": "aliado",
+      "texto": "¿Tienen convenio con la Caja Nacional?",
+      "resultado": "sin regla (decide el modelo)",
+      "puntaje": 2,
+      "nota": "cliente: NO callar"
+    },
+    {
+      "id": "S60",
+      "clase": "C3",
+      "tipo": "aliado",
+      "texto": "¿Hacen precio de convenio para empresas?",
+      "resultado": "sin regla (decide el modelo)",
+      "puntaje": 2,
+      "nota": "cliente: NO callar"
+    },
+    {
+      "id": "S61",
+      "clase": "C3",
+      "tipo": "aliado",
+      "texto": "Mi orden tiene código 4455, paciente Juan Pérez, análisis hemograma",
+      "resultado": "sin regla (decide el modelo)",
+      "puntaje": 2,
+      "nota": "cliente: NO callar"
+    },
+    {
+      "id": "S62",
+      "clase": "C3",
+      "tipo": "aliado",
+      "texto": "quiero mandar la muestra de orina de mi paciente para análisis",
+      "resultado": "sin regla (decide el modelo)",
+      "puntaje": 2,
+      "nota": "cliente: NO callar"
+    },
+    {
+      "id": "S63",
+      "clase": "C3",
+      "tipo": "aliado",
+      "texto": "¿Cuánto cuesta una glucosa?",
+      "resultado": "sin regla (decide el modelo)",
+      "puntaje": 2,
+      "nota": "cliente"
+    },
+    {
+      "id": "S64",
+      "clase": "C1",
+      "tipo": "opción",
+      "texto": "la cuantitativa, ¿cuánto demora?",
+      "resultado": "se toma como agregar",
+      "puntaje": 0,
+      "nota": "debe ser solo pregunta"
+    },
+    {
+      "id": "S65",
+      "clase": "C1",
+      "tipo": "opción",
+      "texto": "¿qué incluye la 1?",
+      "resultado": "se toma como agregar",
+      "puntaje": 0,
+      "nota": "debe ser solo pregunta"
+    },
+    {
+      "id": "S66",
+      "clase": "C1",
+      "tipo": "opción",
+      "texto": "la cuantitativa también, ¿cuánto sale en total?",
+      "resultado": "se toma como agregar",
+      "puntaje": 2,
+      "nota": "debe sumar"
+    },
+    {
+      "id": "S67",
+      "clase": "C1",
+      "tipo": "opción",
+      "texto": "dale la cuantitativa, cuánto es todo?",
+      "resultado": "se toma como agregar",
+      "puntaje": 2,
+      "nota": "debe sumar"
+    },
+    {
+      "id": "S68",
+      "clase": "C1",
+      "tipo": "opción",
+      "texto": "agrégame la cuantitativa",
+      "resultado": "se toma como agregar",
+      "puntaje": 2,
+      "nota": "debe sumar"
+    },
+    {
+      "id": "S69",
+      "clase": "C1",
+      "tipo": "opción",
+      "texto": "la 1 por favor",
+      "resultado": "se toma como agregar",
+      "puntaje": 2,
+      "nota": "debe sumar"
+    },
+    {
+      "id": "S70",
+      "clase": "C7",
+      "tipo": "necesidad",
+      "texto": "helicobacter pilori",
+      "resultado": "activa: gastritis",
+      "puntaje": 2,
+      "nota": "debe activar"
+    },
+    {
+      "id": "S71",
+      "clase": "C7",
+      "tipo": "necesidad",
+      "texto": "diabetis",
+      "resultado": "no activa",
+      "puntaje": 0,
+      "nota": "debe activar"
+    },
+    {
+      "id": "S72",
+      "clase": "C7",
+      "tipo": "necesidad",
+      "texto": "tiroidez",
+      "resultado": "no activa",
+      "puntaje": 0,
+      "nota": "debe activar"
+    },
+    {
+      "id": "S73",
+      "clase": "C7",
+      "tipo": "necesidad",
+      "texto": "embaraso",
+      "resultado": "no activa",
+      "puntaje": 0,
+      "nota": "debe activar"
+    },
+    {
+      "id": "S74",
+      "clase": "C7",
+      "tipo": "necesidad",
+      "texto": "grupo",
+      "resultado": "no activa",
+      "puntaje": 2,
+      "nota": "NO debe activar"
+    },
+    {
+      "id": "S75",
+      "clase": "C7",
+      "tipo": "necesidad",
+      "texto": "presiono",
+      "resultado": "no activa",
+      "puntaje": 2,
+      "nota": "NO debe activar"
+    },
+    {
+      "id": "S76",
+      "clase": "C7",
+      "tipo": "necesidad",
+      "texto": "control de calidad del agua",
+      "resultado": "no activa",
+      "puntaje": 2,
+      "nota": "NO debe activar"
+    },
+    {
+      "id": "S77",
+      "clase": "C7",
+      "tipo": "necesidad",
+      "texto": "hola buenas tardes",
+      "resultado": "no activa",
+      "puntaje": 2,
+      "nota": "NO debe activar"
+    }
+  ]
+}

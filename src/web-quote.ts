@@ -31,7 +31,7 @@ export interface WebQuoteDeps {
   log(event: string, data: Record<string, unknown>): void;
 }
 
-const json = (status: number, body: Record<string, unknown>, extra: Record<string, string> = {}) =>
+export const json = (status: number, body: Record<string, unknown>, extra: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store", ...extra } });
 
 const digest = (value: string) => createHash("sha256").update(value, "utf8").digest();
@@ -89,11 +89,10 @@ async function quoteStudies(ids: readonly string[], catalog: readonly CatalogStu
   };
 }
 
-export async function handleWebQuote(request: Request, route: WebRoute, deps: WebQuoteDeps): Promise<Response> {
-  const { config } = deps;
+// Validación común de las rutas /api/web/*: configurada, método, https, solo servidor a servidor y token. Devuelve la respuesta de rechazo, o undefined si la petición puede seguir.
+export function guardWebRequest(request: Request, config: WebQuoteConfig | undefined, expectedMethod: "GET" | "POST"): Response | undefined {
   if (!config) return json(503, { ok: false, error: "not_configured" });
-  const expected = route === "catalog" ? "GET" : "POST";
-  if (request.method !== expected) return json(405, { ok: false, error: "method_not_allowed" }, { allow: expected });
+  if (request.method !== expectedMethod) return json(405, { ok: false, error: "method_not_allowed" }, { allow: expectedMethod });
 
   let url: URL;
   try {
@@ -107,6 +106,12 @@ export async function handleWebQuote(request: Request, route: WebRoute, deps: We
   if (request.headers.has("origin") || request.headers.has("sec-fetch-site")) return json(403, { ok: false, error: "browser_not_allowed" });
   const provided = /^Bearer (\S+)$/i.exec(request.headers.get("authorization") ?? "")?.[1];
   if (!provided || !tokenMatches(provided, config.token)) return json(401, { ok: false, error: "unauthorized" });
+  return undefined;
+}
+
+export async function handleWebQuote(request: Request, route: WebRoute, deps: WebQuoteDeps): Promise<Response> {
+  const denied = guardWebRequest(request, deps.config, route === "catalog" ? "GET" : "POST");
+  if (denied) return denied;
 
   try {
     if (route === "catalog") {

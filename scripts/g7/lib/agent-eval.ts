@@ -40,7 +40,8 @@ export async function runScenario(model: AgentModel, scenario: AgentScenario, _o
     scenario.turns.map((text, index) => ({ messageId: `wamid.eval-${scenario.id}-${index + 1}`, kind: "TEXT" as const, text }))
   );
   if (prepared.kind === "skip") return { decision: undefined, skipped: prepared.reason, latencyMs: Date.now() - started };
-  const decision = await runAgentTurn({ model, tools: prepared.tools }, { utterances: prepared.utterances, recent: prepared.recent, capabilities: { handoff: false, quote: true }, now: new Date(NOW) });
+  // Los escenarios viven en un laboratorio FICTICIO con su propio conocimiento: el horario real de src/system-prompt.ts no se mezcla.
+  const decision = await runAgentTurn({ model, tools: prepared.tools, standingFacts: () => [] },{ utterances: prepared.utterances, recent: prepared.recent, capabilities: { handoff: false, quote: true }, now: new Date(NOW) });
   return { decision, latencyMs: Date.now() - started };
 }
 

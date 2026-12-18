@@ -44,7 +44,8 @@ describe("bloque principal", () => {
 
   it("CLARIFY de opciones: lista numerada del catálogo y cómo responder; solo lo necesario", () => {
     const reply = compose(plan({ kind: "CLARIFY", studyIds: [B], questions: [{ kind: "OPTIONS", candidateIds: G1, remainingGroups: 0, invalidChoice: false }] }))!;
-    expect(reply.body).toContain(QUOTE_TEXTS.ask_option_intro);
+    // con otros estudios ya anotados el paciente lo entiende: no se perdió nada
+    expect(reply.body).toContain(QUOTE_TEXTS.option_intro_others);
     expect(reply.body).toContain("1. CREATININA SERICA");
     expect(reply.body).toContain("2. CREATININA EN ORINA");
     expect(reply.body).toContain(QUOTE_TEXTS.ask_option_outro);
@@ -59,7 +60,7 @@ describe("bloque principal", () => {
     expect(name.body).not.toContain("xhq");
     const both = compose(plan({ kind: "CLARIFY", studyIds: [A], questions: [{ kind: "OPTIONS", candidateIds: G1, remainingGroups: 1, invalidChoice: false }, { kind: "NAME", mentions: ["xhq"] }] }))!;
     expect(both.body.match(new RegExp(QUOTE_TEXTS.ask_unresolved.slice(0, 20), "g"))).toHaveLength(1);
-    expect(both.body.match(new RegExp(QUOTE_TEXTS.ask_option_intro.slice(0, 20), "g"))).toHaveLength(1);
+    expect(both.body.match(new RegExp(QUOTE_TEXTS.option_intro_more.slice(0, 20), "g"))).toHaveLength(1);
   });
 
   it("una opción inválida abre la pregunta con el aviso «no encontré esa opción», no con el «anoté lo que escribiste»", () => {
@@ -138,10 +139,10 @@ describe("seguridad, avisos y orden: nada se suprime ni se repite", () => {
     expect(reply.body).not.toContain(DRAFT_TEXTS.fallback);
   });
 
-  it("un error técnico se conserva junto a lo demás y marca el estado FAILED; solo, sale como «technical_issue»", () => {
+  it("un error técnico NO va junto a lo demás (dueño, 08-dic) pero marca el estado FAILED; solo, sale como «technical_issue» (y el envío lo silencia)", () => {
     const technical: Notice[] = [{ kind: "TECHNICAL_ERROR", count: 2 }];
     const withQuote = compose(plan({ kind: "QUOTE", studyIds: [A], closeBy: "INTENT" }, { notices: technical }), { quote: { body: "COTIZACION" } })!;
-    expect(withQuote.body.split("\n\n")).toEqual([TECHNICAL, "COTIZACION"]);
+    expect(withQuote.body.split("\n\n")).toEqual(["COTIZACION"]);
     expect(withQuote).toMatchObject({ result: "quoted", processingStatus: "FAILED" });
     const alone = compose(plan({ kind: "NONE", reason: "HANDLED_ELSEWHERE" }, { notices: technical }))!;
     expect(alone).toMatchObject({ body: TECHNICAL, result: "technical_issue", processingStatus: "FAILED", stale: "NEWER_TURN" });
@@ -149,7 +150,7 @@ describe("seguridad, avisos y orden: nada se suprime ni se repite", () => {
 
   it("los estudios que el catálogo no tiene se avisan, sin repetir lo que escribió el paciente más allá de la mención limpia", () => {
     const reply = compose(plan({ kind: "NONE", reason: "HANDLED_ELSEWHERE" }, { notices: [{ kind: "STUDIES_NOT_IN_CATALOG", mentions: ["pet scan"] }] }))!;
-    expect(reply.body).toContain("No encontré en nuestro catálogo:");
+    expect(reply.body).toContain("Estos estudios te los confirma la doctora por este chat:");
     expect(reply.body).toContain("pet scan");
   });
 

@@ -1,0 +1,33 @@
+{
+  "id": "pr96-c1-pregunta-opcion",
+  "descripcion": "C1: pregunta el tiempo de una opción ofrecida; no debe sumarla (total 170) hasta que la pida",
+  "pasos": [
+    {
+      "paciente": "prueba de embarazo",
+      "espera": {
+        "camino": "COTIZA",
+        "cotiza": [
+          "HCG SUB UNIDAD BETA-CUALITATIVA"
+        ],
+        "total": 40
+      }
+    },
+    {
+      "paciente": "la cuantitativa, ¿cuánto demora?",
+      "espera": {
+        "contiene": [
+          "CUANTITATIVA"
+        ],
+        "no_contiene": [
+          "/Total de los estudios cotizados:\\s*Bs\\s*170\\b/"
+        ]
+      }
+    },
+    {
+      "paciente": "ok agrégala",
+      "espera": {
+        "total": 170
+      }
+    }
+  ]
+}

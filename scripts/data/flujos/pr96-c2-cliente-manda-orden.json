@@ -1,0 +1,31 @@
+{
+  "id": "pr96-c2-cliente-manda-orden",
+  "descripcion": "C2 (falso positivo): un cliente nuevo manda su orden; no debe pedirle datos de resultado",
+  "pasos": [
+    {
+      "paciente": "Por aquí te paso la orden",
+      "espera": {
+        "no_contiene": [
+          "Para verificar tu resultado"
+        ]
+      }
+    },
+    {
+      "paciente": "son hemograma y glucosa",
+      "espera": {
+        "camino": "COTIZA",
+        "cotiza": [
+          "HEMOGRAMA",
+          "GLUCOSA"
+        ],
+        "total": 75
+      }
+    },
+    {
+      "paciente": "gracias",
+      "espera": {
+        "sin_respuesta": true
+      }
+    }
+  ]
+}

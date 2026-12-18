@@ -1,0 +1,10 @@
+{
+  "id": "persona-y-doctora",
+  "descripcion": "Pide una persona, cambia a una consulta cotizable y vuelve a pedir a la doctora con un error de escritura.",
+  "pasos": [
+    { "paciente": "quiero hablar con alguien por favor", "espera": { "contiene": ["/asesor|persona|atender/i"], "camino": "DERIVA" } },
+    { "paciente": "cotizame un hemograma", "espera": { "contiene": ["HEMOGRAMA", "Bs"], "camino": "COTIZA" } },
+    { "paciente": "quiero hablar con la doctora", "espera": { "camino": "DERIVA" } },
+    { "paciente": "nesesito una persona", "espera": { "camino": "DERIVA" } }
+  ]
+}

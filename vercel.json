@@ -1,5 +1,17 @@
 {
   "functions": {
-    "api/kapso/webhook.ts": { "maxDuration": 300 }
-  }
+    "api/kapso/webhook.ts": {
+      "maxDuration": 300,
+      "includeFiles": "assets/ubicacion-plusmedik.png"
+    },
+    "api/web/photo.ts": {
+      "maxDuration": 300
+    }
+  },
+  "crons": [
+    {
+      "path": "/api/outbox/drain",
+      "schedule": "* * * * *"
+    }
+  ]
 }

@@ -163,7 +163,8 @@ describe.skipIf(!bin)("motor global de lotes conectado a los turnos (apagado, so
     JSON.parse(await db.ok(`select coalesce(json_agg(x order by x.seq), '[]') from (select t.seq, r.kapso_message_id, r.send_state, r.send_kind, r.reply_kind, r.processing_status, r.error_code, r.send_block_reason from public.plusmedik_audit_runs r join public.plusmedik_turns t on t.run_id = r.id where r.contact_key = '${key}') x`));
   const sessionsOf = async (key: string): Promise<Array<Record<string, any>>> => JSON.parse(await db.ok(`select coalesce(json_agg(s order by s.created_at, s.id), '[]') from public.plusmedik_quote_sessions s where contact_key = '${key}'`));
   const itemStatuses = async (key: string): Promise<string[]> => JSON.parse(await db.ok(`select coalesce(json_agg(status order by seq), '[]') from public.plusmedik_quote_items where contact_key = '${key}'`));
-  const hasPrice = (body: string) => /Bs\s?\d/.test(body);
+  // Un precio de COTIZACIÓN: el que muestran las opciones numeradas («1. TSH — Bs 90») sirve para elegir y no es una cotización.
+  const hasPrice = (body: string) => /Bs\s?\d/.test(body.replace(/^\d+\. .+ — Bs \d+(?:,\d+)?$/gm, ""));
   // Ninguna corrida del contacto queda «en proceso» (todas terminaron: con envío, sin respuesta o dadas por atendidas).
   const openRuns = async (key: string): Promise<number> => Number(await db.ok(`select count(*) from public.plusmedik_audit_runs where contact_key = '${key}' and processing_status in ('PROCESSING','ANALYZED')`));
   const countsOf = (w: World): Record<string, number> => {
@@ -722,7 +723,7 @@ describe.skipIf(!bin)("motor global de lotes conectado a los turnos (apagado, so
       for (const name of Object.keys(offCounts)) if (!READS.has(name)) expect(backupCounts[name] ?? 0, name).toBe(offCounts[name]);
     });
 
-    it("si falla DESPUÉS de haber anotado (el cierre de la solicitud), NO vuelve a la ruta de siempre: no duplica lo anotado y responde con el aviso técnico", async () => {
+    it("si falla DESPUÉS de haber anotado (el cierre de la solicitud), NO vuelve a la ruta de siempre: no duplica lo anotado y NO sale ningún mensaje (silencio ante fallos, dueño 08-dic)", async () => {
       const p = patient();
       const w = setup({ engine: "on" });
       w.network.downFor.add("plusmedik_quote_session_close");
@@ -730,8 +731,8 @@ describe.skipIf(!bin)("motor global de lotes conectado a los turnos (apagado, so
       expect(logsOf(w, "batch_engine_fallback_used")).toEqual([]);
       expect(logsOf(w, "batch_engine_fallback")).toEqual([]);
       expect(w.network.calls.filter((name) => name === "plusmedik_quote_item_begin")).toHaveLength(1);
-      expect(w.sends).toHaveLength(1);
-      expect(hasPrice(w.sends[0]!.body)).toBe(false);
+      expect(w.sends).toHaveLength(0);
+      expect(w.sends.every((s) => !hasPrice(s.body))).toBe(true);
       expect((await itemStatuses(p.key)).length).toBe(1);
     });
   });

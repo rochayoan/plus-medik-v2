@@ -1,0 +1,25 @@
+{
+  "id": "pr96-c4-extra-clase-linea-siguiente",
+  "descripcion": "Interpreta cuantitativa como clase del examen cuando aparece en la línea siguiente",
+  "pasos": [
+    {
+      "paciente": "hola",
+      "espera": {
+        "camino": "MENU"
+      }
+    },
+    {
+      "paciente": "beta hcg\ncuantitativa",
+      "espera": {
+        "camino": "COTIZA",
+        "cotiza": ["CUANTITATIVA"]
+      }
+    },
+    {
+      "paciente": "¿en cuánto tiempo sale?",
+      "espera": {
+        "contiene": ["hora"]
+      }
+    }
+  ]
+}

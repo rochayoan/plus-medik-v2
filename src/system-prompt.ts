@@ -81,32 +81,33 @@ Responde SOLO con el objeto JSON pedido: {"intent": "...", "reply": "..."}. El "
 `.trim();
 
 // ───────────────────────────── DATOS COMERCIALES — completa aquí ─────────────────────────────
-// Cambia "estado" a "CONFIRMADO" SOLO cuando todos los datos incluidos en esa sección estén confirmados por el responsable y escribe su "fuente" y "vigenteHasta".
+// Los cambios de esta configuración se autorizan con permisos de escritura en Git y se publican mediante deploy: SIN dos aprobadores, SIN IDs de CRM, SIN RPC de aprobación.\n// Cambia "estado" a "CONFIRMADO" SOLO con datos reales y verificables; conserva "fuente" y "vigenteHasta" como trazabilidad del dato, no como aprobación manual.
 // Una línea por dato. Sin precios ni importes. Mientras tengan [POR COMPLETAR] (o el estado sea POR_COMPLETAR) la sección NO se envía al modelo.
 
 export const BUSINESS_DATA: BusinessData = {
   // Nombre comercial y, si aplica, razón social o frase de presentación.
   NEGOCIO: {
     estado: "CONFIRMADO",
-    fuente: "confirmacion_responsable_2026-10-31",
+    fuente: "confirmacion_responsable_2026-11-10",
     vigenteHasta: "2026-12-31",
     datos: `
 - Nombre comercial: PLUSMEDIK.
 - Actividad: laboratorio clínico en Santa Cruz de la Sierra, Bolivia.
-- Ubicación en Google Maps: https://maps.app.goo.gl/oj24D8D3fCiofd9R8
+- Ubicación en Google Maps: https://maps.app.goo.gl/DU3r4eedeEWKHHZ2A
 `
   },
 
   // Una línea por dato y por sucursal (copia el bloque por cada sucursal): nombre, dirección completa, referencias y enlace https al mapa si lo hay.
   SUCURSALES: {
-    estado: "POR_COMPLETAR",
-    fuente: "",
-    vigenteHasta: "",
+    estado: "CONFIRMADO",
+    fuente: "imagen_oficial_donde_estamos_2026-11-10/unica_sede_confirmada_por_el_dueno_2026-11-21",
+    vigenteHasta: "2026-12-31",
     datos: `
-- Sucursal 1 — Nombre: [POR COMPLETAR]
-- Sucursal 1 — Dirección: [POR COMPLETAR]
-- Sucursal 1 — Referencias: [POR COMPLETAR]
-- Sucursal 1 — Mapa: [POR COMPLETAR]
+- Es la ÚNICA sede de PLUSMEDIK: no hay otras sucursales ni puntos de toma de muestra, ni en Santa Cruz ni en otras ciudades.
+- Sucursal 1 — Nombre: PLUSMEDIK (sede central).
+- Sucursal 1 — Dirección: Calle Cuellar casi esquina Santa Bárbara, Santa Cruz de la Sierra, Bolivia.
+- Sucursal 1 — Referencias: diagonal a la puerta principal del hospital San Juan de Dios.
+- Sucursal 1 — Mapa: https://maps.app.goo.gl/DU3r4eedeEWKHHZ2A
 `
   },
 
@@ -114,10 +115,12 @@ export const BUSINESS_DATA: BusinessData = {
   HORARIOS: {
     // Horario GENERAL confirmado; no extiende a cada servicio ni a tiempos de entrega.
     estado: "CONFIRMADO",
-    fuente: "confirmacion_responsable_2026-10-30",
-    vigenteHasta: "2026-12-31",
+    fuente: "confirmacion_responsable_2026-10-30/precio_igual_a_toda_hora_dueno_2026-11-21/vigencia_2027_responsable_2026-12-04",
+    vigenteHasta: "2027-12-31",
     datos: `
-- Atención general del laboratorio: las 24 horas, todos los días (lunes a domingo).
+- Atención general del laboratorio: las 24 horas, todos los días del año (lunes a domingo, los 365 días).
+- No es necesario sacar cita previa.
+- El precio de los estudios es el mismo a cualquier hora y cualquier día.
 `
   },
 
@@ -127,7 +130,7 @@ export const BUSINESS_DATA: BusinessData = {
     fuente: "",
     vigenteHasta: "",
     datos: `
-- Teléfono general: [POR COMPLETAR]
+- Teléfono general: 77602262 y 62007191 (según la imagen oficial «¿Dónde estamos?»; falta confirmar cuál es el WhatsApp de atención).
 - Sucursal 1 — Teléfono: [POR COMPLETAR]
 - WhatsApp de atención: [POR COMPLETAR]
 `

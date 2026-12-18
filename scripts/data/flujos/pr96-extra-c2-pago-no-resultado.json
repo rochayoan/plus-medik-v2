@@ -1,0 +1,26 @@
+{
+  "id": "pr96-c2-extra-pago-no-resultado",
+  "descripcion": "Una consulta de transferencia no debe confundirse con el envío del resultado propio",
+  "pasos": [
+    {
+      "paciente": "¿Cómo puedo pagar una cotización?",
+      "espera": {
+        "no_contiene": ["Para verificar tu resultado"]
+      }
+    },
+    {
+      "paciente": "¿Me pasa por aquí el número para depositar?",
+      "espera": {
+        "no_contiene": [
+          "/Para verificar tu resultado|\\b[0-9]{6,}\\b/"
+        ]
+      }
+    },
+    {
+      "paciente": "solo quería saber cómo hago",
+      "espera": {
+        "no_contiene": ["Para verificar tu resultado"]
+      }
+    }
+  ]
+}

@@ -98,7 +98,7 @@ describe("Fase 1: la pausa manual es real, no un mensaje de WhatsApp simulado", 
 describe("Fase 1: la migración 15 es aditiva y de acceso restringido", () => {
   const sql = code(MIGRATION);
   it("es la decimoquinta, no borra ni vacía nada, no toca el esquema crm ni las tablas de otras capas", () => {
-    expect(readdirSync(join(root, "supabase/migrations")).filter((name) => name.endsWith(".sql")).sort().at(-11)).toBe("20261103000000_plusmedik_crm_attention_control.sql");
+    expect(readdirSync(join(root, "supabase/migrations")).filter((name) => name.endsWith(".sql")).sort().at(-13)).toBe("20261103000000_plusmedik_crm_attention_control.sql");
     expect(sql).not.toMatch(/\b(drop table|drop function|delete from|truncate|drop schema|alter table public\.plusmedik_audit_runs)\b/i);
     expect(sql).not.toMatch(/\bcrm\./i);
     expect(sql).not.toMatch(/\blab_tests\b/);
@@ -151,8 +151,10 @@ describe("Fase 2.3: el control acotado no amplía la exigencia ni el alcance del
   });
   it("no cambia la guarda obligatoria ni la pausa automática: requireAuditGuard y humanControl dependen solo de sus banderas de siempre", () => {
     expect(webhook).toContain('requireAuditGuard: humanControlEnabled || turnsEnabled || on("REQUIRE_AUDIT_GUARD"),');
-    expect(webhook).toContain("humanControl: humanControlEnabled ? { contactKeyFor } : undefined,");
-    expect(webhook).toContain("humanControl: humanControlEnabled ? { labPhoneNumberId: process.env.KAPSO_PHONE_NUMBER_ID, contactKeyFor, attention: attentionProxy } : undefined,");
+    expect(webhook).toContain("humanControl: humanControlEnabled ? { contactKeyFor, ...(pauseExpiry ? { pauseExpiry } : {}) } : undefined,");
+    expect(webhook).toContain("humanControl: humanControlEnabled ? { labPhoneNumberId: process.env.KAPSO_PHONE_NUMBER_ID, contactKeyFor, attention: attentionProxy, autoPause: humanAutoPause } : undefined,");
+    // 05-dic: la pausa AUTOMÁTICA depende solo del control humano y de su propia bandera, nunca del modo acotado.
+    expect(webhook).toContain('const humanAutoPause = humanControlEnabled && process.env.PLUSMEDIK_HUMAN_AUTO_PAUSE?.trim().toLowerCase() !== "off";');
     expect(webhook).not.toMatch(/requireAuditGuard:.*scoped/i);
   });
   it("ALLOWED_PHONES sigue leyéndose igual y el control acotado no la usa ni la modifica", () => {

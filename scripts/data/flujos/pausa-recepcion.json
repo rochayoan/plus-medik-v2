@@ -1,0 +1,10 @@
+{
+  "id": "pausa-recepcion",
+  "descripcion": "La recepción interviene y el simulador mantiene el silencio hasta que vence la pausa humana.",
+  "pasos": [
+    { "paciente": "a qué hora atienden el sábado", "espera": { "contiene": ["/s[aá]bado|horario/i"], "camino": "AGENTE" } },
+    { "staff": "Recepción ficticia: hola, ya te estamos atendiendo.", "espera": { "sin_respuesta": true } },
+    { "paciente": "y cuánto cuesta un hemograma?", "espera": { "sin_respuesta": true, "camino": "SILENCIO" } },
+    { "esperar": "25h", "paciente": "cotízame hemograma", "espera": { "contiene": ["HEMOGRAMA", "Bs"], "camino": "COTIZA" } }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "id": "pr96-c6-tb-es-tambien",
+  "descripcion": "C6 (falso positivo): en «hemograma y tb glucosa», «tb» es «también»; debe cotizar hemograma + glucosa",
+  "pasos": [
+    {
+      "paciente": "hemograma y tb glucosa",
+      "espera": {
+        "camino": "COTIZA",
+        "total": 75,
+        "no_contiene": [
+          "TUBERCULOSIS"
+        ]
+      }
+    },
+    {
+      "paciente": "¿cuánto demora?",
+      "espera": {
+        "no_contiene": [
+          "no tengo",
+          "no lo tenemos",
+          "no lo realizamos"
+        ]
+      }
+    },
+    {
+      "paciente": "gracias",
+      "espera": {
+        "sin_respuesta": true
+      }
+    }
+  ]
+}
