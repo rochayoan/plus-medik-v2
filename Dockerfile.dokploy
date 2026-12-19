@@ -15,6 +15,8 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 COPY --from=build /app/dist ./dist
+# Foto de ubicación que el agente envía al paciente (api/kapso/webhook.ts la lee de ./assets).
+COPY assets ./assets
 # Writable mount target; Dokploy MUST attach a persistent volume at /data.
 RUN mkdir -p /data/plusmedik-inbox && chown -R node:node /data
 USER node

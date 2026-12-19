@@ -9,6 +9,7 @@ type HttpModule = Record<string, unknown>;
 const routes: Record<string, () => Promise<HttpModule>> = {
   "/api/web/catalog": () => import("../api/web/catalog.js"),
   "/api/web/quote": () => import("../api/web/quote.js"),
+  "/api/web/photo": () => import("../api/web/photo.js"),
   "/api/internal/crm/attention/status": () => import("../api/internal/crm/attention/status.js"),
   "/api/internal/crm/attention/action": () => import("../api/internal/crm/attention/action.js"),
   "/api/audit/recover": () => import("../api/audit/recover.js"),

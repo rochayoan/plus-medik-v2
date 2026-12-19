@@ -28,6 +28,12 @@ describe("Dokploy phase 1 safety", () => {
     }
   });
 
+  it("serves the web photo route (off by default: 503, never 404)", async () => {
+    const response = await routeDokployRequest(new Request("http://localhost:3000/api/web/photo", { method: "POST", body: new Uint8Array([1, 2, 3]) }));
+    expect(response.status).not.toBe(404);
+    expect(response.status).not.toBe(405);
+  });
+
   it("rejects unknown routes and unsupported methods", async () => {
     expect((await routeDokployRequest(new Request("http://localhost:3000/not-a-route"))).status).toBe(404);
     expect((await routeDokployRequest(new Request("http://localhost:3000/api/web/catalog", { method: "PUT" }))).status).toBe(405);

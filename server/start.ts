@@ -6,16 +6,23 @@ import { startInboxWorker } from "./worker.js";
 
 const DEFAULT_PORT = 3000;
 const MAX_BODY_BYTES = 1024 * 1024; // Kapso batches are not accepted in phase 1.
+// La foto de receta del cotizador web admite hasta 4 MiB (MAX_WEB_PHOTO_BYTES); 5 MiB deja margen
+// al encabezado. El resto de rutas conserva el límite de 1 MiB.
+const MAX_WEB_PHOTO_REQUEST_BYTES = 5 * 1024 * 1024;
+
+function bodyLimitFor(pathname: string): number {
+  return pathname === "/api/web/photo" ? MAX_WEB_PHOTO_REQUEST_BYTES : MAX_BODY_BYTES;
+}
 
 class RequestTooLarge extends Error {}
 
-async function readBody(request: IncomingMessage): Promise<Uint8Array> {
+async function readBody(request: IncomingMessage, limit: number): Promise<Uint8Array> {
   let total = 0;
   const chunks: Uint8Array[] = [];
   for await (const chunk of request) {
     const bytes: Uint8Array = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
     total += bytes.byteLength;
-    if (total > MAX_BODY_BYTES) throw new RequestTooLarge();
+    if (total > limit) throw new RequestTooLarge();
     chunks.push(bytes);
   }
   return new Uint8Array(Buffer.concat(chunks));
@@ -27,7 +34,8 @@ async function serve(request: IncomingMessage, response: ServerResponse): Promis
     const pathname = new URL(request.url ?? "/", "http://localhost").pathname;
     // Reject large bodies before reading; no payload data appears in logs.
     const length = Number(request.headers["content-length"] ?? "0");
-    if (Number.isFinite(length) && length > MAX_BODY_BYTES) {
+    const limit = bodyLimitFor(pathname);
+    if (Number.isFinite(length) && length > limit) {
       response.writeHead(413).end();
       return;
     }
@@ -43,7 +51,7 @@ async function serve(request: IncomingMessage, response: ServerResponse): Promis
       if (Array.isArray(value)) for (const item of value) headers.append(key, item);
       else headers.set(key, value);
     }
-    const body = method === "GET" || method === "HEAD" ? undefined : await readBody(request);
+    const body = method === "GET" || method === "HEAD" ? undefined : await readBody(request, limit);
     const origin = "http://localhost";
     const webRequest = new Request(new URL(request.url ?? "/", origin), {
       method,
