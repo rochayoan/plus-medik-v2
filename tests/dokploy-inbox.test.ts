@@ -39,7 +39,7 @@ describe("Dokploy encrypted inbox: no real network", () => {
     expect(resolveInboxConfig({ ...env, PLUSMEDIK_DOKPLOY_INBOX_KEY: "invalid" })).toBeUndefined();
   });
 
-  it("blocks accidental all-contact activation and incomplete pilot configuration", () => {
+  it("serves every contact with the pilot guard off and rejects incomplete configuration", () => {
     const base = {
       PLUSMEDIK_DOKPLOY_ACCEPT_WEBHOOK: "on",
       PLUSMEDIK_DOKPLOY_WORKER: "on", REQUIRE_AUDIT_GUARD: "on",
@@ -55,7 +55,8 @@ describe("Dokploy encrypted inbox: no real network", () => {
       PLUSMEDIK_CONTACT_HMAC_KEY: "synthetic-contact-hmac-key-32-chars-minimum"
     };
     expect(resolveInboxConfig(base)).toBeDefined();
-    expect(resolveInboxConfig({ ...base, PLUSMEDIK_TEXT_PILOT_GUARD: "off" })).toBeUndefined();
+    expect(resolveInboxConfig({ ...base, PLUSMEDIK_TEXT_PILOT_GUARD: "off" })).toBeDefined();
+    expect(resolveInboxConfig({ ...base, PLUSMEDIK_TEXT_PILOT_GUARD: "onn" })).toBeUndefined();
     expect(resolveInboxConfig({ ...base, PLUSMEDIK_AGENT_CONTROL_PHONES: "59170000001,59170000002" })).toBeUndefined();
     expect(resolveInboxConfig({ ...base, ALLOWED_PHONES: "59170000002" })).toBeUndefined();
     expect(resolveInboxConfig({ ...base, PLUSMEDIK_REPLY_GUARD: "off" })).toBeUndefined();

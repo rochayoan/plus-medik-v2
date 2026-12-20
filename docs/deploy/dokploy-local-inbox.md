@@ -46,7 +46,7 @@ PLUSMEDIK_DOKPLOY_ACCEPT_WEBHOOK=on
 
 Con esas banderas, el receptor se declara configurado si el resto de variables también existe. **Activarlas únicamente en un ensayo controlado y no registrar aún el webhook de Kapso.**
 
-Para habilitar turnos + conversación de texto, **seguir el piloto y el resto de guards del agente existente**. Requisitos relevantes: `PLUSMEDIK_TEXT_PILOT_GUARD=on`, un solo teléfono en `PLUSMEDIK_AGENT_CONTROL_PHONES`, `PLUSMEDIK_CONTACT_HMAC_KEY` válido, `PLUSMEDIK_TURNS=on`, `PLUSMEDIK_TEXT_HANDLER=on`, `PLUSMEDIK_REPLY_GUARD=on`. Las cotizaciones por texto no estarán activas si esas banderas siguen apagadas. Para ensayos iniciales limitar `ALLOWED_PHONES` al número de control.
+Para habilitar turnos + conversación de texto, **seguir el piloto y el resto de guards del agente existente**. Con `PLUSMEDIK_TEXT_PILOT_GUARD=off` el agente atiende a **todos los contactos**; con `on` exige un solo teléfono en `PLUSMEDIK_AGENT_CONTROL_PHONES`. Requisitos relevantes: `PLUSMEDIK_CONTACT_HMAC_KEY` válido, `PLUSMEDIK_TURNS=on`, `PLUSMEDIK_TEXT_HANDLER=on`, `PLUSMEDIK_REPLY_GUARD=on`. Las cotizaciones por texto no estarán activas si esas banderas siguen apagadas. Para ensayos iniciales limitar `ALLOWED_PHONES` al número de control.
 
 ## 3. Validación y corte gradual
 

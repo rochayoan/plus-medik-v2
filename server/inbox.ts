@@ -59,9 +59,9 @@ export function resolveInboxConfig(env: NodeJS.ProcessEnv = process.env): InboxC
   const guardedContact = turnsOrText || on("PLUSMEDIK_HUMAN_CONTROL") || on("PLUSMEDIK_AGENT_CONTROL");
   if (guardedContact && (env.PLUSMEDIK_CONTACT_HMAC_KEY?.trim().length ?? 0) < 32) return undefined;
   if (turnsOrText) {
-    // Never allow the new turn/text routing to spill to every WhatsApp contact.
-    const pilot = resolveTextPilotGate(env);
-    if (!pilot.enabled || !pilot.ready) return undefined;
+    // Same rule as api/kapso/webhook.ts: guard off serves every contact; guard on
+    // must be completely configured, otherwise nothing is accepted.
+    if (!resolveTextPilotGate(env).ready) return undefined;
   }
   if (on("PLUSMEDIK_TEXT_HANDLER") && (!on("PLUSMEDIK_TURNS") || !on("PLUSMEDIK_REPLY_GUARD"))) return undefined;
   if (on("PLUSMEDIK_QUOTE_SESSIONS") && !on("PLUSMEDIK_TEXT_HANDLER")) return undefined;
